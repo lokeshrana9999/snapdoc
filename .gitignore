@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+.env
+.env.*
+*.log
+# extracted copy lives in assignment/samples/
+assignment/markdown-editor-samples.zip
