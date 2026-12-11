@@ -11,7 +11,8 @@ export type DomainErrorCode =
   | 'media_type_mismatch'
   | 'invalid_image'
   | 'queue_full'
-  | 'not_ready';
+  | 'not_ready'
+  | 'gone';
 
 export class DomainError extends Error {
   constructor(readonly code: DomainErrorCode, message: string) {

@@ -2,7 +2,7 @@ import { drawableItem } from '@snapdoc/annotate';
 import { EditLayerSchema, type EditLayer, type ImageMime } from '@snapdoc/contracts';
 import { referencedPrintImages } from '@snapdoc/markdown/print';
 import { sha256 } from '../hash.js';
-import type { Deps, Job, JobQueue, RenderImage, RenderInput, RenderOptions, RenderedPdf } from '../ports.js';
+import type { AppDeps, Deps, Job, JobQueue, RenderImage, RenderInput, RenderOptions, RenderedPdf } from '../ports.js';
 import { loadDoc } from './docs.js';
 import { DomainError } from './errors.js';
 import { requireImage } from './images.js';
@@ -150,6 +150,16 @@ export function versionRenderInput(deps: Deps, versionId: string): RenderInput {
     return renderImage(deps, docId, image);
   });
   return { docId, markdown, images, createdAt: version.created_at, options: RENDER_OPTIONS };
+}
+
+/** The finished PDF of a job: not_found, not_ready (not done yet) or gone (file removed) otherwise. */
+export async function exportPdf(deps: Pick<AppDeps, 'queue' | 'exportFiles'>, jobId: string): Promise<{ job: Job; bytes: Buffer }> {
+  const job = deps.queue.get(jobId);
+  if (!job) throw new DomainError('not_found', `No export job "${jobId}"`);
+  if (job.state !== 'done') throw new DomainError('not_ready', `Export "${job.id}" is ${job.state}; the PDF is not ready`);
+  const bytes = await deps.exportFiles.read(job.cacheKey);
+  if (!bytes) throw new DomainError('gone', `The PDF of export "${job.id}" is no longer stored; export again`);
+  return { job, bytes };
 }
 
 /** POST /api/exports: commit a version, then queue (or dedupe, or cache-hit) its render. */

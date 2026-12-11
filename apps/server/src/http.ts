@@ -48,6 +48,7 @@ const DOMAIN_STATUS: Record<DomainErrorCode, number> = {
   invalid_image: 415,
   queue_full: 429,
   not_ready: 409,
+  gone: 410,
 };
 
 export function installErrorHandling(app: FastifyInstance): void {

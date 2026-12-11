@@ -80,6 +80,7 @@ export class ExportQueue implements JobQueue {
     this.timeoutMs = options.timeoutMs ?? 60_000;
     this.backoffMs = options.backoffMs ?? ((attempt) => 500 * 2 ** (attempt - 1));
     if (!(this.concurrency >= 1)) throw new Error('concurrency must be at least 1');
+    void this.abandoned.catch(() => undefined);
   }
 
   start(): void {
@@ -93,8 +94,15 @@ export class ExportQueue implements JobQueue {
   stop(): Promise<void> {
     this.stopped = true;
     clearTimeout(this.timer);
+    // Attempts stop waiting at once (their renders are abandoned to renderer.close()); no store writes follow.
+    this.abandon();
     return Promise.allSettled([...this.running.values()]).then(() => undefined);
   }
+
+  private abandon: () => void = () => undefined;
+  private readonly abandoned = new Promise<never>((_resolve, reject) => {
+    this.abandon = () => reject(new Error('Export queue stopped'));
+  });
 
   get(jobId: string): Job | undefined {
     return this.deps.store.get(jobId);
@@ -172,7 +180,9 @@ export class ExportQueue implements JobQueue {
     const { store, files, renderer, clock, loadInput } = this.deps;
     const startedAt = performance.now();
     try {
-      const pdf = await withTimeout((async () => renderer.renderPdf(await loadInput(job.versionId)))(), this.timeoutMs);
+      const work = (async () => renderer.renderPdf(await loadInput(job.versionId)))();
+      void work.catch(() => undefined);
+      const pdf = await withTimeout(Promise.race([work, this.abandoned]), this.timeoutMs);
       const renderMs = Math.round(performance.now() - startedAt);
       await files.write(job.cacheKey, pdf.bytes);
       if (this.stopped) return;

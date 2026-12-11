@@ -233,7 +233,8 @@ export type ExportAccepted = z.infer<typeof ExportAcceptedSchema>;
  *
  * GET /api/exports?docId=  -> ExportJob[] (newest first, at most 50)
  * GET /api/exports/:id     -> ExportJob
- * GET /api/exports/:id/pdf -> the PDF when state is done, else 409 not_ready
+ * GET /api/exports/:id/pdf -> the PDF when state is done, else 409 not_ready;
+ *                            410 gone if the stored PDF was deleted (export again)
  */
 export const ExportEventSchema = z.object({
   type: z.literal('job'),

@@ -8,6 +8,7 @@ import { listDocs } from './api';
 import { ImageEditor } from './annotate';
 import { Editor } from './editor/Editor';
 import { useDocSession } from './editor/useDocSession';
+import { ExportButton, ExportTray, useExporter } from './exports';
 import { Banner } from './shell/Banner';
 import { Sidebar } from './shell/Sidebar';
 import { ToastProvider } from './shell/Toast';
@@ -55,6 +56,7 @@ function Shell() {
   }, [routeId, docs]);
 
   const ready = session.status === 'ready' && session.docId === activeId ? session : null;
+  const exporter = useExporter(ready?.docId ?? null, ready?.sync ?? null, controls.flushPending);
   const saveState = useSaveState(ready?.sync ?? null);
   // A saved edit can change the title (first heading): refresh the list when a save lands.
   useEffect(() => {
@@ -73,7 +75,9 @@ function Shell() {
     <div className="flex h-full">
       <Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />
       <main className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={title} sync={ready?.sync ?? null} />
+        <TopBar title={title} sync={ready?.sync ?? null}>
+          <ExportButton exporter={exporter} />
+        </TopBar>
         {ready?.staleDraft && (
           <Banner
             tone="warn"
@@ -117,6 +121,7 @@ function Shell() {
         )}
         {!activeId && !error && docs?.length === 0 && <p className="p-10 text-sm" style={{ color: 'var(--ink-faint)' }}>No documents yet.</p>}
       </main>
+      {ready && <ExportTray docId={ready.docId} exporter={exporter} />}
       {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={() => setEditing(null)} />}
     </div>
   );
