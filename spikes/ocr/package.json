@@ -1,0 +1,13 @@
+{
+  "name": "snapdoc-spike-ocr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "S4: tesseract.js OCR spike for smart redaction (standalone, not in root workspaces)",
+  "scripts": { "start": "node run.mjs" },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "tesseract.js": "7.0.0"
+  }
+}
