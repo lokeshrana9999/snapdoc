@@ -40,3 +40,4 @@
 - [U2] 21:06 review fixes S1-S7, N1, N7, N8, N12 done: 259 codec tests, 8 editor tests, tsc clean
 - [U6] 21:09 review fixes started (1-6 + nits)
 - [U6] 21:15 review fixes 1-6 + nits done and re-verified in browser; tsc clean, 108 web tests, build ok
+- [opus] 21:38 hand test on sample 03 via npm start: paste image, 3 mosaic blurs + rect + arrow + text, crop, reload, reopen, move label, reset crop: all persisted; originals and other docs byte-identical
