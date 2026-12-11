@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AiChip } from '../ai';
 import { SaveIndicator, type DocSync } from '../sync';
 
 /** Document title on the left, save state on the right. */
@@ -9,6 +10,7 @@ export function TopBar({ title, sync, children }: { title: string; sync: DocSync
         {title}
       </h1>
       {children}
+      <AiChip />
       <SaveIndicator sync={sync} />
     </header>
   );

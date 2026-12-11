@@ -75,7 +75,7 @@ function killTree(pid: number): void {
 /** Plain output in the log files: no colour codes. */
 function childEnv(): NodeJS.ProcessEnv {
   const { FORCE_COLOR: _force, ...rest } = process.env;
-  return { ...rest, NO_COLOR: '1' };
+  return { ...rest, NO_COLOR: '1', AI_ADAPTER: rest.AI_ADAPTER || 'none' };
 }
 
 function run(suite: Suite): Promise<Result> {

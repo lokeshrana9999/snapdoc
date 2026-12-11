@@ -2,6 +2,8 @@ import { useRef, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
 import { useEditorState } from '@tiptap/react';
+import type { AiFeature } from '@snapdoc/contracts';
+import { AiMenu } from './ai/AiMenu';
 import { ACCEPTED_IMAGE_TYPES, imageFilesOf } from './imageInsert';
 import { promptLink } from './link';
 
@@ -13,13 +15,28 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
-function Btn({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick(): void; children: ReactNode }) {
+export interface BtnProps {
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  onClick(): void;
+  children: ReactNode;
+  testId?: string;
+  /** Set on a button that opens a menu: it then reports expanded rather than pressed. */
+  popup?: 'menu';
+  expanded?: boolean;
+}
+
+function Btn({ label, active, disabled, onClick, children, testId, popup, expanded }: BtnProps) {
   return (
     <button
       type="button"
       title={label}
       aria-label={label}
-      aria-pressed={active}
+      aria-pressed={popup ? undefined : active}
+      aria-haspopup={popup}
+      aria-expanded={popup ? expanded : undefined}
+      data-testid={testId}
       disabled={disabled}
       // Keep the editor selection: a toolbar click must not blur the document.
       onMouseDown={(e) => e.preventDefault()}
@@ -38,9 +55,11 @@ export interface ToolbarProps {
   editor: Editor;
   /** Files chosen with the picker; the parent uploads and inserts them at the caret. */
   onPickImages(files: File[]): void;
+  /** Present only when AI is available: the AI menu is not rendered at all otherwise. */
+  ai?: { onRun(feature: AiFeature): void } | null;
 }
 
-export function Toolbar({ editor, onPickImages }: ToolbarProps) {
+export function Toolbar({ editor, onPickImages, ai }: ToolbarProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const s = useEditorState({
     editor,
@@ -126,6 +145,12 @@ export function Toolbar({ editor, onPickImages }: ToolbarProps) {
           if (files.length) onPickImages(files);
         }}
       />
+      {ai && (
+        <>
+          <Sep />
+          <AiMenu editor={editor} onRun={ai.onRun} Button={Btn} />
+        </>
+      )}
       {s.table && (
         <>
           <Sep />

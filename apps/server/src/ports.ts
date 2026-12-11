@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime } from '@snapdoc/contracts';
+import type {
+  AiErrorCode, AiFeature, AiProvider, AiStatus, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime,
+} from '@snapdoc/contracts';
 
 export interface DocRow {
   id: string;
@@ -308,6 +310,57 @@ export interface LagStats {
   p50: number;
   p99: number;
   max: number;
+}
+
+// ---------------------------------------------------------------------------
+// Inline AI (phase 4.5). Adapters: adapters/ai-claude-cli.ts, ai-fake.ts, ai-none.ts.
+// The AI port has no access to documents, versions or exports: it only turns text into text.
+// ---------------------------------------------------------------------------
+
+export interface AiRequest {
+  runId: string;
+  feature: AiFeature;
+  /** Model alias, eg "haiku" (server-controlled; AI_MODEL overrides). */
+  model: string;
+  /** Static, server-owned system instruction for the feature. Never contains user text. */
+  system: string;
+  /** The user message (JSON envelope around the selection). Sent on stdin only, never in argv. */
+  user: string;
+  timeouts: AiTimeouts;
+}
+
+export interface AiTimeouts {
+  /** First stdout event. */
+  firstByteMs: number;
+  /** Longest gap between stdout events. */
+  idleMs: number;
+  /** Whole run. */
+  totalMs: number;
+}
+
+export type AiChunk =
+  | { type: 'text'; delta: string }
+  | { type: 'result'; text: string; durationMs: number; model?: string };
+
+/** Thrown (or rejected) by AiPort.stream; the code reaches the client as a terminal SSE error. */
+export class AiError extends Error {
+  constructor(readonly code: AiErrorCode, message?: string) {
+    super(message ?? code);
+    this.name = 'AiError';
+  }
+}
+
+export interface AiPort {
+  readonly provider: AiProvider;
+  /** Availability. Adapters cache it; `force` re-probes. Never rejects: failures map to a reason. */
+  status(opts?: { force?: boolean }): Promise<AiStatus>;
+  /**
+   * Run one request. Yields zero or more `text` chunks then exactly one `result`, or throws AiError.
+   * Aborting `signal` stops the run (child processes killed) and throws AiError('canceled').
+   */
+  stream(req: AiRequest, signal: AbortSignal): AsyncIterable<AiChunk>;
+  /** Kill every child process and refuse new runs. Idempotent. */
+  dispose(): Promise<void>;
 }
 
 export interface Deps {

@@ -12,7 +12,10 @@ export type DomainErrorCode =
   | 'invalid_image'
   | 'queue_full'
   | 'not_ready'
-  | 'gone';
+  | 'gone'
+  | 'busy'
+  | 'ai_unavailable'
+  | 'forbidden';
 
 export class DomainError extends Error {
   constructor(readonly code: DomainErrorCode, message: string) {

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { markdownToPM, pmToMarkdown, type PMDoc } from '@snapdoc/markdown';
 import type { DocId, ImageName } from '@snapdoc/contracts';
+import { useAiStatus } from '../ai';
 import { useToast } from '../shell/Toast';
 import type { DocSync } from '../sync';
+import { AiCard } from './ai/AiCard';
+import { useAiReview } from './ai/useAiReview';
 import { EditorEnvContext, type EditorEnv } from './EditorContext';
 import { createEmitter, type Emitter } from './emitter';
 import { editorExtensions } from './extensions';
@@ -105,15 +108,33 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage }: Edito
 
   const env = useMemo<EditorEnv>(() => ({ docId, editImage: onEditImage }), [docId, onEditImage]);
 
+  // Inline AI: no button, shortcut or card unless a provider is ready (or in demo mode).
+  const { status: aiStatus } = useAiStatus();
+  const review = useAiReview(editor);
+  const aiToolbar = useMemo(() => (aiStatus?.available ? { onRun: review.start } : null), [aiStatus?.available, review.start]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Esc cancels a running request or discards a staged suggestion (or closes its message). Capture
+  // phase, so it also works while the document has focus; an open AI menu handles its own Esc first.
+  const onEscape = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape' || review.state.phase === 'idle' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    review.discard();
+  };
+
   return (
     <EditorEnvContext.Provider value={env}>
       <div className="shrink-0 border-b px-6 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}>
-        <div className="mx-auto max-w-[840px]">{editor && <Toolbar editor={editor} onPickImages={(files) => insertImages(files)} />}</div>
+        <div className="mx-auto max-w-[840px]">
+          {editor && <Toolbar editor={editor} onPickImages={(files) => insertImages(files)} ai={aiToolbar} />}
+        </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto" style={{ background: 'var(--paper)' }}>
+      <div ref={scrollRef} onKeyDownCapture={onEscape} className="relative min-h-0 flex-1 overflow-y-auto" style={{ background: 'var(--paper)' }}>
         <div className="mx-auto w-full max-w-[760px] px-8 pb-40 pt-12">
           <EditorContent editor={editor} />
         </div>
+        <AiCard editor={editor} review={review} scrollRef={scrollRef} />
       </div>
     </EditorEnvContext.Provider>
   );
