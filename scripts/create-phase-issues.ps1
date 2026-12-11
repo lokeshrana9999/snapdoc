@@ -22,7 +22,7 @@ foreach ($m in $sections) {
   if ($heading -match '\bP0\b') { $labels += 'P0' } elseif ($heading -match '\bP1\b') { $labels += 'P1' }
   # Turn plain bullets into a task list; keep the schedule line from the heading.
   $sched = if ($heading -match '\((.*)\)') { "**Schedule:** $($Matches[1])`n`n" } else { '' }
-  $body = ($body -replace '(?m)^- ', '- [ ] ') -replace '(?m)^(\s+)- ', '$1- [ ] '
+  $body = ($body -replace '(?m)^- ', '- [ ] ') -replace '(?m)^([ \t]+)- ', '$1- [ ] '
   $full = "$sched$body`n`n---`nSource: [plans/phases.md](../blob/main/plans/phases.md), detail in [plans/ambitious-plan.md](../blob/main/plans/ambitious-plan.md)."
   $tmp = New-TemporaryFile
   [IO.File]::WriteAllText($tmp, $full, (New-Object Text.UTF8Encoding($false)))
