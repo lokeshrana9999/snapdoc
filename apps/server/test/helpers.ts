@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app.js';
+import type { Renderer } from '../src/ports.js';
 
 export const SEED_DIR = fileURLToPath(new URL('../../../assignment/samples/', import.meta.url));
 export const DOC1 = '01-sso-onboarding-guide';
@@ -25,14 +26,14 @@ export interface TestEnv {
   close: () => Promise<void>;
 }
 
-export async function makeEnv(opts: { webDist?: string } = {}): Promise<TestEnv> {
+export async function makeEnv(opts: { webDist?: string; renderer?: Renderer } = {}): Promise<TestEnv> {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'snapdoc-test-'));
   const env: TestEnv = {
-    app: buildApp({ dataDir, seedDir: SEED_DIR, webDist: opts.webDist }),
+    app: buildApp({ dataDir, seedDir: SEED_DIR, webDist: opts.webDist, renderer: opts.renderer }),
     dataDir,
     reboot: async () => {
       await env.app.close();
-      env.app = buildApp({ dataDir, seedDir: SEED_DIR, webDist: opts.webDist });
+      env.app = buildApp({ dataDir, seedDir: SEED_DIR, webDist: opts.webDist, renderer: opts.renderer });
       await env.app.ready();
       return env.app;
     },

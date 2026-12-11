@@ -7,18 +7,28 @@
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:pdf": "vitest run --config vitest.pdf.config.ts test/pdf/samples.pdf-suite.ts test/pdf/renderer.pdf-suite.ts",
+    "test:pagination": "vitest run --config vitest.pdf.config.ts test/pdf/pagination.pdf-suite.ts"
   },
   "dependencies": {
     "@fastify/static": "11.0.0",
+    "@fontsource/inter": "5.3.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@snapdoc/annotate": "*",
     "@snapdoc/contracts": "*",
+    "@snapdoc/markdown": "*",
     "better-sqlite3": "13.2.0",
+    "esbuild": "0.28.2",
     "fastify": "5.12.9",
     "image-size": "2.3.0",
+    "playwright": "1.66.0",
     "tsx": "4.23.15",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "9.6.0"
+    "@napi-rs/canvas": "1.2.1",
+    "@types/better-sqlite3": "9.6.0",
+    "pdfjs-dist": "6.5.438"
   }
 }

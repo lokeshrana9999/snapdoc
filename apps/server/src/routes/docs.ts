@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { Readable } from 'node:stream';
 import {
   api,
   etagForRev,
@@ -10,9 +11,20 @@ import {
 import { HttpError, parseDocId } from '../http.js';
 import type { Deps } from '../ports.js';
 import { getDoc, listLiveDocs, saveDoc } from '../services/docs.js';
+import { renderDocPdf } from '../services/export.js';
 
 export function docsRoutes(app: FastifyInstance, deps: Deps): void {
   app.get(api.docs(), async () => listLiveDocs(deps));
+
+  app.get<{ Params: { id: string } }>('/api/docs/:id/export.pdf', async (req, reply) => {
+    const id = parseDocId(req.params.id);
+    const pdf = await renderDocPdf(deps, id);
+    return reply.type('application/pdf')
+      .header('Content-Disposition', `attachment; filename="${id}.pdf"`)
+      .header('Content-Length', pdf.bytes.length)
+      .header('Cache-Control', 'no-store')
+      .send(Readable.from([pdf.bytes]));
+  });
 
   app.get<{ Params: { id: string } }>('/api/docs/:id', async (req, reply) => {
     const doc = getDoc(deps, parseDocId(req.params.id));

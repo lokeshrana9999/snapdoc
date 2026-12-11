@@ -1,0 +1,207 @@
+import { fileURLToPath } from 'node:url';
+import type { Browser, BrowserContext, Page } from 'playwright';
+import { toPrintHtml } from '@snapdoc/markdown/print';
+import type { RenderImage, RenderInput, RenderedPdf, Renderer } from '../ports.js';
+import type { flatten } from '../pdf/composite.js';
+import { printFonts } from '../pdf/fonts.js';
+import { postprocessPdf } from '../pdf/postprocess.js';
+import { deriveTitle } from '../title.js';
+
+const ORIGIN = 'https://print.snapdoc.invalid';
+const FONT_CSS = '/fonts.css';
+export const DEFAULT_RENDER_DEADLINE_MS = 60_000;
+
+/** A render that did not finish before its deadline. Its browser context has been closed. */
+export class RenderTimeoutError extends Error {
+  override readonly name = 'RenderTimeoutError';
+  constructor(readonly deadlineMs: number) {
+    super(`PDF render did not finish within ${deadlineMs} ms`);
+  }
+}
+
+let bundle: Promise<string> | undefined;
+
+async function buildCompositor(): Promise<string> {
+  const { build } = await import('esbuild');
+  const result = await build({
+    entryPoints: [fileURLToPath(new URL('../pdf/composite.ts', import.meta.url))],
+    bundle: true,
+    write: false,
+    platform: 'browser',
+    format: 'iife',
+    globalName: 'snapdocCompositor',
+  });
+  return result.outputFiles![0]!.text;
+}
+
+function compositorBundle(): Promise<string> {
+  return bundle ??= buildCompositor().catch((error: unknown) => {
+    bundle = undefined;
+    throw error;
+  });
+}
+
+interface ImageAsset {
+  mime: RenderImage['mime'];
+  bytes(signal?: AbortSignal): Promise<Buffer>;
+}
+
+/** Resolve with undefined once the signal aborts, so a stalled asset callback cannot pin a route. */
+function untilAborted(signal: AbortSignal): Promise<undefined> {
+  return new Promise((resolve) => {
+    if (signal.aborted) resolve(undefined);
+    else signal.addEventListener('abort', () => resolve(undefined), { once: true });
+  });
+}
+
+async function routeAssets(page: Page, images: ReadonlyMap<string, ImageAsset>, signal: AbortSignal): Promise<void> {
+  const fonts = await printFonts();
+  await page.route('**/*', async (route) => {
+    // After the deadline the context is closing: fulfilling or aborting would throw.
+    try {
+      const url = new URL(route.request().url());
+      if (url.origin !== ORIGIN) return await route.abort();
+      if (url.pathname === '/') return await route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
+      if (url.pathname === FONT_CSS) return await route.fulfill({ contentType: 'text/css', body: fonts.css });
+      const font = fonts.files.get(url.pathname);
+      if (font) return await route.fulfill({ contentType: 'font/woff2', path: font });
+      const image = images.get(url.pathname);
+      if (!image) return await route.abort();
+      let bytes: Buffer | undefined;
+      try {
+        bytes = await Promise.race([image.bytes(signal), untilAborted(signal)]);
+      } catch {
+        if (!signal.aborted) await route.abort();
+        return;
+      }
+      if (bytes && !signal.aborted) await route.fulfill({ contentType: image.mime, body: bytes });
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  });
+  await page.goto(ORIGIN);
+}
+
+function imagePath(name: string): string {
+  return `/images/${encodeURIComponent(name)}`;
+}
+
+async function flattenEdits(
+  context: BrowserContext, images: RenderImage[], signal: AbortSignal,
+): Promise<Map<string, ImageAsset>> {
+  const printable = new Map<string, ImageAsset>();
+  const edited = images.filter((image) => image.layer !== null);
+  for (const image of images) {
+    if (!image.layer) printable.set(imagePath(image.name), image);
+  }
+  if (edited.length === 0) return printable;
+
+  const page = await context.newPage();
+  try {
+    const sources = new Map(edited.map((image) => [imagePath(image.name), image]));
+    await routeAssets(page, sources, signal);
+    await page.setContent(`<link rel="stylesheet" href="${FONT_CSS}">`);
+    await page.addScriptTag({ content: await compositorBundle() });
+    for (const image of edited) {
+      const path = imagePath(image.name);
+      // flatten() loads the font faces each label's text needs before it draws.
+      const png = await page.evaluate(async ({ path, layer }) => {
+        const global = globalThis as typeof globalThis & { snapdocCompositor: { flatten: typeof flatten } };
+        return global.snapdocCompositor.flatten(path, layer);
+      }, { path, layer: image.layer! });
+      const bytes = Buffer.from(png.slice('data:image/png;base64,'.length), 'base64');
+      printable.set(path, { mime: 'image/png', bytes: async () => bytes });
+    }
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+  return printable;
+}
+
+async function print(context: BrowserContext, input: RenderInput, signal: AbortSignal): Promise<RenderedPdf> {
+  const images = await flattenEdits(context, input.images, signal);
+  const html = await toPrintHtml(input.markdown, {
+    title: deriveTitle(input.markdown, input.docId),
+    imageUrl: (name) => images.has(imagePath(name)) ? ORIGIN + imagePath(name) : undefined,
+    fontCssUrl: ORIGIN + FONT_CSS,
+  });
+  const page = await context.newPage();
+  await routeAssets(page, images, signal);
+  await page.emulateMedia({ media: 'print' });
+  await page.setContent(html);
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(Array.from(document.images, async (image) => {
+      await image.decode();
+      image.style.maxWidth = `min(100%, ${image.naturalWidth}px)`;
+    }));
+  });
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true, outline: true });
+  // Skia writes the page tree after the page objects, with the total in /Count.
+  const trees = pdf.toString('latin1').matchAll(/^\d+ 0 obj\r?\n<<\/Type \/Pages\s+\/Count (\d+)\b/gm);
+  const pages = Number([...trees].at(-1)?.[1]);
+  if (!pages) throw new Error('No pages in Chromium PDF');
+  return { bytes: postprocessPdf(pdf, input.createdAt), pages };
+}
+
+export interface PlaywrightRendererOptions {
+  /** Upper bound for one render, browser launch included. Default 60 s. */
+  deadlineMs?: number;
+}
+
+export class PlaywrightRenderer implements Renderer {
+  private browser?: Promise<Browser>;
+  private readonly deadlineMs: number;
+
+  constructor(options: PlaywrightRendererOptions = {}) {
+    this.deadlineMs = options.deadlineMs ?? DEFAULT_RENDER_DEADLINE_MS;
+  }
+
+  private launch(): Promise<Browser> {
+    if (!this.browser) {
+      const pending = import('playwright').then(({ chromium }) => chromium.launch());
+      this.browser = pending;
+      const forget = () => {
+        if (this.browser === pending) this.browser = undefined;
+      };
+      void pending.then((browser) => browser.once('disconnected', forget), forget);
+    }
+    return this.browser;
+  }
+
+  async renderPdf(input: RenderInput): Promise<RenderedPdf> {
+    const controller = new AbortController();
+    let context: Promise<BrowserContext> | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // On expiry, closing the context rejects every pending evaluate, route and pdf call.
+    const deadline = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        const error = new RenderTimeoutError(this.deadlineMs);
+        controller.abort(error);
+        reject(error);
+      }, this.deadlineMs);
+    });
+    const work = (async () => {
+      context = this.launch().then((browser) => browser.newContext({ serviceWorkers: 'block' }));
+      const opened = await context;
+      controller.signal.throwIfAborted();
+      return print(opened, input, controller.signal);
+    })();
+    try {
+      return await Promise.race([work, deadline]);
+    } finally {
+      clearTimeout(timer);
+      if (!controller.signal.aborted) controller.abort();
+      // Close on every path, including a context that opened after the deadline fired.
+      const closing = context?.then((opened) => opened.close(), () => undefined);
+      void work.catch(() => undefined);
+      await closing?.catch(() => undefined);
+    }
+  }
+
+  async close(): Promise<void> {
+    const pending = this.browser;
+    this.browser = undefined;
+    if (pending) await (await pending.catch(() => undefined))?.close();
+  }
+}

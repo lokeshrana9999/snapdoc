@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiError } from '@snapdoc/contracts';
 import { FsDocFiles } from './adapters/fs-doc-files.js';
 import { FsImageFiles } from './adapters/fs-image-files.js';
+import { PlaywrightRenderer } from './adapters/playwright-renderer.js';
 import { SqliteRepo } from './adapters/sqlite-repo.js';
 import { cryptoIds, systemClock } from './adapters/system.js';
 import { installErrorHandling } from './http.js';
@@ -46,10 +47,14 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
     images: new FsImageFiles(docsDir),
     clock: opts.clock ?? systemClock,
     ids: opts.ids ?? cryptoIds,
-    renderer: opts.renderer,
+    renderer: opts.renderer ?? new PlaywrightRenderer(),
   };
   app.addHook('onClose', async () => {
-    db.close();
+    try {
+      await deps.renderer?.close?.();
+    } finally {
+      db.close();
+    }
   });
   deps.docs.seedFrom(opts.seedDir);
   reconcileDocs(deps, (msg) => app.log.warn(msg));

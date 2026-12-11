@@ -27,4 +27,5 @@ export { rect, ellipse, arrow, text, blur } from './tools/index';
 export type { RectItem, EllipseItem, ArrowItem, TextItem, BlurItem } from './tools/index';
 export { effectiveBlock, minMosaicBlock, snapBoxOut, SOLID_FILL } from './tools/index';
 export { effectiveSize, LINE_HEIGHT, PLATE_PAD } from './tools/index';
+export { textFont, textLines } from './tools/text';
 export { normaliseBox } from './tools/common';
