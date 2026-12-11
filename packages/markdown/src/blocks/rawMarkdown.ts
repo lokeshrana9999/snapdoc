@@ -35,6 +35,8 @@ function rawAttrsFromElement(el: unknown, kindAttribute: string) {
 const rawAttributes = {
   source: { default: '', rendered: false },
   kind: { default: 'html', rendered: false },
+  // `frontmatter` only: the blank lines that followed the closing fence, kept to write them back.
+  gap: { default: '\n\n', rendered: false },
 };
 
 /** Block-level raw markdown: an atom showing its source text. */
@@ -83,7 +85,7 @@ export const RawMarkdownInline = Node.create({
 
 export const rawMarkdown = defineBlock({
   name: 'rawMarkdown',
-  mdast: ['html', 'definition', 'footnoteDefinition', 'yaml'],
+  mdast: ['html', 'definition', 'footnoteDefinition'],
   toPM(n, ctx) {
     const attrs = { source: rawSource(n, ctx), kind: n.type };
     return formOf(n).inline ? { type: 'rawInline', attrs } : { type: 'rawMarkdown', attrs };

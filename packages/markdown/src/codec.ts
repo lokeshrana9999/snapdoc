@@ -5,14 +5,16 @@
  *   markdown --parseMarkdown--> mdast --mdastToPM--> PM JSON        (flat marks on text)
  *   PM JSON --pmToMdast--> mdast --stringifyMarkdown--> markdown    (marks nested again)
  */
-import { getSchema } from '@tiptap/core';
 import type { Nodes, Parents, PhrasingContent, Root, RootContent } from 'mdast';
 import { blocks } from './blocks';
+import { isPhrasingBlock } from './blocks/phrasing';
 import { marks as markDefs } from './marks';
-import { extensions } from './extensions';
-import { parseMarkdown, setForm, stringifyMarkdown } from './parse';
+import { splitFrontmatter } from './frontmatter';
+import { normalizeSource, parseMarkdown, setForm, stringifyMarkdown } from './parse';
 import { markKey } from './util';
 import type { BlockDef, FromPMContext, MarkDef, PMDoc, PMMark, PMNode, ToPMContext } from './define';
+
+// This file deliberately does not import ./extensions: converting markdown must not load Tiptap.
 
 const blockByName = new Map(blocks.map((b) => [b.name, b]));
 const markByMdast = new Map(markDefs.map((m) => [m.mdast, m]));
@@ -21,17 +23,25 @@ const docBlock = blockByName.get('doc');
 const rawBlock = blockByName.get('rawMarkdown');
 if (!docBlock || !rawBlock) throw new Error('the block registry needs `doc` and `rawMarkdown`');
 
-/** mdast parents whose children are inline (phrasing) content. */
-const PHRASING_PARENTS = new Set(['paragraph', 'heading', 'tableCell', 'strong', 'emphasis', 'delete', 'link', 'linkReference']);
+/**
+ * mdast parents whose children are inline (phrasing) content: the blocks flagged as phrasing
+ * (paragraph, heading, table cells) plus every wrapper mark (strong, emphasis, delete, link).
+ */
+const PHRASING_PARENTS = new Set<string>([
+  ...blocks.filter(isPhrasingBlock).flatMap((b) => b.mdast),
+  ...markDefs.filter((m) => m.mdast !== 'inlineCode').map((m) => m.mdast),
+]);
 
 // ------------------------------------------------------------------ mark order
 
-let rankByMark: Map<string, number> | undefined;
+/**
+ * PM keeps a node's marks in schema order (`Node.check()` rejects any other order). The
+ * schema order is the mark registry order (test/extensions.test.ts keeps them equal).
+ */
+const markRankByName = new Map(markDefs.map((m, i) => [m.name, i]));
 
-/** PM keeps a node's marks in schema order (`Node.check()` rejects any other order). */
 function markRank(name: string): number {
-  rankByMark ??= new Map(Object.keys(getSchema(extensions).marks).map((n, i) => [n, i]));
-  return rankByMark.get(name) ?? Number.MAX_SAFE_INTEGER;
+  return markRankByName.get(name) ?? Number.MAX_SAFE_INTEGER;
 }
 
 function sortMarks(list: PMMark[]): PMMark[] {
@@ -104,14 +114,33 @@ function makeToPMContext(source: string): ToPMContext {
   return ctx;
 }
 
-/** mdast to ProseMirror JSON. `source` is the markdown the tree was parsed from. */
-export function mdastToPM(root: Root, source: string): PMDoc {
+/** Convert a tree we own (blocks pad table rows and set hints on it while converting). */
+function convertRoot(root: Root, source: string): PMDoc {
   return docBlock!.toPM(root, makeToPMContext(source)) as PMDoc;
 }
 
-/** Markdown text to ProseMirror JSON (what `editor.commands.setContent` accepts). */
+/**
+ * mdast to ProseMirror JSON. `source` is the (normalised, see `normalizeSource`) markdown the
+ * tree was parsed from. The tree you pass in is not modified.
+ */
+export function mdastToPM(root: Root, source: string): PMDoc {
+  return convertRoot(structuredClone(root), source);
+}
+
+/**
+ * Markdown text to ProseMirror JSON (what `editor.commands.setContent` accepts). Line endings
+ * and a BOM are normalised first; leading front matter becomes a first `rawMarkdown` block
+ * holding its exact text.
+ */
 export function markdownToPM(md: string): PMDoc {
-  return mdastToPM(parseMarkdown(md), md);
+  const source = normalizeSource(md);
+  const front = splitFrontmatter(source);
+  const body = front ? front.body : source;
+  const tree = parseMarkdown(body);
+  const doc = convertRoot(tree, body);
+  if (!front) return doc;
+  const block: PMNode = { type: 'rawMarkdown', attrs: { source: front.source, kind: 'frontmatter', gap: front.gap } };
+  return { ...doc, content: tree.children.length === 0 ? [block] : [block, ...doc.content] };
 }
 
 // ------------------------------------------------------------------ PM -> markdown
@@ -160,8 +189,19 @@ function runLength(items: Item[], start: number, key: string, leaf: boolean): nu
 
 const isSpace = (c: PhrasingContent): boolean => c.type === 'break';
 
-/** Move leading / trailing whitespace and breaks out of a wrapper: `**a **` is not bold in markdown. */
-function trimEdges(children: PhrasingContent[]): { before: PhrasingContent[]; core: PhrasingContent[]; after: PhrasingContent[] } {
+/**
+ * Move leading / trailing whitespace and breaks out of `children`.
+ *  - `mark`: out of a wrapper, because `**a **` is not bold in markdown (any Unicode space).
+ *  - `block`: out of a whole block, where it has no meaning and would be written as `&#x20;`;
+ *    a hard break at either end is dropped too (`hello\` + newline re-parses as a literal
+ *    backslash). Only ASCII whitespace: a non-breaking space is content.
+ */
+function trimEdges(
+  children: PhrasingContent[],
+  kind: 'mark' | 'block' = 'mark',
+): { before: PhrasingContent[]; core: PhrasingContent[]; after: PhrasingContent[] } {
+  const lead = kind === 'mark' ? /^\s+/ : /^[ \t\n\r]+/;
+  const trail = kind === 'mark' ? /\s+$/ : /[ \t\n\r]+$/;
   const core = [...children];
   const before: PhrasingContent[] = [];
   const after: PhrasingContent[] = [];
@@ -173,7 +213,7 @@ function trimEdges(children: PhrasingContent[]): { before: PhrasingContent[]; co
       continue;
     }
     if (first.type === 'text') {
-      const m = /^\s+/.exec(first.value);
+      const m = lead.exec(first.value);
       if (!m) break;
       before.push({ type: 'text', value: m[0] });
       const rest = first.value.slice(m[0].length);
@@ -193,7 +233,7 @@ function trimEdges(children: PhrasingContent[]): { before: PhrasingContent[]; co
       continue;
     }
     if (last.type === 'text') {
-      const m = /\s+$/.exec(last.value);
+      const m = trail.exec(last.value);
       if (!m) break;
       after.unshift({ type: 'text', value: m[0] });
       const rest = last.value.slice(0, last.value.length - m[0].length);
@@ -282,7 +322,7 @@ function makeFromPMContext(): FromPMContext {
         node: child,
         marks: sortMarks((child.marks ?? []).filter((m) => markByName.has(m.type))),
       }));
-      return build(items, ctx);
+      return trimEdges(build(items, ctx), 'block').core;
     },
   };
   return ctx;
@@ -304,7 +344,14 @@ export function pmToMdast(doc: PMDoc): Root {
   return { type: 'root', children: (Array.isArray(children) ? children : [children]) as Root['children'] };
 }
 
-/** ProseMirror JSON to markdown text. */
+/** ProseMirror JSON to markdown text. A front matter block in first place is written back verbatim. */
 export function pmToMarkdown(doc: PMDoc): string {
+  const first = doc.content[0];
+  if (first?.type === 'rawMarkdown' && first.attrs?.kind === 'frontmatter') {
+    const body = stringifyMarkdown(pmToMdast({ ...doc, content: doc.content.slice(1) }));
+    const source = String(first.attrs.source ?? '');
+    const gap = typeof first.attrs.gap === 'string' && first.attrs.gap.startsWith('\n') ? first.attrs.gap : '\n\n';
+    return body === '' ? `${source}\n` : `${source}${gap}${body}`;
+  }
   return stringifyMarkdown(pmToMdast(doc));
 }

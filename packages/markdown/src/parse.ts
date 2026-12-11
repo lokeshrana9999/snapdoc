@@ -47,10 +47,19 @@ export function setForm(node: { data?: unknown }, form: SourceForm): void {
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
+/**
+ * Line endings and BOM: CRLF and lone CR become LF and a leading BOM is dropped, so the
+ * editor never writes mixed endings and source offsets match the text the tree was built from.
+ */
+export function normalizeSource(md: string): string {
+  return md.replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+}
+
 /** Markdown text to mdast (CommonMark + GFM), with source-form hints in `data`. */
 export function parseMarkdown(md: string): Root {
-  const tree = parser.parse(md);
-  annotate(tree, md);
+  const source = normalizeSource(md);
+  const tree = parser.parse(source);
+  annotate(tree, source);
   return tree;
 }
 
@@ -163,22 +172,43 @@ function textUnder(node: { value?: string; children?: unknown[] }): string {
   return (node.children ?? []).map((c) => textUnder(c as { value?: string; children?: unknown[] })).join('');
 }
 
-const MASK = '';
+/** A private-use code point that does not occur in `value`, to stand in for a character while escaping. */
+function freeMask(value: string, avoid = ''): string {
+  for (let code = 0xe000; code <= 0xf8ff; code++) {
+    const ch = String.fromCharCode(code);
+    if (!value.includes(ch) && !avoid.includes(ch)) return ch;
+  }
+  throw new Error('no free private-use character');
+}
 
 /**
  * remark-gfm makes the serializer escape every `~`, because two of them can open a
  * strikethrough. That turns plain prose like "~3 h" into "\~3 h". Escape tildes only when
  * the surrounding text could really form a pair (`~~`, or a `~` followed by non-space and a
  * later `~` preceded by non-space); otherwise write them as typed.
+ *
+ * A `~` at the edge of a text node that touches another `~` (the delimiter of a strikethrough
+ * around it, or a neighbouring strikethrough) is always escaped: `~~~x~~` would be a code fence
+ * and `~~go~~~` would not close.
  */
 const text: Handle = (node, parent, state, info) => {
   const value = (node as Text).value;
   if (!value.includes('~')) return defaultHandlers.text(node as never, parent, state, info);
   const around = parent ? textUnder(parent as never) : value;
   const couldPair = /~~/.test(around) || /~[^\s~]([^~]*[^\s~])?~/.test(around);
+  // `info.before` / `info.after` hold what is written right next to this node: for a text
+  // inside `~~...~~` that is the delimiter itself, so a `~` at the edge would merge into it.
+  const edgeStart = value.startsWith('~') && info.before.endsWith('~');
+  const edgeEnd = value.endsWith('~') && info.after.startsWith('~');
   if (couldPair) return defaultHandlers.text(node as never, parent, state, info);
-  const masked = { ...(node as Text), value: value.replaceAll('~', MASK) };
-  return defaultHandlers.text(masked as never, parent, state, info).replaceAll(MASK, '~');
+  // Prose tildes: hide them from the escaper, then write them back, except at an edge.
+  const mask = freeMask(value);
+  const edge = freeMask(value, mask);
+  let chars = value.replaceAll('~', mask);
+  if (edgeStart) chars = edge + chars.slice(1);
+  if (edgeEnd) chars = chars.slice(0, -1) + edge;
+  const out = defaultHandlers.text({ ...(node as Text), value: chars } as never, parent, state, info);
+  return out.replaceAll(mask, '~').replaceAll(edge, '\\~');
 };
 
 export const stringifyOptions: StringifyOptions = {

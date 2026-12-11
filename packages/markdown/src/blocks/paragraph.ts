@@ -1,9 +1,9 @@
 import type { Paragraph } from 'mdast';
-import { defineBlock } from '../define';
 import { node } from '../util';
+import { definePhrasingBlock } from './phrasing';
 
 /** Paragraph (and, by extension, `paragraph > image`). Editor behaviour: StarterKit. */
-export const paragraph = defineBlock({
+export const paragraph = definePhrasingBlock({
   name: 'paragraph',
   mdast: ['paragraph'],
   toPM(n, ctx) {

@@ -39,7 +39,7 @@ All in `parse.ts`, passed as `handlers` to remark-stringify:
 | `list` | Honours the source bullet (`-` `*` `+`) and ordered delimiter (`.` `)`), read from the source text at parse time. The library still switches marker when two lists touch. |
 | `break` | Keeps the two-trailing-spaces form of a hard break (backslash is the default). |
 | `link` | Keeps `<https://x>` and bare autolinks (`https://x`, `www.x.com`) as written, as long as the link text still equals the url. |
-| `text` | remark-gfm escapes every `~` (`~3 h` becomes `\~3 h`). Tildes are escaped only when the text could really form strikethrough. |
+| `text` | remark-gfm escapes every `~` (`~3 h` becomes `\~3 h`). Tildes are escaped only when the text could really form strikethrough, or when one sits at the edge of the node next to another `~`. The stand-in characters used while escaping are free private-use code points, picked per call (`freeMask`), so a literal U+E000 in the text is safe. |
 
 Source-form hints (`data.marker`, `data.form`, `data.spaces`) are added by `parseMarkdown` after parsing, from the source slice of each node, because mdast drops them.
 
@@ -59,7 +59,12 @@ These are normalised once; the output is stable (`md -> PM -> md -> PM` is a fix
 - Runs of blank lines collapse; CRLF becomes LF; a missing final newline is added.
 - Adjacent link definitions (`[a]: x` then `[b]: y` on consecutive lines) get a blank line between them.
 - Padded tables are written compact; short rows are padded with empty cells; a hard break or second paragraph inside a table cell is written `<br>`.
-- Two `~` that could pair are written `\~`.
+- Two `~` that could pair are written `\~`. A `~` at the edge of a text node that touches another `~` (the `~~` of a strikethrough around it, or a neighbouring one) is always written `\~`, so `~~\~a~~` and `~~go\~~~` read back as the same strikethrough, never as a code fence.
+- A BOM at the start and CR / CRLF line endings are removed when parsing (`normalizeSource`), so a document is written back with LF only.
+- Front matter (`---` or `+++` fence at the very start, closed by the same fence or `...`, first line holding `key:` / `key =`) is split off before parsing (remark-frontmatter is not installed) and carried as a first `rawMarkdown` block (`kind: 'frontmatter'`) with its exact text and the blank lines that followed it. A rule at the top of a document that does not look like keys is not front matter.
+- A hard break at the start or end of a paragraph, heading, list item or cell is dropped (it would be written `hello\` and read back as a literal backslash); so is leading / trailing ASCII whitespace of a block (it would be written `&#x20;`). A non-breaking space is content and is kept.
+- Blocks other than paragraphs in a table cell (lists, quotes, code lines) are written as their text lines joined with `<br>`.
+- Library behaviour kept, as a known limit: when a user puts emphasis on punctuation and a letter follows or precedes it, `mdast-util-to-markdown` writes that letter as a numeric character reference so the emphasis still closes: `(` in italic followed by `x` is `*(*&#x78;`, `x` followed by `)` in italic is `&#x78;*)*&#x79;`, `("hi")` in bold followed by `word` is `**("hi")**&#x77;ord`. It reads back to the identical tree (tested in `test/review-fixes.test.ts`); a marked word or sentence, the normal case, is not affected.
 
 Known limit: `list.spread` is one flag for the whole list, so a list with a blank line between only some of its items is read as loose and written with blank lines between all items. That is what CommonMark means by a loose list, so it is a different spelling of the same tree, and stable. (A blank line inside one item does not make the list loose; the item keeps its own `spread`.)
 

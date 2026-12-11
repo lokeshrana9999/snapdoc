@@ -1,9 +1,9 @@
 import type { Heading } from 'mdast';
-import { defineBlock } from '../define';
 import { node } from '../util';
+import { definePhrasingBlock } from './phrasing';
 
 /** Headings 1-6 (ATX on output). Editor behaviour: StarterKit. */
-export const heading = defineBlock({
+export const heading = definePhrasingBlock({
   name: 'heading',
   mdast: ['heading'],
   toPM(n, ctx) {
