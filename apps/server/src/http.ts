@@ -49,6 +49,9 @@ const DOMAIN_STATUS: Record<DomainErrorCode, number> = {
   queue_full: 429,
   not_ready: 409,
   gone: 410,
+  busy: 429,
+  ai_unavailable: 503,
+  forbidden: 403,
 };
 
 export function installErrorHandling(app: FastifyInstance): void {

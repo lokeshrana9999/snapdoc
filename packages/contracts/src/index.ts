@@ -7,6 +7,8 @@
  */
 import { z } from 'zod';
 
+export * from './ai';
+
 // ---------------------------------------------------------------------------
 // Identifiers
 // ---------------------------------------------------------------------------
@@ -294,6 +296,11 @@ export const api = {
   export: (jobId: string) => `/api/exports/${enc(jobId)}`,
   exportPdf: (jobId: string) => `/api/exports/${enc(jobId)}/pdf`,
   events: () => '/api/events',
+  ai: {
+    status: () => '/api/ai/status',
+    refresh: () => '/api/ai/status/refresh',
+    run: () => '/api/ai/run',
+  },
 } as const;
 
 /** If-Match / ETag value for a revision. */

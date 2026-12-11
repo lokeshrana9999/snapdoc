@@ -1,5 +1,31 @@
 /* Prose styles for the editable document. Scoped to .snap-prose (set on the ProseMirror root). */
 
+/* Inline AI: the range a run or suggestion refers to, and the review card's diff styling. */
+.snap-prose .ai-suggestion-range {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.ai-del {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--ink-soft);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+.ai-ins {
+  background: color-mix(in srgb, #2b8a3e 11%, transparent);
+  border-radius: 4px;
+  padding: 2px 6px;
+}
+
+ol.ai-ins {
+  padding-left: 1.75rem;
+}
+
 .snap-prose {
   outline: none;
   font-size: 1rem;

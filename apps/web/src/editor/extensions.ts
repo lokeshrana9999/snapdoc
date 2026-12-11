@@ -10,6 +10,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { ComponentType } from 'react';
 import { extensions as codecExtensions } from '@snapdoc/markdown';
+import { AiSuggestion } from './ai/suggestion';
 import { ImageView } from './ImageView';
 import { UploadPlaceholders } from './imageInsert';
 import { promptLink } from './link';
@@ -73,4 +74,6 @@ export const editorExtensions: AnyExtension[] = [
   CodeLanguageLabel,
   LinkShortcut,
   UploadPlaceholders,
+  // Editor-only: the AI suggestion decoration and Ctrl+J. Nothing here enters the document.
+  AiSuggestion,
 ];

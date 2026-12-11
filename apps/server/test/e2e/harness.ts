@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createCanvas } from '@napi-rs/canvas';
 import type { DocDetail, EditLayer } from '@snapdoc/contracts';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
-import { buildApp } from '../../src/app.js';
+import { buildApp, type BuildAppOptions } from '../../src/app.js';
 
 export const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 export const WEB_DIST = path.join(REPO_ROOT, 'apps', 'web', 'dist');
@@ -61,14 +61,19 @@ function assertWebBuildFresh(): void {
 
 type App = ReturnType<typeof buildApp>;
 
+export interface StartE2EOptions {
+  /** Inline AI provider injected into buildApp (eg a FakeAiAdapter). Omitted: buildApp's own default (none under tests). */
+  ai?: BuildAppOptions['ai'];
+}
+
 /** Boot the app on a fresh data dir and launch Chromium. Call from beforeAll. */
-export async function startE2E(): Promise<E2E> {
+export async function startE2E(options: StartE2EOptions = {}): Promise<E2E> {
   assertWebBuildFresh();
   const dataDir = mkdtempSync(path.join(tmpdir(), 'snapdoc-e2e-'));
   let app: App | undefined;
   let browser: Browser | undefined;
   try {
-    app = buildApp({ dataDir, seedDir: SEED_DIR, webDist: WEB_DIST, logger: false });
+    app = buildApp({ dataDir, seedDir: SEED_DIR, webDist: WEB_DIST, logger: false, ...(options.ai !== undefined ? { ai: options.ai } : {}) });
     await app.listen({ port: 0, host: '127.0.0.1' });
     const address = app.server.address();
     if (!address || typeof address === 'string') throw new Error('server did not bind a TCP port');

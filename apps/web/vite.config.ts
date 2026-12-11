@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    // The AI guard (apps/server/src/routes/ai-guard.ts) trusts proxied requests from this exact port.
+    strictPort: true,
     proxy: { '/api': SERVER },
   },
   build: {
