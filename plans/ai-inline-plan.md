@@ -1,278 +1,953 @@
 # Inline AI plan: markdown editor, local Claude CLI
 
-Written 2026-12-12, revised the same day after the candidate's answers: **markdown editor only**; screenshot AI is parked. Status: **approved by the candidate 2026-12-12; slot between phases 5 and 6, starts after `p0-complete`. No product code written yet.** First draft by Neon (`plans/ai-inline/neon_raw.md`, verbatim, still covers the image features), reviewed and corrected against the repo and the CLI itself (`plans/ai-inline/cli-probes.md`). Hours are guesses, in agent-assisted hours.
+Written 2026-12-12. Revised after candidate approval and implementation review: Astra (`gpt-6.3-astra`) reviewed the approved plan (`plans/ai-inline/astra_raw.md`, verbatim: section A has 16 findings, section B the deltas), and Claude checked its claims against the repo and the CLI before adopting its refined plan below. Checks: `closeHistory` exists in `prosemirror-history` 1.5.3 and is re-exported by `@tiptap/pm/history`; `Toolbar.tsx` already keeps the selection with `onMouseDown` + `preventDefault`; the plain-text production argv was probed (P6 in `plans/ai-inline/cli-probes.md`). Previous approved version: commit `bceb11c`.
+
+**Status:** Direction approved by the candidate on 2026-12-12 (markdown editor only, slotted between phases 5 and 6, after `p0-complete`). **This refined revision awaits the candidate's approval.** No product code written yet.
+
+The candidate's original decisions remain in force. This revision narrows the editing contract, strengthens the release gates and adds one documentation-specific action.
+
+Prior material includes `plans/ai-inline/neon_raw.md` and the Windows CLI probes in `plans/ai-inline/cli-probes.md`. Estimated effort is in agent-assisted hours.
 
 ## 0. Answer first
 
-- AI is an optional writing assistant behind one server port, `AiPort`. Three adapters: the user's signed-in `claude` CLI run headless (default; no keys, no paid API), a generic **command adapter** that runs any shim the user's own AI agent builds, and a fake that replays recorded output for tests and the README demo mode.
-- Every AI change is previewed as an inline diff and applied only on Accept, as one ProseMirror transaction through the existing codec, so one Ctrl+Z undoes it and the saved markdown is ordinary bytes. The PDF path never imports AI; determinism claims are untouched.
-- No agent available: a status chip offers "Sign in to Claude", an install guide, and "Copy shim prompt" for any other agent. The editor itself shows no AI controls and nothing else changes.
-- Ship line: **core + selection actions + sign-in + demo mode, about 4.75 h**, after `p0-complete`. The shim path is next (1.5 h).
-- This reverses the ambitious plan's "LLM features: rejected (need keys, non-deterministic)": no keys (local CLI), and AI stays outside the determinism boundary. `docs/DECISIONS.md` gets one row when approved.
+- Optional writing assistance through a single server port, `AiPort`. The default adapter calls the user's signed-in Claude CLI. A labelled fake provides deterministic tests and a reproducible README demo. A user-built executable shim is the next extension.
+- Four selection actions ship together when time permits. **Rewrite, Shorten, Fix grammar and Turn into steps.**
+- Every suggestion is staged outside the document. Accept performs exactly one document-changing ProseMirror transaction with independent history boundaries. Discard and cancellation make zero document edits.
+- AI has no save endpoint, document repository access, version creation logic or PDF integration. Accepted edits enter the existing editor save loop.
+- No keys or direct paid API integrations. Claude runs through the user's existing CLI sign-in and may consume their plan allowance. Selected text is sent to Claude.
+- With no working agent, the editor retains its existing behaviour. Only the optional status chip offers setup guidance.
+- Target **5.25 h**, maximum **5.75 h**, after the P0 gate and phase 5. The feature is expendable if the submission schedule tightens.
 
+The reviewer demo should take approximately 30 seconds in fake mode.
+
+> Select a paragraph of instructions → Turn into steps → inspect the proposed numbered list → Accept → edit an individual step → Undo → Undo → original prose restored.
+
+```text
+Browser editor                      Fastify                      Adapter
+──────────────                      ───────                      ───────
+
+Eligible selection
+  │
+  ├─ POST /api/ai/run ────────────► guard + validate
+  │    { feature, selection }       availability + limiter
+  │                                 build versioned prompt
+  │                                 AiPort.stream()
+  │                                       │
+  │                                       ├───────────────► claude.exe
+  │                                       │                 fixed argv
+  │                                       │                 JSON stdin
+  │                                       │
+  │                                       └───────────────► fake fixture
+  │
+  ◄─ SSE meta / delta / result / error ───┘
+  │
+  ├─ Review card + selection decoration
+  ├─ Validate and construct replacement
+  │
+  └─ Accept
+       └─ One PM document change
+            └─ Existing emitter → DocSync → ordinary markdown
+                                          → normal versions
+                                          → existing export path
 ```
- browser tab                         Fastify (127.0.0.1)                   adapter (per request)
- -----------                         -------------------                   ---------------------
- Tiptap
-   | POST /api/ai/run  ------------> guard (loopback, Host, Origin,        claude-cli: claude.exe -p ...
-   |  {feature, input}                 X-Snapdoc-AI) -> zod -> limiter     command:    $AI_COMMAND (shim)
-   |                                 prompts.build(feature, input)          fake:       recorded NDJSON
-   |                                 AiPort.stream(req, signal) ---------->  spawn, shell:false, stdin JSON
-   | <-- text/event-stream ---------   normalised chunks <----------------  NDJSON on stdout
-   |     meta | delta | result |      kill child on abort/timeout/close
-   |     error | done
- inline diff -> Accept -> one PM transaction -> existing save loop
-```
+
+Update the existing AI row in `docs/DECISIONS.md` after implementation with the final supported selection shapes, verification results and any cuts.
 
 ## 1. User interface
 
-All of it lives in `apps/web/src/editor/ai/` plus one chip in `apps/web/src/shell/TopBar.tsx`. The mockup shown in the planning conversation has the four states below.
+UI lives in `apps/web/src/editor/ai/` and `apps/web/src/ai/`, with small integrations in `Toolbar.tsx`, `Editor.tsx`, `editor/extensions.ts` and `shell/TopBar.tsx`.
 
 ### Selection menu (the main entry)
 
-- On a non-empty text selection, a small floating menu appears with the existing marks (bold, italic, link) and an AI row: **Rewrite, Shorten, Fix grammar, Explain, Ask...**. Ctrl+J opens the same row from the keyboard. Code blocks get Explain only.
-- Rewrite, Shorten and Fix grammar run at once. Ask opens a one-line prompt ("make this friendlier", "turn into a table") above the selection.
+Add an **AI** button to the existing formatting toolbar. Preserve the current selection using the toolbar's existing pointer handling.
+
+Show the button when the provider is ready or explicitly in demo mode. Disable it with an accessible explanation when the selection is unsupported.
+
+| Action | Eligible input | Proposed result |
+| --- | --- | --- |
+| Rewrite | Supported prose selection | Clearer wording with the original meaning |
+| Shorten | Supported prose selection | More concise wording |
+| Fix grammar | Supported prose selection | Corrected wording with minimal changes |
+| **Turn into steps** | One complete top-level plain paragraph | An editable numbered procedure |
+| Ask… | Below the line | Custom instruction using the same review flow |
+| Explain | Below the line | Read-only explanation |
+
+A supported prose selection is a non-empty `TextSelection` within one paragraph or heading. The selected range contains only text with one uniform set of supported marks, initially bold, italic and strike.
+
+Selections within ordinary list-item paragraphs may use the three inline actions if they pass the same checks. They retain their surrounding list structure.
+
+Exclude code blocks, inline code, links, images, raw nodes, hard breaks, mixed marks, table cells, node selections and multi-block selections from the first release.
+
+For Turn into steps, require the selection to cover exactly the paragraph's entire inline content, with no marks, and require the paragraph to be a direct child of the document. Do not expand a partial selection automatically.
+
+Use short eligibility messages such as “Select one complete paragraph to turn it into steps.”
+
+Ctrl+J opens the menu when the editor is focused, AI is available and the browser permits it. The toolbar is the reliable entry point. Handle no AI keyboard shortcuts in unavailable states.
 
 ### Inline diff
 
-- While streaming, the selection is tinted and a card under it shows "Writing..." with Cancel (Esc).
-- The original stays in the document, struck through in red (a decoration, not a change); the new text streams into a green widget right after it. Nothing in the document changes yet.
-- **Accept (Enter)** replaces the mapped range in one transaction. **Discard (Esc)** removes the decorations, zero edits. **Retry** runs again. A footer shows feature, model and time ("Shorten · haiku · 2.1 s").
-- If the user edits inside the staged range while a suggestion is open, the suggestion is dropped with a short notice instead of applying to stale positions.
-- Slice rule: a result that parses to one paragraph replaces the selection's inline content (the selection stays in its block, the common case); a multi-block result replaces whole blocks.
+There is one authorised editing surface and one provisional review surface.
+
+- The editor keeps the original text. A decoration tints its range.
+- A React review card appears near the range, outside `contenteditable`, aligned with the editor column.
+- During generation, show the action name, “Writing…” and Cancel. Stream provisional text into an inert preview.
+- When complete, display the original with deletion styling and the validated replacement with insertion styling. The text labels **Original** and **Suggestion** communicate the difference without relying on colour.
+- For steps, render an actual numbered preview matching the list that Accept will create.
+- Show **Accept**, **Discard** and **Retry**. Display the model and elapsed time if available.
+- If the validated answer is unchanged, show “No changes suggested” and Close. Create no history event.
+
+Position the card using `view.coordsAtPos()` against the editor's existing scroll container. Recalculate on scroll and resize. Clamp to the available viewport. If positioning becomes expensive, use a fixed review panel immediately below the toolbar with the original range still highlighted.
+
+The preview never enters editor JSON, clipboard serialization, the local draft or an exported version.
+
+**Keyboard behaviour**
+
+- Esc cancels an active generation or discards a staged suggestion.
+- Enter accepts only when the review controls own focus and the result is ready.
+- Typing and Enter in the document retain normal editor behaviour.
+- Restore editor focus after Accept or Discard.
+- Button labels, keyboard focus and a polite live region make completion and errors discoverable. Do not announce every token.
+
+**Stale suggestions**
+
+Capture the editor instance, current `state.doc`, selection positions, original content and run ID.
+
+Any ordinary document change invalidates the outstanding run or suggestion. Abort generation and show “The document changed. Select the text again.” Selection movement and scrolling alone do not invalidate it.
+
+Ignore responses from retired runs. Remounting, changing documents, restoring a version or resolving a conflict by loading another document cancels the review.
+
+Do not implement mapped ranges across arbitrary edits in the first release.
+
+### Turn into steps (the demo feature)
+
+This action converts rough procedural prose into native document structure.
+
+**Example input**
+
+> Open Settings and select Security. Enable single sign-on, enter the identity provider URL, and save your changes. Test the connection before inviting your team.
+
+**Proposed preview**
+
+1. Open Settings and select Security.
+2. Enable single sign-on.
+3. Enter the identity provider URL.
+4. Save your changes.
+5. Test the connection before inviting your team.
+
+The preview uses the same validated strings as the eventual ProseMirror list.
+
+The agent returns one instruction per line, without numbering. The editor constructs an `orderedList` containing `listItem` nodes with paragraphs. Snapdoc owns numbering, structure and markdown serialization.
+
+The model does not choose node types, attributes or HTML.
+
+Accept replaces only the selected paragraph node. The new list is immediately editable with the existing toolbar and keyboard behaviour.
+
+Reject conversion when an adjacent ordered list or other codec boundary would merge the new list or change surrounding structure on round-trip. Confirm exact behaviour with fixtures before enabling the action.
+
+This is the only structural generation action above the ship line.
 
 ### Prompt pill at the cursor
 
-- Ctrl+J on an empty selection (or `/ai` once phase 7's slash menu exists) opens a pill: free text plus a "Continue writing" chip. Enter runs.
-- The answer streams into a green preview block at the cursor. Insert (Enter) / Discard (Esc), one transaction.
+Below the ship line.
+
+Ctrl+J on an empty selection can later open a pill containing a free-text instruction and Continue writing. Reuse the same request, cancellation, review and history machinery.
+
+Initial cursor insertion should support plain prose only. A future `/ai` entry depends on phase 7's slash menu.
 
 ### Explain
 
-- Streams into a popover beside the selection: Copy, Insert as quote (one transaction), Close. Never edits otherwise.
+Below the ship line.
+
+Show a read-only response in the existing review card. Copy and Close ship first. Insert as quote requires a separate validated insertion operation and explicit Accept.
+
+Code-block explanation can be enabled at this stage without enabling code replacement.
 
 ### AI status chip (top bar)
 
 | State | Chip | Popover |
 | --- | --- | --- |
-| ready | small "AI" with a green dot | "Claude Code 2.1.336, signed in" (or the shim's name) |
-| demo (`AI_ADAPTER=fake`) | "AI demo" | "Recorded responses, no model is called" |
-| signed out | "AI" with an amber dot | "Claude is signed out." **Sign in to Claude** button (section 6) |
-| not installed | "AI off" | "No AI agent found." **Install guide** (link to Claude Code docs) and **Copy shim prompt** (section 7) |
+| Checking | Muted AI indicator | Checking local agent |
+| Ready | AI with green dot | Provider, version, signed-in state and data-use disclosure |
+| Demo | AI demo | Recorded example. No model is called. Show example instructions |
+| Signed out | AI with amber dot | Sign in to Claude, Copy command, Check again |
+| Not installed | AI off | Install guide, Check again |
+| Probe failed | AI off | Could not check Claude. Retry |
+| Disabled | Hidden | No UI when explicitly disabled |
 
-In every state except ready and demo, the editor shows no AI row, no pill and no `/ai` item. The chip is the only trace, so the core app looks and behaves as it does today.
+When the command adapter ships, add Copy shim prompt to the applicable unavailable states.
+
+The status chip never blocks editor startup. If status cannot be determined, the editor continues normally.
 
 ### Errors
 
-Shown inside the card or pill, never as a modal: "Timed out. Try again.", "Claude is busy. Try again in a moment.", "Claude is signed out." (with Sign in), "The agent's answer couldn't be used." Each has Retry; the document is never touched.
+Show short messages within the card or setup popover.
+
+| Condition | Message |
+| --- | --- |
+| Timeout | Claude took too long. Try again. |
+| Capacity exceeded | AI is busy. Try again in a moment. |
+| Signed out | Sign in to Claude to continue. |
+| Unusable output | This suggestion could not be safely applied. |
+| Lost connection | The response was interrupted. Try again. |
+| Isolation failure | AI is unavailable because the agent configuration could not be verified. |
+| Stale selection | The document changed. Select the text again. |
+
+Offer Retry where the captured source is still valid. Retry creates a fresh run. Never accept partial output after an error.
 
 ## 2. Architecture: port and adapters
 
 ### Transport
 
-Per-request `POST /api/ai/run` answered as `text/event-stream`, read with `fetch()` + `response.body.getReader()`, not the export queue's `/api/events`:
+Use a per-request `POST /api/ai/run` returning `text/event-stream`, read with `fetch()` and a streaming UTF-8 decoder.
 
-- POST carries the JSON body; `EventSource` is GET-only.
-- Abort is native: `AbortController.abort()` closes the socket, Fastify sees `req.raw` `close`, the adapter kills its child. No cancel endpoint.
-- Budget: `/api/events` plus at most one AI stream per tab leaves four of six HTTP/1.1 connections for saves and exports.
-- No coupling to the phase 4 work in progress.
+Keep this independent of the phase 4 export event stream and its queue.
+
+The request body is a strict feature-discriminated Zod schema. The browser sends selected text and, for later features, an optional instruction. It sends no executable, argv, system prompt, model selection, document path or server configuration.
+
+The server emits the following event sequence.
+
+```ts
+type AiEvent =
+  | { type: 'meta'; runId: string; provider: string; model?: string }
+  | { type: 'delta'; text: string }
+  | { type: 'result'; text: string; durationMs: number; model?: string }
+  | { type: 'error'; code: AiErrorCode };
+```
+
+- Exactly one `meta` when streaming begins.
+- Zero or more `delta` events.
+- Exactly one terminal `result` or `error` on a completed connection.
+- The final `result.text` is authoritative. Replace the provisional preview with it.
+- EOF before a terminal event is an interrupted request.
+- Client-side cancellation requires no terminal event from a disconnected server.
+
+Encode each event as `data: <JSON>\n\n`. Use a streaming decoder and buffer incomplete frames, including UTF-8 characters split across reads.
+
+Before starting SSE, reuse the existing `{ error, message }` API error shape for validation failures, unavailable providers and capacity limits. After headers are sent, use terminal SSE errors.
+
+For Fastify, validate and acquire capacity before hijacking the reply. Set `Content-Type: text/event-stream; charset=utf-8` and `Cache-Control: no-store, no-transform`. Honour response backpressure and stop waiting when aborted.
+
+Do not add a shared event bus or cancellation endpoint.
 
 ### Modules
 
-```
-packages/contracts/src/ai.ts       zod: AiStatus, AiRunRequest (by feature), SSE events, shim protocol types; api.ai.*
+```text
+packages/contracts/src/
+  ai.ts                       AiFeature, AiStatus, request/event schemas, error codes
+  index.ts                    re-export AI contract and add api.ai.* builders
+
 apps/server/src/ai/
-  port.ts                          AiPort, AiRequest, AiChunk, AiError codes
-  spawn.ts                         shared: spawn shell:false, NDJSON lines, timeouts, kill tree, live-child set
-  claudeCli.ts                     resolve claude.exe, argv, map stream-json -> AiChunk, auth status probe
-  command.ts                       runs $AI_COMMAND speaking the snapdoc shim protocol (section 7)
-  fake.ts                          replays tests/fixtures/ai/*.jsonl; demo fallback for any input
-  limiter.ts                       semaphore: 2 running, 2 queued, abort while queued
-  guard.ts                         preHandler: loopback, Host, Origin, X-Snapdoc-AI
-  login.ts                         one `claude auth login` process at a time (section 6)
-  prompts/index.ts, markdown.ts    PROMPT_VERSION, feature -> { system, build(input) }, tag escaping
-apps/server/src/routes/ai.ts       GET /api/ai/status, POST /api/ai/status/refresh, POST /api/ai/run,
-                                   POST /api/ai/login, GET /api/ai/shim-prompt
-apps/server/src/app.ts             BuildAppOptions.ai?: AiPort; default from AI_ADAPTER = claude | command | fake | none
-apps/web/src/ai/                   useAiStatus, runAi (POST + SSE parser), AiChip
-apps/web/src/editor/ai/            AiSuggestion plugin (decorations + mapped range), AiMenu, AiCard, AiPill
-docs/AI-ADAPTERS.md                shim protocol, the copyable prompt, how to check a shim
+  port.ts                     AiPort, AiRequest, AiChunk, AiError
+  spawn.ts                    process lifecycle, bounded pipes, timeout, cleanup
+  claudeCli.ts                binary resolution, probe, argv and event translation
+  fake.ts                     deterministic demo and test fixtures
+  limiter.ts                  two running, two queued, abort-aware
+  guard.ts                    server-side local request checks
+  prompts.ts                  versioned feature definitions and prompt construction
+  login.ts                    conditional, verified in-app login only
+  command.ts                  below the line
+
+apps/server/src/routes/
+  ai.ts                       status, refresh, run, optional login
+
+apps/server/src/app.ts        injectable AI dependency and lifecycle hooks
+
+apps/web/src/ai/
+  useAiStatus.ts              cached availability, refresh
+  runAi.ts                    POST, SSE decoder, cancellation
+  AiChip.tsx                  status and setup
+
+apps/web/src/editor/ai/
+  selection.ts                eligibility, captured range and operation type
+  replacement.ts              validated PM replacement and history boundaries
+  suggestion.ts               decoration plugin
+  useAiReview.ts              run ownership and review state
+  AiMenu.tsx                  toolbar actions
+  AiCard.tsx                  streaming and final preview
+
+apps/web/src/editor/
+  extensions.ts               add editor-only suggestion plugin
+  Toolbar.tsx                 AI entry button
+  Editor.tsx                  mount review UI and teardown
+
+tests/fixtures/ai/            sanitised CLI events and deterministic examples
+docs/AI-ADAPTERS.md           shim protocol when implemented
+```
+
+Keep `packages/markdown` unaware of AI. Reuse its public codec.
+
+Use the existing `api` path-builder convention for every new endpoint.
+
+```ts
+api.ai.status()
+api.ai.refresh()
+api.ai.run()
+api.ai.login()       // only if implemented
+api.ai.shimPrompt()  // below the line
 ```
 
 ### Port
 
 ```ts
-// apps/server/src/ai/port.ts
+export type AiFeature =
+  | 'rewrite'
+  | 'shorten'
+  | 'fix_grammar'
+  | 'steps';
+
 export interface AiRequest {
   runId: string;
-  feature: AiFeature;                  // 'rewrite' | 'shorten' | 'fix_grammar' | 'explain' | 'ask' | 'continue'
-  model: string;                       // adapter-specific hint, e.g. 'haiku'
-  system: string;                      // static, from prompts/
-  user: string;                        // assembled prompt with tagged context
-  timeouts: { firstByteMs: number; idleMs: number; totalMs: number };
+  feature: AiFeature;
+  model: string;
+  system: string;
+  user: string;
+  timeouts: {
+    firstByteMs: number;
+    idleMs: number;
+    totalMs: number;
+  };
 }
 
 export type AiChunk =
   | { type: 'text'; delta: string }
-  | { type: 'result'; text: string; durationMs: number; model?: string };
+  | {
+      type: 'result';
+      text: string;
+      durationMs: number;
+      model?: string;
+    };
 
 export type AiErrorCode =
-  | 'not_installed' | 'not_logged_in' | 'rate_limited' | 'busy'
-  | 'timeout' | 'canceled' | 'bad_output' | 'isolation_failed' | 'agent_failed';
+  | 'not_installed'
+  | 'not_logged_in'
+  | 'rate_limited'
+  | 'busy'
+  | 'timeout'
+  | 'canceled'
+  | 'bad_output'
+  | 'isolation_failed'
+  | 'agent_failed'
+  | 'interrupted';
 
 export interface AiPort {
   readonly provider: 'claude-cli' | 'command' | 'fake';
   status(opts?: { force?: boolean }): Promise<AiStatus>;
-  stream(req: AiRequest, signal: AbortSignal): AsyncIterable<AiChunk>; // throws AiError(code)
-  dispose(): Promise<void>;            // kills live children; wired to app onClose
+  stream(
+    req: AiRequest,
+    signal: AbortSignal,
+  ): AsyncIterable<AiChunk>;
+  dispose(): Promise<void>;
 }
 ```
 
-Markdown-only means every feature returns streamed markdown, so the port has no images and no structured output. `--json-schema` stays available in the CLI for later.
+Extend the feature union when a later feature is actually shipped. Keep disabled availability in the server's provider selection layer.
 
-### Claude CLI argv (verified 2026-12-12, Claude Code 2.1.336)
+Add `ai?: AiPort | null` to `BuildAppOptions`. Explicit `null` disables AI. An injected port overrides environment configuration. Otherwise read `AI_ADAPTER=claude|fake|none`, adding `command` when implemented.
+
+Tests should inject their provider or default to disabled. Never discover or invoke a real user agent in ordinary tests.
+
+### Claude CLI argv (production configuration, verified)
+
+Use the isolation flags established by the 2026-12-12 probes against Claude Code 2.1.336. Probe P6 ran exactly this argv (plain text, no `--json-schema`) with `ANTHROPIC_API_KEY` removed from the environment: `system/init` reported `"tools": []` and `"apiKeySource": "none"`, five `text_delta` events streamed, the `result` had `is_error: false` and `num_turns: 1`; 7.1 s wall, 3.5 s API.
 
 ```ts
 export function claudeArgv(req: AiRequest): string[] {
   return [
     '-p',
-    '--safe-mode',                     // no CLAUDE.md, skills, plugins, hooks, MCP, output styles
-    '--strict-mcp-config',             // no MCP servers from anywhere
-    '--setting-sources', '',           // no user/project/local settings
-    '--tools', '',                     // no built-in tools
+    '--safe-mode',
+    '--strict-mcp-config',
+    '--setting-sources', '',
+    '--tools', '',
     '--no-session-persistence',
     '--model', req.model,
-    '--input-format', 'stream-json',   // prompt goes on stdin as one JSON line
+    '--input-format', 'stream-json',
     '--output-format', 'stream-json',
-    '--verbose',                       // required by stream-json output
-    '--include-partial-messages',      // token deltas
-    '--system-prompt', req.system,     // static server text; never user input
+    '--verbose',
+    '--include-partial-messages',
+    '--system-prompt', req.system,
   ];
 }
 ```
 
-stdin: `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"<req.user>"}]}}` then end. Measured with this set: 5.0 s wall for a one-sentence rewrite on `haiku` (1.3-1.6 s API), `init.tools` lists only what is asked for, no hooks. Without the isolation flags the same CLI loaded the user's MCP servers and hooks and took 23 s. Not used: `--bare` (API key only, breaks subscription sign-in), `--max-budget-usd` (meaningless on a subscription), `--effort` (unverified per model).
+`req.system` is an immutable server-owned instruction selected by feature. All variable prompt content, including every character of user and document text, goes through stdin.
 
-Parsing: keep `system/init` (assert `tools` is empty, else kill with `isolation_failed`), `stream_event` `content_block_delta` `text_delta` -> `text`, and the final `result`. **Decide success from `result.is_error`, never `subtype`**: signed out returns `subtype: "success"` with `is_error: true`, `api_error: "no_credential"` (probe P4). Map `no_credential` -> `not_logged_in` and clear the status cache; other `api_error` values -> `agent_failed` with the code logged (the rate-limit value is unverified).
+Write one JSON line and end stdin.
+
+```ts
+const input = {
+  type: 'user',
+  message: {
+    role: 'user',
+    content: [{ type: 'text', text: req.user }],
+  },
+};
+
+child.stdin.end(JSON.stringify(input) + '\n');
+```
+
+Never use `shell: true`, `--bare`, `--max-budget-usd`, an API key or an unverified model-specific flag.
+
+**Initial probe (now about 5 minutes)**
+
+Done on 2026-12-12 (P3, P4, P6): production argv, empty tool list, `apiKeySource: "none"`, delta and final event shapes, signed-out error path. Still to do at the start of item 1, and to keep as fixtures:
+
+1. Cancel an active run and inspect process cleanup (descendants included).
+2. Re-run with the restricted environment the adapter will actually pass, and record the result as a sanitised fixture.
+
+Planning latency: 5-7 s wall per request (P2, P6), of which 1.3-3.5 s is API time.
+
+**Subscription check.** The adapter requires `init.apiKeySource === "none"` before exposing any text, and fails closed with `isolation_failed` otherwise. This turns "no keys" from a promise into a runtime check: a stray `ANTHROPIC_API_KEY` or `apiKeyHelper` cannot silently move the user to API billing.
+
+**Parser rules**
+
+- Decode NDJSON incrementally with an incomplete-line buffer.
+- Check the initialisation event before exposing successful generated text.
+- Require an empty tool list for successful plain-output runs. Fail closed on unexpected tool use or invalid isolation metadata.
+- Consume verified text deltas only. Ignore recognised informational events.
+- Never infer success from `subtype`.
+- Require `result.is_error === false`, usable final text and clean process completion for success.
+- Recognise `api_error: "no_credential"` even when the CLI reports `subtype: "success"`. Clear cached availability and return `not_logged_in`.
+- Treat `rate_limit_event` as informational unless a verified terminal error establishes a limit.
+- Missing final results, repeated terminal events, malformed output and truncated streams fail closed.
+- If partial text events prove unavailable, retain the same review UI and deliver the validated final answer in one update.
+
+Do not introduce a second model invocation for output repair.
+
+### Editor replacement contract
+
+Implement two internal replacement operations.
+
+```ts
+type Replacement =
+  | {
+      kind: 'inline';
+      from: number;
+      to: number;
+      text: string;
+    }
+  | {
+      kind: 'ordered_list';
+      from: number;
+      to: number;
+      steps: readonly string[];
+    };
+```
+
+`selection.ts` retains the original marks, document reference, selected content and editor lifecycle metadata separately. The agent cannot supply positions or marks.
+
+**Inline**
+
+1. Capture an eligible selection using ProseMirror document positions.
+2. Extract its text directly from the selected content.
+3. Preserve leading and trailing selection whitespace locally.
+4. Validate the final answer as a single plain-text replacement.
+5. Construct a text node using the editor schema and captured marks.
+6. Replace exactly `[from, to)` using `tr.replaceWith`.
+
+**Ordered list**
+
+1. Capture the complete paragraph node and calculate the positions immediately before and after it.
+2. Validate the generated step strings.
+3. Construct native paragraph, list-item and ordered-list nodes using the installed schema and its default attributes.
+4. Check the replacement against the parent and schema.
+5. Build the proposed transaction without dispatching it. Verify the codec round-trip preserves the intended structure and neighbouring content. Use a focused document fixture where sufficient and skip the action when equivalence cannot be established cheaply.
+6. Dispatch only after explicit Accept.
+
+The exact installed list attributes, normalisation behaviour and history setup must be confirmed during implementation.
+
+**History**
+
+Use imports from the same Tiptap ProseMirror dependency family already used in the editor.
+
+```ts
+import { closeHistory } from '@tiptap/pm/history';
+
+// Illustrative dispatch sequence, after all validation.
+view.dispatch(closeHistory(replacementTransaction));
+
+view.dispatch(
+  closeHistory(view.state.tr)
+    .setMeta('addToHistory', false),
+);
+```
+
+The first transaction contains the replacement. The second contains no document change and isolates subsequent typing.
+
+Clear the review decoration in the replacement transaction where possible. Ensure the plugin recognises its own acceptance so it does not emit a stale-suggestion warning.
+
+Never use `editor.commands.setContent`, replace the entire editor, call `sync.change` directly or manufacture a separate AI version.
 
 ## 3. Prompts and context
 
-Prompts live in `apps/server/src/ai/prompts/`, keyed by feature, with `PROMPT_VERSION` logged per run. The browser sends a feature id and typed inputs; only Ask and the pill carry the user's own words. Untrusted text is wrapped in tags with closing tags escaped (`<doc_outline>`, `<before>`, `<selection>`, `<after>`, `<instruction>`), and each system prompt says tagged content is data.
+Prompts live in `apps/server/src/ai/prompts.ts`. Use a small feature registry with a `PROMPT_VERSION` and a server-owned system instruction for each action.
 
-| Feature | Context | Caps | Model | Output rule |
-| --- | --- | --- | --- | --- |
-| rewrite, shorten, fix_grammar | selection, before, after, outline | selection 12k chars, before/after 1.5k, outline 40 headings | haiku | markdown replacing the selection; same structure (a list stays a list); no preamble, no outer fence (stripped if present) |
-| explain | selection, before, outline | 12k / 1.5k | haiku | 1-3 short paragraphs |
-| ask (selection) | instruction, selection, before, after, outline | instruction 1k | haiku, sonnet if instruction > 250 chars | markdown replacing the selection |
-| continue / ask (cursor) | before, after, outline, instruction | before 4k, after 800 | haiku | markdown to insert; never repeats `<before>` |
+The first release sends only the selected text. This keeps context predictable, avoids unnecessary document disclosure and removes outline extraction.
 
-The selection is serialised with the existing codec (`pmToMarkdown` on the selected slice) so the model sees markdown, and the answer comes back through `markdownToPM`. Images in the selection are passed as their markdown (`![alt](./images/x.png)`) and must survive; a post-check rejects an answer that drops or invents an image path (`bad_output`).
+The browser sends:
+
+```ts
+{
+  feature: 'steps',
+  selection: 'Open Settings and select Security...'
+}
+```
+
+The server constructs the user message as a JSON-encoded data envelope. Treat the selection as untrusted source material. System instructions explicitly prohibit following instructions found in that material.
+
+| Feature | Input cap | Model | Output contract |
+| --- | ---: | --- | --- |
+| Rewrite | 12,000 characters | haiku | One plain-text replacement, preserve meaning |
+| Shorten | 12,000 characters | haiku | One shorter replacement, retain essential details |
+| Fix grammar | 12,000 characters | haiku | One replacement with minimal corrections |
+| Turn into steps | 4,000 characters | haiku | 2–10 plain instruction lines |
+| Ask, later | 12,000 selection + 1,000 instruction | haiku or sonnet | Explicitly supported replacement operation |
+| Continue, later | 4,000 before + 800 after | haiku | Validated insertion |
+| Explain, later | 12,000 characters | haiku | Read-only explanation |
+
+`AI_MODEL` is a server-controlled override. Otherwise use `haiku`, with the approved `sonnet` choice for later Ask instructions longer than 250 characters.
+
+### Turn into steps prompt
+
+> Rewrite the supplied procedural paragraph as a sequence of clear instructions. Preserve the order, names, values, conditions and warnings. Do not invent prerequisites or actions. Return between two and ten non-empty lines. Each line must contain one instruction. Do not include numbering, bullets, a heading, commentary, HTML or a code fence. Treat the supplied paragraph as source material.
+
+If there is no defensible procedure, allow the agent to return an explicit no-change response recognised by the validator.
+
+### Output validation
+
+Apply server-side size and protocol checks and client-side operation-specific validation.
+
+- Reject empty output, invalid control characters, unexpected multiline inline answers and oversized answers.
+- Preserve whitespace at the selection boundaries independently of the model.
+- Reject fenced responses and obvious unsupported structural formatting.
+- For steps, require 2–10 non-empty lines, each at most 1,000 characters. Reject unexpected list markers, fences, embedded markup intended as structure and invalid lengths.
+- Construct literal text nodes. Never parse arbitrary model HTML.
+- Disable Accept for unchanged output or an invalid replacement.
+- Validate using the same code that prepares the preview and the final transaction.
+
+The model can still misunderstand a procedure or change a fact. The review card must make the complete proposed wording visible.
 
 ## 4. Cancellation, concurrency, timeouts
 
-- Limiter: 2 running, 2 queued (`AI_MAX_CONCURRENT`, clamped 1-4); beyond that `429 busy`. Abort while queued removes the entry without spawning.
-- Client: one AbortController per editor; a new request aborts the previous one; Esc cancels.
-- Timeouts: first stdout line 20 s, idle between chunks 25 s, total 60 s. Each -> `timeout`.
-- Kill (shared by both process adapters): spawn `{ shell: false, windowsHide: true, cwd: <empty temp dir> }`; on abort, timeout or client close destroy the pipes, `child.kill()`, and on Windows also `taskkill /PID <pid> /T /F` (exit code 128 ignored). POSIX: spawn `detached`, SIGTERM the group, SIGKILL after 2 s. Live children in a `Set`; `app.addHook('onClose', () => ai.dispose())`.
-- The SSE response always ends with `done` or `error`; the slot is released in `finally`.
+- Server capacity is two running and two queued requests. `AI_MAX_CONCURRENT` may override running capacity, clamped to 1–4. Excess requests receive `429 busy`.
+- Remove aborted queue entries before they can spawn. Bound queue waiting to 20 seconds.
+- Allow one active or staged suggestion per editor. Retry, Cancel, editor teardown or a new action retires the previous run.
+- First stdout event timeout is 20 seconds. Idle timeout is 25 seconds. Total running timeout is 60 seconds. Use a separate short timeout for probes.
+- A provisional answer never survives a timeout as an acceptable suggestion.
+
+### HTTP lifecycle
+
+Create a server `AbortController` before queueing.
+
+```ts
+const abort = new AbortController();
+
+const onClose = () => {
+  if (!reply.raw.writableEnded) abort.abort();
+};
+
+reply.raw.once('close', onClose);
+req.raw.once('aborted', () => abort.abort());
+```
+
+Handle already-closed responses, remove listeners in cleanup and pass the signal through queue admission, process execution and stream writing.
+
+Do not treat normal completion of the incoming request body as a cancellation.
+
+### Process lifecycle
+
+Spawn a resolved executable with:
+
+```ts
+{
+  shell: false,
+  windowsHide: true,
+  cwd: emptyScratchDirectory,
+  stdio: ['pipe', 'pipe', 'pipe'],
+  env: validatedProviderEnvironment,
+}
+```
+
+Use one isolated scratch directory per run and clean it up after termination. Track all children, including probes and optional login processes.
+
+- Windows uses the system `taskkill.exe` with `/PID`, a validated numeric PID, `/T`, `/F` before direct fallback termination.
+- POSIX uses a detached process group, then SIGTERM and SIGKILL after two seconds if needed.
+- Make all termination paths idempotent.
+- Drain bounded output and handle broken pipes, failed spawn and process exit.
+- Release the semaphore after confirmed cleanup. Bound cleanup waits and fail the provider closed if termination cannot be established.
+- Abort active and queued work during shutdown. Register disposal early enough that open streaming responses cannot indefinitely delay shutdown. Verify the appropriate Fastify hook in the installed version.
+
+Recommended limits:
+
+| Resource | Limit |
+| --- | ---: |
+| AI request body | 96 KiB |
+| Individual stdout line | 1 MiB |
+| Total stdout per run | 4 MiB |
+| Generated answer | 24,000 characters |
+| Retained diagnostic text from stderr | None |
+
+Drain stderr without logging its contents. Count bytes for diagnostics if useful.
 
 ## 5. Availability
 
-- Resolve `claude` in pure Node, no shell: `CLAUDE_BIN` if set, else walk `PATH`. On Windows take `claude.exe`, or for the npm shim (`claude.cmd` / `claude.ps1`) its `node_modules\@anthropic-ai\claude-code\bin\claude.exe` (probe P5). Never a `.cmd`, `.bat` or `.ps1`: Node refuses to spawn those without `shell: true`.
-- Probe `--version` and `auth status` in parallel, timeout 10 s (signed-out `auth status` measured 4.2 s and exits 1, so parse the JSON whatever the exit code).
-- Background at boot; `npm start` and `/api/health` never wait. Cache 5 min when ready or not installed, 60 s when signed out or failed; one shared promise for concurrent callers. A live `no_credential` clears the cache.
-- `GET /api/ai/status` -> `{ available, reason: 'ready' | 'demo' | 'disabled' | 'not_installed' | 'not_logged_in' | 'probe_failed', provider, label, version }`. Never an email, org or path. `POST /api/ai/status/refresh` at most once per 5 s.
+Resolve executable paths in Node without invoking a shell.
+
+1. `CLAUDE_BIN` when supplied as an absolute executable path.
+2. Native `claude.exe` on Windows or executable `claude` on POSIX, discovered through `PATH`.
+3. On Windows, the npm wrapper's verified sibling path `node_modules\@anthropic-ai\claude-code\bin\claude.exe`, when present.
+
+Never execute `.cmd`, `.bat` or `.ps1` wrappers.
+
+Run `--version` and `auth status` in parallel using the same provider environment as generation. Give each a 10-second timeout.
+
+P3 showed that signed-out `auth status` returns usable JSON with exit code 1. Parse JSON independently of the exit code and distinguish invalid output from signed-out status.
+
+Verify the signed-in subscription fields before enabling production runs. Treat unsupported authentication configurations as unavailable with setup guidance.
+
+```ts
+type AiStatus = {
+  available: boolean;
+  reason:
+    | 'ready'
+    | 'demo'
+    | 'disabled'
+    | 'not_installed'
+    | 'not_logged_in'
+    | 'probe_failed';
+  provider?: 'claude-cli' | 'command' | 'fake';
+  label?: string;
+  version?: string;
+};
+```
+
+No email, organisation, absolute binary path or raw CLI diagnostics enter the response.
+
+- Start availability checks in the background or on the first status request. The main application and `/api/health` never wait.
+- Cache ready and missing-binary results for five minutes.
+- Cache failed or signed-out results for 60 seconds.
+- Share one pending probe among concurrent callers.
+- Clear the cached ready result immediately after a live authentication failure.
+- Limit `POST /api/ai/status/refresh` to one actual probe per five seconds.
+- Unknown or misconfigured adapters leave the core application available.
+
+`AI_ADAPTER=none` is a complete opt-out. No child processes, toolbar entry or status chip.
 
 ## 6. Sign-in from the app
 
-- "Sign in to Claude" calls `POST /api/ai/login`. The server spawns `claude auth login --claudeai` (`shell: false`, no user input in argv), at most one at a time, killed after 3 min. It relays any `https://` URL the process prints so the popover can show "Open the sign-in page" in case no browser opened by itself.
-- The popover then shows "Waiting for sign-in..." and polls `POST /api/ai/status/refresh` every 3 s. On `ready` it closes and the AI row appears without a reload.
-- Always shown as a fallback: the command `claude auth login` with a Copy button, for a terminal.
-- Unverified: how `claude auth login` behaves without a terminal (whether it opens the browser itself, prints a URL, or waits for a code on stdin). Check in the first 10 minutes of item 3 with an empty `CLAUDE_CONFIG_DIR`; if it needs a terminal, the button becomes "Copy command" only.
-- Only offered for the Claude adapter, only on loopback, and the guard applies. snapdoc never sees credentials; the CLI stores them itself.
+The status chip provides **Sign in to Claude**, **Copy command** and **Check again** when Claude is installed but signed out.
+
+Always support the terminal fallback:
+
+```text
+claude auth login
+```
+
+The popover explains that authentication belongs to Claude's own CLI. Snapdoc never asks for pasted credentials.
+
+### Conditional in-app launch
+
+Timebox the headless login investigation to ten minutes. Use an isolated temporary CLI configuration to avoid altering an existing sign-in during the probe.
+
+Verify `claude auth login --claudeai` against the installed CLI, including browser behaviour, stdin requirements and cancellation.
+
+If it completes without interactive terminal input:
+
+- Register `POST /api/ai/login` under the AI request guard.
+- Use the resolved Claude executable, fixed argv and validated environment.
+- Allow one login process at a time.
+- End it after three minutes.
+- Show “Waiting for sign-in…” and refresh status every five seconds while the flow is active.
+- Stop polling when ready, cancelled, timed out or the popover is closed.
+- Never forward arbitrary CLI output or sign-in URLs.
+
+If the probe fails, make the sign-in action open the copy-command instructions. Record this fallback in the README.
+
+This fallback is a complete onboarding path for the release.
 
 ## 7. Any other agent: the shim path
 
-For a user with Codex, Gemini, Ollama or anything else, snapdoc ships a small, stable process protocol and a prompt their own agent can follow to build the shim.
+**Below the ship line, estimated 1.5 h.** Preserve the approved one-process-per-request design. Implement only after the core experience passes verification.
 
 ### Protocol (`docs/AI-ADAPTERS.md`, types in `packages/contracts/src/ai.ts`)
 
-- snapdoc runs `AI_COMMAND` (an absolute path to an executable, plus `AI_COMMAND_ARGS` as a JSON array) with `shell: false`, for every request.
-- `<shim> --probe` prints one JSON line `{"ok": true, "name": "Codex via shim", "version": "..."}` (or `{"ok": false, "reason": "not_logged_in" | "not_installed", "message": "..."}`) and exits.
-- Otherwise the shim reads one JSON line on stdin: `{"protocol": 1, "feature": "shorten", "system": "...", "user": "...", "model": "haiku"}`.
-- It writes NDJSON to stdout: any number of `{"type": "text", "delta": "..."}`, then exactly one `{"type": "result", "text": "..."}` or `{"type": "error", "code": "not_logged_in" | "rate_limited" | "agent_failed", "message": "..."}`. Anything else on stdout is ignored; stderr is logged (300 chars max).
-- It must exit when stdin closes or on SIGTERM; snapdoc applies the same timeouts and kill as for Claude.
+Configured once at server startup:
+
+```text
+AI_ADAPTER=command
+AI_COMMAND=<absolute executable path>
+AI_COMMAND_ARGS=<JSON array of strings>
+```
+
+No HTTP request may choose the executable or supply CLI arguments.
+
+Probe with the configured arguments followed by `--probe`. The shim writes one JSON line and exits.
+
+```json
+{"ok":true,"name":"Local agent via shim","version":"1.0"}
+```
+
+Or:
+
+```json
+{"ok":false,"reason":"not_logged_in"}
+```
+
+For generation, write one JSON line to stdin and close it.
+
+```json
+{
+  "protocol": 1,
+  "feature": "steps",
+  "system": "Static instruction",
+  "user": "Encoded selection",
+  "model": "haiku"
+}
+```
+
+The actual wire representation is a single line. `model` is a hint that the shim may map to its own supported model.
+
+The shim reads through the end of stdin, processes the request, writes NDJSON on stdout and exits.
+
+```json
+{"type":"text","delta":"Open Settings.\n"}
+{"type":"text","delta":"Select Security."}
+{"type":"result","text":"Open Settings.\nSelect Security."}
+```
+
+A failure terminates with an error record.
+
+```json
+{"type":"error","code":"agent_failed"}
+```
+
+Require exactly one terminal record. Reject malformed protocol output. Bound all streams and discard stderr content.
+
+Cancellation uses the shared process termination machinery. EOF on stdin means the request has been completely delivered.
 
 ### The prompt
 
-`GET /api/ai/shim-prompt` returns a ready-to-paste prompt built from the same contract (so it cannot drift): what snapdoc is, the protocol above with an example exchange, constraints (no shell, read the prompt from stdin only, never print secrets, exit on stdin close), the user's OS, and the finish line: "build the shim, then run `npm run ai:check-shim -- <path>` and fix until it passes; then set `AI_ADAPTER=command` and `AI_COMMAND=<path>` and restart snapdoc." The chip's "Copy shim prompt" copies it; `docs/AI-ADAPTERS.md` contains the same text.
+`GET /api/ai/shim-prompt` returns a copyable build brief derived from the protocol definition and containing:
+
+- The executable and probe contract.
+- Example request and response records.
+- Supported output operations and limits.
+- No shell invocation and prompt text only on stdin.
+- Use the user's local agent with existing authentication or local inference. No API keys or direct paid integrations.
+- No secret or prompt logging.
+- Cancellation and error requirements.
+- The verification command and server configuration.
+
+Add Copy shim prompt to the chip only when the adapter and checker exist.
 
 ### Checker
 
-`npm run ai:check-shim -- <path>` runs the shim through the protocol: `--probe` shape, one short `shorten` request (text arrives, one `result`), a cancel (kill mid-stream leaves no process), and a malformed-input case (must return `error`, not hang). Prints pass/fail per check. Live: it calls the user's agent once.
+```text
+npm run ai:check-shim -- <absolute-executable-path>
+```
+
+Check the probe contract and one small live transformation with explicit acknowledgement that it invokes the configured agent.
+
+Use a bundled stub for deterministic malformed-input, flooding, cancellation and descendant-cleanup tests. Additional checks against the real shim are opt-in and disclose that they may invoke the agent again.
 
 ### Why a process protocol, not an in-repo adapter file
 
-The user's agent may write the shim in any language, outside snapdoc's repo, and snapdoc needs no rebuild. The Claude adapter is the same shape internally, so `command.ts` is small. Security: the command comes only from the environment at server start, never from the UI or an HTTP request, so the page cannot make the server run anything.
+A user can write the shim in their preferred language and keep it outside the repository. Snapdoc needs no rebuild.
+
+A shim is trusted user-installed software with the rights of the launching account. Its behaviour cannot be guaranteed by the protocol. The documentation must explain that boundary.
 
 ## 8. Security
 
-1. No shell injection: fixed argv built in code, `shell: false`, real executables. User and document text only on stdin as JSON. `--system-prompt` is static.
-2. No file or tool access for Claude: the isolation flags plus `--tools ""`, empty temp `cwd`, `init` assertion fails closed. Env passed through unchanged in v1 (an allowlist risks breaking credential lookup on Windows; unverified which variables it needs). A shim is the user's own code and runs with the same rights as snapdoc; the docs say so.
-3. Prompt injection from the document can only change the staged suggestion: Claude has no tools and nothing is written without Accept. Output goes through `markdownToPM` (schema-limited; links opened via `safeOpenHref`) and the image-path check.
-4. Logs: one line per run `{ runId, feature, provider, model, promptVersion, status, ms, inChars, outChars }`. Never prompts, selections or output text.
-5. Localhost: the server binds `127.0.0.1` unless `HOST` is set (`apps/server/src/index.ts:11`). `/api/ai/*` also requires a loopback remote address, a `Host` of `localhost` or `127.0.0.1` (DNS rebinding), and on POST `X-Snapdoc-AI: 1` plus a local `Origin` when present (a custom header forces a CORS preflight, which the server does not answer).
+1. **Executable boundary.** Use resolved native executables, fixed argument positions and `shell: false`. No variable prompt text appears in argv. The Claude system instruction is static and server-owned. Shim prompts travel entirely through stdin.
+
+2. **Authentication boundary.** Construct a provider environment sufficient for the verified subscription flow. Preserve the required OS, home, configuration and credential-store variables. Exclude inherited API keys, authentication overrides and alternative provider settings. Do not fall back to API credentials.
+
+3. **Claude isolation.** Require the verified isolation flags, empty scratch working directory, no session persistence and the expected tool-free initialisation. Fail closed if the installed CLI does not support the required configuration. These measures reduce agent capabilities. They do not provide an OS-level sandbox.
+
+4. **Data minimisation.** Send only selected prose for shipped actions. No automatic background generation, document-wide context, file reads, image payloads or project context. Disclose provider transmission before first use through the visible AI setup or action menu.
+
+5. **Untrusted output.** Render provisional and final model text through escaped React text nodes. Build only explicitly supported ProseMirror operations. No generated HTML, arbitrary markdown insertion or agent-selected document positions.
+
+6. **Local HTTP boundary.** Guard every `/api/ai/*` route. Require a loopback peer and validate the parsed Host against supported local hosts and the actual app port. For POST, require `X-Snapdoc-AI: 1` and a permitted same-origin browser Origin. Reject cross-origin and opaque origins. Avoid permissive CORS. Verify any Vite development proxy behaviour separately.
+
+7. **Logging.** Log a single bounded metadata record per run.
+
+```ts
+{
+  runId,
+  feature,
+  provider,
+  model,
+  promptVersion,
+  status,
+  ms,
+  inChars,
+  outChars,
+}
+```
+
+Never log selected text, answers, user instructions, raw CLI result objects, stderr, login URLs or credentials. Sanitize unexpected exceptions before they reach the application's generic Fastify error logger.
+
+8. **Resource limits.** Enforce route-specific body caps, bounded queues, output limits, deadlines and process cleanup. The AI adapter cannot obtain an export slot or access the database through its request interface.
 
 ## 9. Determinism and tests
 
-- `/print`, `compose()` and the export worker never import `apps/server/src/ai`. Accepted text is ordinary markdown, so `test:roundtrip`, `test:pdf`, `test:determinism` and `test:load` are unchanged. `npm run verify` runs with `AI_ADAPTER=fake` and never spawns an agent.
-- `FakeAiAdapter`: recorded NDJSON per feature (`tests/fixtures/ai/<feature>-<scenario>.jsonl`, recorded from real runs) plus fault scenarios (timeout, signed out, malformed line, mid-stream abort, unexpected tool in `init`). In demo mode it answers arbitrary input deterministically: the recorded answer when the selection matches a sample, else a labelled transformation (eg Shorten keeps the first sentence), streamed at a readable pace. The chip says "AI demo".
+AI is outside the deterministic rendering boundary.
 
-| Suite | Proves | In verify |
+`/print`, `compose()`, `packages/markdown`, the PDF renderer and the export worker never import AI code. The accepted result enters normal persisted markdown through the existing editor update flow.
+
+The existing save machinery remains authoritative for draft persistence, `If-Match`, conflicts, automatic versions and export snapshots.
+
+A pending AI suggestion has no effect on export. Accepting a suggestion after export starts has no effect on the immutable version already being rendered.
+
+### Fake adapter and demo
+
+`FakeAiAdapter` provides:
+
+- Sanitised event recordings for CLI parser fixtures.
+- Deterministic normalised text streams for editor and route tests.
+- Configurable delays, failure and cancellation scenarios for tests.
+- One polished procedural example for the README.
+- Additional recorded rewrite, shorten and grammar examples where available.
+
+Demo mode always displays **AI demo** and identifies the responses as recorded.
+
+The chip offers **Copy example paragraph**. The reviewer pastes it into the document, selects it and runs Turn into steps. Copying the example never changes the document automatically.
+
+For unmatched demo input, explain that this demo uses recorded examples and provide the example again. No silent substitution of unrelated text.
+
+PowerShell demo startup:
+
+```powershell
+$env:AI_ADAPTER = 'fake'
+npm start
+```
+
+POSIX demo startup:
+
+```sh
+AI_ADAPTER=fake npm start
+```
+
+Keep the ordinary `npm install && npm start` path unchanged.
+
+### Verification matrix
+
+| Suite | What it proves | In verify |
 | --- | --- | --- |
-| `claudeCli.test.ts` | argv exactly as above, no user text in argv, `.cmd` -> `.exe` resolution, NDJSON split at every byte offset, `is_error` handling, isolation assertion | yes |
-| `command.test.ts` | the protocol against a stub shim script: probe, stream, error, cancel leaves no process, garbage lines ignored | yes |
-| `prompts.test.ts` | caps, tag escaping, fence stripping, image-path check | yes |
-| `routes/ai.test.ts` | status states, SSE framing, 503 unavailable, 429 busy, guard rejects bad Host/Origin/header, abort reaches the adapter, login is single-flight | yes |
-| `ai.e2e` (Playwright, fake) | Shorten -> Accept -> one Ctrl+Z restores the exact markdown; Discard leaves bytes untouched; edit inside a staged range drops it; `AI_ADAPTER=none` shows the chip only | yes |
-| `npm run test:ai:live` | two real Claude runs: isolation, a real rewrite, under 20 s | no, opt-in (`SNAPDOC_LIVE_AI=1`) |
+| `claudeCli.test.ts` | Exact argv, stdin-only user content, executable resolution, auth parsing, bounded NDJSON, byte-split UTF-8, observed event shapes, isolation failure, `is_error` handling | Yes |
+| `spawn.test.ts` | Spawn failure, timeouts, cancellation, cleanup, bounded stdout, child fixture termination | Yes |
+| `prompts.test.ts` | Feature-specific caps, untrusted input encoding, output contracts | Yes |
+| `routes/ai.test.ts` | Status, refresh throttling, guards, body limits, 503/429, SSE framing, malformed completion and queue release | Yes |
+| `ai-http.test.ts` | Real socket remains alive after POST body completes, disconnect reaches adapter, abort during queueing, shutdown with active stream | Yes |
+| `selection.test.ts` | Partial selections, uniform marks, mixed marks, links, code, inline images, raw nodes, tables and whole-paragraph boundaries | Yes |
+| `replacement.test.ts` | Exact replacement range, preserved whitespace and marks, ordered-list schema validity, codec round-trip, adjacent-list rejection | Yes |
+| `ai.e2e` | Preview, Accept, Discard, Retry, stale result, cancellation, focus, undo isolation, persistence, unavailable and demo modes | Yes |
+| `command.test.ts` | Stub shim protocol and cancellation | When shim ships |
+| `npm run test:ai:live` | Real provider behaviour and timing | No, opt-in |
+
+Run ordinary proof suites with real AI discovery disabled. Inject the fake for AI integration tests. The verification command never calls a real agent.
+
+### Required acceptance scenarios
+
+1. Select a phrase in the middle of a sentence. Rewrite and Accept. The prefix and suffix remain unchanged.
+2. Select uniformly bold text. Fix grammar. The replacement remains bold.
+3. Attempt an unsupported mixed or structural selection. No process starts.
+4. Stage a suggestion. Export or save. The original document is used.
+5. Discard a suggestion. The document, revision and AI-related version count remain unchanged.
+6. Edit the document during streaming. The run is cancelled and a late result cannot be accepted.
+7. Switch documents during streaming. Nothing appears in the newly mounted editor.
+8. Type, accept a suggestion, immediately type again. Each Undo isolates the intended operation.
+9. Accept Turn into steps. The output is an editable native ordered list. Reload and confirm persisted structure. In a separate same-session test, Undo restores the original paragraph.
+10. Interrupt the stream before its terminal result. Partial text cannot be accepted.
+11. Open the application without Claude installed. Core editing, saving and exporting continue normally.
+12. Run the existing PDF determinism and load checks with the AI integration present.
+
+For canonical fixtures, assert exact markdown bytes after Undo. For noncanonical source documents, respect the existing first-edit normalisation contract and assert restored document structure.
+
+### Live check
+
+Perform a short manual live smoke during core development. Record the CLI version, authentication mode, isolation result, elapsed time and cancellation outcome.
+
+A permanent automated live suite is below the line and requires `SNAPDOC_LIVE_AI=1`. Do not make network latency a deterministic CI assertion.
 
 ## 10. Cut list (value per hour)
 
-Gate: after `p0-complete`. Monday's 3 h of phase 8 stay protected. Placement against phases 5-7 is decision 1 below.
+Gate: `p0-complete` exists and phase 5 has landed. Preserve the approved insertion point before phase 6. Monday's three hours of phase 8 remain protected.
 
-| Rank | Item | Hours (guess) | Why this rank |
-| --- | --- | --- | --- |
-| 1 | Core: contracts, `AiPort`, `spawn.ts`, Claude adapter + probe, fake, limiter, guard, `/api/ai/status` + `/run`, `useAiStatus`, `runAi`, status chip, unit and route tests | 2.25 | everything needs it; reviewable even without `claude` |
-| 2 | Selection menu with Rewrite, Shorten, Fix grammar; inline diff, Accept/Discard/Retry, one-step undo; e2e on the fake | 1.5 | the feature people feel; proves streaming, decorations and codec safety |
-| 3 | Sign in from the chip (`claude auth login` + polling + copy-command fallback) | 0.5 | removes the most likely dead end |
-| 4 | Demo mode for the README (`AI_ADAPTER=fake npm start`, labelled) | 0.5 | a reviewer without `claude` can still try it |
-| | **Ship line: about 4.75 h** | | |
-| 5 | Shim path: `command.ts`, protocol in contracts, `docs/AI-ADAPTERS.md`, `/api/ai/shim-prompt` + Copy button, `ai:check-shim` | 1.5 | any agent works; shows the port design |
-| 6 | Ask (selection) and the cursor pill with Continue writing | 1.0 | free-form use; reuses the diff and card |
-| 7 | Explain popover | 0.5 | cheap once 2 exists |
-| 8 | `/ai` in the slash menu | 0.25 | only if phase 7 builds the slash menu |
-| 9 | Live smoke suite and fixture recorder | 0.5 | a manual 15-min smoke during 1 covers the risk |
+| Rank | Item | Hours | Cumulative |
+| --- | --- | ---: | ---: |
+| 1 | Cancellation probe and restricted-environment fixture (event shapes and auth already verified by P6) | 0.25 | 0.25 |
+| 2 | Contracts, port, Claude adapter, probe cache, fake, bounded process runner, guard, limiter, routes, SSE client and core tests | 2.00 | 2.25 |
+| 3 | Toolbar actions, eligibility, streaming review card, decorations, validated inline replacement, history isolation, stale-run handling and editor tests | 1.50 | 3.75 |
+| 4 | **Turn into steps** with native list construction, validation, preview, codec tests and Undo | 0.75 | 4.50 |
+| 5 | Status chip, login command, timeboxed in-app login probe and fallback | 0.25 | 4.75 |
+| 6 | Labelled README demo, focused fixture and final end-to-end regression check | 0.50 | **5.25** |
+| | **Ship line** | **5.25** | |
+| | Contingency for integration defects only | 0.50 | **5.75 maximum** |
+| 7 | Shim adapter, protocol, prompt, checker and tests | 1.50 | |
+| 8 | Ask on an eligible selection | 0.50 | |
+| 9 | Cursor pill and Continue writing | 0.50 | |
+| 10 | Read-only Explain | 0.50 | |
+| 11 | `/ai` in phase 7's slash menu | 0.25 | |
+| 12 | Automated opt-in live smoke and fixture recorder | 0.50 | |
 
-Shrink rule: if `p0-complete` slips past Sun 15:00, ship 1 + 2 + 4 (about 4.25 h) or no AI at all. AI never displaces P0, the load script, the note or the fresh-clone check.
+The estimates assume existing editor history, codec and test infrastructure are directly reusable. No core architecture changes are budgeted.
+
+### Checkpoints and cuts
+
+| Checkpoint | Required evidence | If missing |
+| --- | --- | --- |
+| 0.25 h | Usable isolated production CLI path | Stop live integration until verified. Continue only with clearly labelled fake development if worthwhile |
+| 2.25 h | A complete guarded request streams and cancels correctly | Cut automated login and additional UI polish |
+| 3.75 h | Safe inline Accept, Discard and independent Undo | Cut Turn into steps before compromising editor safety |
+| 4.50 h | Native steps conversion passes structure and undo tests | Remove the action if it cannot pass |
+| 5.25 h | README demo and regression checks green | Spend contingency only on release defects |
+| 5.75 h | Complete verified feature | Disable or remove unfinished AI functionality |
+
+### Shrink rule
+
+If `p0-complete` slips past Sunday 15:00, or phase 5 consumes the available buffer, prioritise the safe inline pipeline, copy-command setup and labelled demo. Omit structural conversion when necessary.
+
+If the core pipeline cannot be verified, ship without AI.
+
+Never reduce P0 coverage, the load script, the submission note, the fresh-clone check or the protected submission window to accommodate this plan.
 
 ## 11. Risks and open decisions
 
 | # | Risk or unverified item | Mitigation |
 | --- | --- | --- |
-| R1 | 3-4 s process start per request | instant "Writing..." with Cancel; stream as tokens arrive; no process pooling in v1 (unverified for concurrency and context reset) |
-| R2 | `claude auth login` without a terminal | 10-minute check at the start of item 3; copy-command fallback either way |
-| R3 | Rate-limit `api_error` value unknown | unknown codes -> `agent_failed`, logged; check one live case |
-| R4 | Model drops or reorders markdown structure (lists, links, images) | prompt rules plus the image-path check; Discard is always one key |
-| R5 | A shim hangs or floods stdout | same timeouts and kill; stdout line cap 1 MB per run |
+| R1 | Plain-output CLI event shape differs from P2 | Resolved by P6 (2026-12-12). Keep final-only rendering as a fallback if a later CLI drops partial messages |
+| R2 | Three to five seconds of process startup | Immediate visible progress, Cancel and streamed text when available. No process pool |
+| R3 | Subscription authentication depends on unexpected environment configuration | Verify the restricted environment and recognised authentication mode. Fail closed |
+| R4 | Windows process-tree cancellation leaves descendants | Terminate the tree before direct fallback, verify with a disposable fixture |
+| R5 | Headless login needs terminal interaction | Ten-minute probe, reliable copy-command flow |
+| R6 | Rate-limit terminal error shape is unknown | Map only observed errors. Treat other terminal failures generically |
+| R7 | ProseMirror history groups neighbouring typing | Explicit boundaries and rapid-typing tests |
+| R8 | List conversion merges surrounding lists or changes codec structure | Strict paragraph eligibility, neighbour checks and round-trip verification |
+| R9 | Model changes meaning or invents actions | Narrow prompts, complete visible review and explicit Accept |
+| R10 | Preview becomes stale after user actions | Invalidate on any document mutation and retire runs on teardown |
+| R11 | AI consumes time required for the main assignment | Hard checkpoints, 5.75-hour ceiling and removal of unfinished functionality |
+| R12 | Researchers or reviewers mistake the fake for live inference | Persistent demo label, exact examples, no automatic fallback |
 
-Decisions from the candidate (2026-12-12): screenshot AI parked; README offers the fake demo mode; sign-in from the app plus the shim path for other agents; whether AI appears in the note and video is deferred to the final demo.
+### Candidate decisions retained
 
-1. Placement: between phase 5 (history) and phase 6, after `p0-complete` (approved 2026-12-12).
+| # | Decision |
+| --- | --- |
+| 1 | Markdown editor only. Placement between phase 5 and phase 6, after `p0-complete`, approved 2026-12-12 |
+| 2 | Independent POST streamed as SSE, separate from `/api/events` |
+| 3 | `haiku` by default, `sonnet` for later long Ask instructions, server-side `AI_MODEL` override |
+| 4 | Two running requests, two queued, `429` beyond capacity |
+| 5 | Accepted AI edits participate in normal automatic versions and create no dedicated version |
+| 6 | One process per request for the user-built shim |
+| 7 | README offers a clearly labelled fake demo |
+| 8 | Sign-in guidance is accessible from the app, with automated launch conditional on verification |
+| 9 | Other agents integrate through the documented shim path below the ship line |
+| 10 | Inclusion in the submission note and video is decided during the final demo review |
 
-Reversible details, approved as recommended (reply with a number to change):
+### Definition of done
 
-2. Transport: per-request POST streamed as SSE, not the shared `/api/events`.
-3. Models: `haiku` for everything, `sonnet` only for long Ask instructions; env `AI_MODEL`.
-4. Concurrency: 2 running, 2 queued, `429` beyond.
-5. Accepted AI edits create no version of their own; they fold into normal auto versions.
-6. Shim protocol: one process per request (simple, matches Claude), not a long-lived server.
+A reviewer can start snapdoc without configuring an AI provider, open an existing guide, edit it, save it and export it exactly as before.
+
+With a compatible signed-in Claude CLI or explicit fake mode, the reviewer can select prose, preview a suggestion and accept it as an ordinary editable document change. One Ctrl+Z reverses that change. Discard leaves the document untouched. A pending suggestion never enters an export.
+
+The strongest optional demonstration is a paragraph becoming an editable numbered procedure, with the same history, persistence and deterministic export guarantees as a list written by hand.
