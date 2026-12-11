@@ -1,0 +1,30 @@
+﻿{
+  "name": "snapdoc",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "start": "npm run build -w @snapdoc/web && npm run start -w @snapdoc/server",
+    "dev": "concurrently -k -n server,web \"npm run dev -w @snapdoc/server\" \"npm run dev -w @snapdoc/web\"",
+    "build": "npm run build -w @snapdoc/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:roundtrip": "npm run test:roundtrip -w @snapdoc/markdown",
+    "test:compositor": "npm run test:compositor -w @snapdoc/annotate",
+    "test:parity": "npm run test:parity -w @snapdoc/annotate",
+    "test:server": "npm run test -w @snapdoc/server"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "concurrently": "10.1.0",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

@@ -1,0 +1,123 @@
+/**
+ * Typed HTTP client. The only place the web app builds URLs or parses responses.
+ * Every response is validated with the shared zod contracts.
+ */
+import {
+  api,
+  ApiErrorSchema,
+  DocDetailSchema,
+  DocSummarySchema,
+  EditLayerSchema,
+  etagForRev,
+  ImageInfoSchema,
+  SaveConflictSchema,
+  SaveDocResponseSchema,
+  SaveEditResponseSchema,
+  type DocDetail,
+  type DocId,
+  type DocSummary,
+  type EditLayer,
+  type ImageInfo,
+  type ImageName,
+  type SaveConflict,
+  type SaveDocResponse,
+  type SaveEditResponse,
+} from '@snapdoc/contracts';
+import { z } from 'zod';
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function fail(res: Response): Promise<never> {
+  let code = 'http_error';
+  let message = `${res.status} ${res.statusText}`;
+  try {
+    const body = ApiErrorSchema.safeParse(await res.json());
+    if (body.success) ({ error: code, message } = body.data);
+  } catch {
+    /* non-JSON error body */
+  }
+  throw new ApiError(res.status, code, message);
+}
+
+async function json<T>(res: Response, schema: z.ZodType<T>): Promise<T> {
+  if (!res.ok) await fail(res);
+  return schema.parse(await res.json());
+}
+
+export function listDocs(): Promise<DocSummary[]> {
+  return fetch(api.docs()).then((r) => json(r, z.array(DocSummarySchema)));
+}
+
+export function getDoc(id: DocId): Promise<DocDetail> {
+  return fetch(api.doc(id), { cache: 'no-store' }).then((r) => json(r, DocDetailSchema));
+}
+
+export type SaveResult =
+  | { ok: true; value: SaveDocResponse }
+  | { ok: false; conflict: SaveConflict };
+
+/**
+ * PUT the markdown, conditional on `baseRev`.
+ * `keepalive: true` lets the request outlive the page (used by the pagehide flush;
+ * browsers cap keepalive bodies at 64 KiB, so callers pass it only for small docs).
+ */
+export async function saveDoc(
+  id: DocId,
+  markdown: string,
+  baseRev: number,
+  opts: { keepalive?: boolean } = {},
+): Promise<SaveResult> {
+  const res = await fetch(api.doc(id), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'If-Match': etagForRev(baseRev) },
+    body: JSON.stringify({ markdown }),
+    keepalive: opts.keepalive ?? false,
+  });
+  if (res.status === 409) return { ok: false, conflict: SaveConflictSchema.parse(await res.json()) };
+  return { ok: true, value: await json(res, SaveDocResponseSchema) };
+}
+
+export function listImages(id: DocId): Promise<ImageInfo[]> {
+  return fetch(api.images(id)).then((r) => json(r, z.array(ImageInfoSchema)));
+}
+
+export function uploadImage(id: DocId, file: Blob): Promise<ImageInfo> {
+  return fetch(api.images(id), {
+    method: 'POST',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  }).then((r) => json(r, ImageInfoSchema));
+}
+
+/** URL of the original bytes. */
+export function imageUrl(id: DocId, name: ImageName): string {
+  return api.image(id, name);
+}
+
+/** The image's edit layer, or null when it has none. */
+export async function getEdit(id: DocId, name: ImageName): Promise<EditLayer | null> {
+  const res = await fetch(api.edit(id, name), { cache: 'no-store' });
+  if (res.status === 404) return null;
+  return json(res, EditLayerSchema);
+}
+
+export function putEdit(id: DocId, name: ImageName, layer: EditLayer): Promise<SaveEditResponse> {
+  return fetch(api.edit(id, name), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(layer),
+  }).then((r) => json(r, SaveEditResponseSchema));
+}
+
+export async function deleteEdit(id: DocId, name: ImageName): Promise<void> {
+  const res = await fetch(api.edit(id, name), { method: 'DELETE' });
+  if (!res.ok && res.status !== 404) await fail(res);
+}
