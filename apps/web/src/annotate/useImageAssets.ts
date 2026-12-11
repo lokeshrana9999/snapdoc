@@ -3,7 +3,6 @@
  * environment (font, text measuring, lazily read source pixels). Everything heavy is cached
  * per sha256 at module level, so reopening the editor or re-rendering a doc view is instant.
  */
-import { useEffect, useState } from 'react';
 import {
   createEnv,
   DEFAULT_FONT_FAMILY,
@@ -28,13 +27,14 @@ export const createDomCanvas = (width: number, height: number): CanvasLike => {
   return canvas;
 };
 
-/** Decoded bitmaps and draw environments are big; keep the few most recently used. */
-const MAX_CACHED = 12;
+/** Decoded bitmaps and draw environments (with their pixel reads) are big: keep few. */
+const MAX_IMAGES = 6;
+const MAX_ENVS = 4;
 
-function remember<V>(cache: Map<string, V>, key: string, value: V): V {
+function remember<V>(cache: Map<string, V>, key: string, value: V, max: number): V {
   cache.delete(key);
   cache.set(key, value);
-  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value as string);
+  while (cache.size > max) cache.delete(cache.keys().next().value as string);
   return value;
 }
 
@@ -88,39 +88,26 @@ function lazyPixels(image: HTMLImageElement, width: number, height: number): Sou
 
 function loadImage(info: ImageInfo, docId: DocId): Promise<HTMLImageElement> {
   const hit = images.get(info.sha256);
-  if (hit) return remember(images, info.sha256, hit);
+  if (hit) return remember(images, info.sha256, hit, MAX_IMAGES);
   const img = new Image();
   img.decoding = 'async';
   img.src = imageUrl(docId, info.name);
-  const promise = img.decode().then(() => img);
+  const promise = img.decode().then(() => {
+    // Pixels are sampled by native coordinates: a bitmap of another size would blur the wrong area.
+    if (img.naturalWidth !== info.width || img.naturalHeight !== info.height) {
+      throw new Error(
+        `${info.name} is ${img.naturalWidth}x${img.naturalHeight} but the server reports ${info.width}x${info.height}`,
+      );
+    }
+    return img;
+  });
   promise.catch(() => images.delete(info.sha256));
-  return remember(images, info.sha256, promise);
+  return remember(images, info.sha256, promise, MAX_IMAGES);
 }
 
 export async function loadAssets(docId: DocId, info: ImageInfo): Promise<ImageAssets> {
   const [image] = await Promise.all([loadImage(info, docId), ensureFonts()]);
   let env = envs.get(info.sha256);
   if (!env) env = createEnv(lazyPixels(image, info.width, info.height), createDomCanvas);
-  return { info, image, env: remember(envs, info.sha256, env) };
-}
-
-export type AssetsState =
-  | { status: 'loading' }
-  | { status: 'error'; error: Error }
-  | { status: 'ready'; assets: ImageAssets };
-
-export function useImageAssets(docId: DocId, name: ImageName): AssetsState {
-  const [state, setState] = useState<AssetsState>({ status: 'loading' });
-  useEffect(() => {
-    let live = true;
-    setState({ status: 'loading' });
-    getImageInfo(docId, name)
-      .then((info) => loadAssets(docId, info))
-      .then((assets) => live && setState({ status: 'ready', assets }))
-      .catch((e: unknown) => live && setState({ status: 'error', error: e instanceof Error ? e : new Error(String(e)) }));
-    return () => {
-      live = false;
-    };
-  }, [docId, name]);
-  return state;
+  return { info, image, env: remember(envs, info.sha256, env, MAX_ENVS) };
 }

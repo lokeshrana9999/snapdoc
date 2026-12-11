@@ -9,6 +9,7 @@ import type Konva from 'konva';
 import type { Box } from '@snapdoc/contracts';
 import { useEditor, useEditorStore } from './useEditor';
 import { ACCENT } from './Handles';
+import { clampAbsBox } from './view';
 
 const DIM = 'rgba(0,0,0,0.6)';
 const MIN_CROP_PX = 8;
@@ -98,19 +99,10 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
         boundBoxFunc={(oldBox, newBox) => {
           const st = rectRef.current?.getStage();
           if (!st) return newBox;
-          // Stay inside the image: the stage transform maps native px to workspace px.
-          const left = st.x();
-          const top = st.y();
-          const right = left + width * st.scaleX();
-          const bottom = top + height * st.scaleY();
-          const eps = 0.5;
-          const inside =
-            newBox.x >= left - eps &&
-            newBox.y >= top - eps &&
-            newBox.x + newBox.width <= right + eps &&
-            newBox.y + newBox.height <= bottom + eps;
-          const big = newBox.width >= MIN_CROP_PX && newBox.height >= MIN_CROP_PX;
-          return inside && big ? newBox : oldBox;
+          // Clamp to the image: the stage transform maps native px to workspace px.
+          const s = st.scaleX();
+          const limit = { x: st.x(), y: st.y(), width: width * s, height: height * s };
+          return clampAbsBox(oldBox, newBox, limit, MIN_CROP_PX * s);
         }}
       />
     </>

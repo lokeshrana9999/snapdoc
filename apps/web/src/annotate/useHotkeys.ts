@@ -31,32 +31,42 @@ export interface HotkeyActions {
 export function useHotkeys(store: EditorStore, { close, save }: HotkeyActions): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTextEntry(e.target) || e.isComposing) return;
+      if (e.isComposing) return;
       const st = store.getState();
       const handled = () => {
         e.preventDefault();
         e.stopPropagation();
       };
 
+      // Save works everywhere, also inside the text editor (the browser would open "Save page").
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') {
+        handled();
+        save();
+        return;
+      }
+      if (isTextEntry(e.target)) return;
+
       if (e.ctrlKey || e.metaKey) {
         const k = e.key.toLowerCase();
         if (k === 'z') (handled(), e.shiftKey ? st.redo() : st.undo());
         else if (k === 'y') (handled(), st.redo());
-        else if (k === 's') (handled(), save());
         return;
       }
       if (e.altKey) return;
 
       switch (e.key) {
         case 'Escape':
+          // While editing text the textarea owns Escape; if it lost focus, leave the key alone.
+          if (st.editing) return;
           handled();
-          if (st.editing) return; // the textarea owns Escape while editing
           if (st.tool !== SELECT) st.setTool(SELECT);
           else if (st.selectedId) st.select(null);
           else close();
           return;
         case 'Delete':
         case 'Backspace':
+          // Any focused input (a slider included) keeps these keys.
+          if (e.target instanceof HTMLInputElement) return;
           if (st.tool === SELECT && st.selectedId) (handled(), st.removeItem(st.selectedId));
           return;
         case 'Enter':

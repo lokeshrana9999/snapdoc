@@ -1,24 +1,39 @@
 /**
  * Draw-by-drag. The gesture runs on window listeners so it survives leaving the stage, in
- * native image px (pointer -> stage transform). While dragging, a draft shape built from the
- * tool's own create() previews the result; on release the item is added as one history step.
+ * native image px (pointer -> stage transform), clamped to the visible window (the crop
+ * window). While dragging, a draft shape built from the tool's own create() previews the
+ * result; on release the item is added as one history step.
+ *
+ * One gesture at a time: a second pointer (another finger) is ignored until the first ends.
  */
-import { useCallback, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import type Konva from 'konva';
 import { getTool } from '@snapdoc/annotate';
 import { createItemShape, setShapeItem } from '@snapdoc/annotate/konva';
-import type { Pt } from '@snapdoc/contracts';
-import { creationDefaults, newId, SELECT, type EditorStore } from './store';
+import type { Box, Pt } from '@snapdoc/contracts';
+import { creationDefaults, newId, SELECT, stageWindow, type EditorStore } from './store';
 import type { ImageAssets } from './useImageAssets';
 
 const DRAFT_ID = '__draft__';
 
-/** Pointer position in native image px, clamped to the image. */
-export function pointerToNative(stage: Konva.Stage, evt: { clientX: number; clientY: number }, w: number, h: number): Pt {
+export function clampToBox(p: Pt, box: Box): Pt {
+  return {
+    x: Math.min(Math.max(p.x, box.x), box.x + box.w),
+    y: Math.min(Math.max(p.y, box.y), box.y + box.h),
+  };
+}
+
+/** Pointer position in native image px, unclamped. */
+export function pointerToNative(stage: Konva.Stage, evt: { clientX: number; clientY: number }): Pt {
   const rect = stage.container().getBoundingClientRect();
-  const x = (evt.clientX - rect.left - stage.x()) / stage.scaleX();
-  const y = (evt.clientY - rect.top - stage.y()) / stage.scaleY();
-  return { x: Math.min(Math.max(x, 0), w), y: Math.min(Math.max(y, 0), h) };
+  return {
+    x: (evt.clientX - rect.left - stage.x()) / stage.scaleX(),
+    y: (evt.clientY - rect.top - stage.y()) / stage.scaleY(),
+  };
+}
+
+export function insideBox(p: Pt, box: Box): boolean {
+  return p.x >= box.x && p.y >= box.y && p.x <= box.x + box.w && p.y <= box.y + box.h;
 }
 
 export function useCreateGesture(
@@ -27,16 +42,24 @@ export function useCreateGesture(
   stageRef: RefObject<Konva.Stage | null>,
   layerRef: RefObject<Konva.Layer | null>,
 ): (evt: PointerEvent) => void {
+  /** Tears down the running gesture (listeners and draft), if any. */
+  const abort = useRef<(() => void) | null>(null);
+  useEffect(() => () => abort.current?.(), []);
+
   return useCallback(
     (down: PointerEvent) => {
+      if (abort.current || !down.isPrimary) return;
       const stage = stageRef.current;
       const layerNode = layerRef.current;
       const state = store.getState();
       const tool = getTool(state.tool);
       if (!stage || !layerNode || !tool) return;
-      const { width, height } = assets.info;
+      // Creation is only possible inside the window the user can see.
+      const win = stageWindow(state.history.present, false);
+      const start = pointerToNative(stage, down);
+      if (!insideBox(start, win)) return;
       const defaults = creationDefaults(state.history.present, state.drawColor);
-      const from = pointerToNative(stage, down, width, height);
+      const from = start;
       let to = from;
       let draft: Konva.Shape | null = null;
 
@@ -58,19 +81,26 @@ export function useCreateGesture(
         layerNode.batchDraw();
       };
 
-      const move = (e: PointerEvent) => {
-        to = pointerToNative(stage, e, width, height);
-        preview();
-      };
-      const end = (e: PointerEvent, commit: boolean) => {
+      const finish = () => {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', cancel);
         draft?.destroy();
+        draft = null;
         layerNode.batchDraw();
-        if (!commit) return;
+        abort.current = null;
+      };
+      const move = (e: PointerEvent) => {
+        if (e.pointerId !== down.pointerId) return;
+        to = clampToBox(pointerToNative(stage, e), win);
+        preview();
+      };
+      const up = (e: PointerEvent) => {
+        if (e.pointerId !== down.pointerId) return;
+        const end = clampToBox(pointerToNative(stage, e), win);
+        finish();
         const id = newId();
-        const item = tool.create({ id, from, to: pointerToNative(stage, e, width, height), defaults });
+        const item = tool.create({ id, from, to: end, defaults });
         if (!item) return; // a click or a too-small drag means nothing for this tool
         const isText = item.type === 'text';
         // Text is created and typed as one undo step: the textarea opens right away.
@@ -78,9 +108,11 @@ export function useCreateGesture(
         if (!e.shiftKey) store.getState().setTool(SELECT); // Shift keeps the tool for the next shape
         if (isText) store.getState().startTextEdit(id, true);
       };
-      const up = (e: PointerEvent) => end(e, true);
-      const cancel = (e: PointerEvent) => end(e, false);
+      const cancel = (e: PointerEvent) => {
+        if (e.pointerId === down.pointerId) finish();
+      };
 
+      abort.current = finish;
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
       window.addEventListener('pointercancel', cancel);

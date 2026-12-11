@@ -85,24 +85,33 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
         store.getState().panBy(-e.deltaX, -e.deltaY);
       }
     };
+    let stopPan: (() => void) | null = null;
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 1) return;
+      if (e.button !== 1 || stopPan) return; // one pan at a time
       e.preventDefault();
       let last = { x: e.clientX, y: e.clientY };
       const move = (m: PointerEvent) => {
+        if (m.pointerId !== e.pointerId) return;
         store.getState().panBy(m.clientX - last.x, m.clientY - last.y);
         last = { x: m.clientX, y: m.clientY };
       };
-      const up = () => {
+      const up = (u: PointerEvent) => {
+        if (u.pointerId === e.pointerId) stopPan?.();
+      };
+      stopPan = () => {
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
+        window.removeEventListener('pointercancel', up);
+        stopPan = null;
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
+      window.addEventListener('pointercancel', up);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('pointerdown', onDown);
     return () => {
+      stopPan?.();
       ro.disconnect();
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('pointerdown', onDown);
@@ -110,7 +119,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
   }, [store]);
 
   const onPointerDown = (e: Konva.KonvaEventObject<PointerEvent>) => {
-    if (e.evt.button !== 0) return;
+    if (e.evt.button !== 0 || !e.evt.isPrimary) return;
     const st = store.getState();
     if (st.tool === CROP) return;
     if (st.tool !== SELECT) {
@@ -170,6 +179,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
               item={selected ?? null}
               env={assets.env}
               scale={view.scale}
+              win={win}
               moving={moving}
             />
           )}

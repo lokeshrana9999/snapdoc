@@ -45,9 +45,16 @@ describe('editor store', () => {
     s.getState().updateItem('a', (i) => ({ ...i, style: { color: '#000', width: 9 } }));
     s.getState().removeItem('b');
     s.getState().addItem(rectItem('c'));
+    // a real crop with a draft, while the unknown item is in the layer
+    s.getState().setTool(CROP);
+    s.getState().setCropDraft({ x: 10, y: 10, w: 100, h: 80 });
     s.getState().applyCrop();
+    expect(s.getState().history.present.crop).toEqual({ x: 10, y: 10, w: 100, h: 80 });
+    expect(s.getState().history.present.items[1]).toBe(future);
     s.getState().undo();
+    expect(s.getState().history.present.crop).toBeNull();
     s.getState().redo();
+    expect(s.getState().history.present.crop).toEqual({ x: 10, y: 10, w: 100, h: 80 });
     const present = s.getState().history.present;
     expect(items(present)).toEqual(['a', 'future1', 'c']);
     expect(present.items[1]).toBe(future);

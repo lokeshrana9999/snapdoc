@@ -13,12 +13,14 @@ import {
   createBaseShape,
   createItemShape,
   getShapeItem,
+  itemBounds,
   setShapeItem,
 } from '@snapdoc/annotate/konva';
 import type { EditItem } from '@snapdoc/contracts';
 import type { EditorStore } from './store';
-import { SELECT } from './store';
+import { SELECT, stageWindow } from './store';
 import type { ImageAssets } from './useImageAssets';
+import { clampDragOffset } from './view';
 
 export type ShapeMap = Map<string, Konva.Shape>;
 
@@ -28,6 +30,22 @@ function wire(shape: Konva.Shape, store: EditorStore, setMoving: (moving: boolea
     store.getState().updateItem(shape.id(), () => next);
     setMoving(false);
   };
+  // Keep a grabbable part of the item inside the visible window while dragging.
+  shape.dragBoundFunc((pos) => {
+    const stage = shape.getStage();
+    if (!stage) return pos;
+    const s = stage.scaleX();
+    const win = stageWindow(store.getState().history.present, false);
+    const ib = itemBounds(shape);
+    const base = { x: ib.x - shape.x(), y: ib.y - shape.y(), w: ib.w, h: ib.h };
+    const p = clampDragOffset(
+      base,
+      { x: (pos.x - stage.x()) / s, y: (pos.y - stage.y()) / s },
+      win,
+      Math.max(8, 16 / s),
+    );
+    return { x: p.x * s + stage.x(), y: p.y * s + stage.y() };
+  });
   shape.on('dragstart transformstart', () => setMoving(true));
   shape.on('dragend transformend', commit);
   shape.on('dblclick dbltap', () => {
@@ -90,8 +108,11 @@ export function useItemShapes(
     }
     for (const [id, shape] of map) {
       if (!alive.has(id)) {
+        // A shape destroyed mid-drag (eg undo) never fires dragend: don't leave handles hidden.
+        shape.off();
         shape.destroy();
         map.delete(id);
+        setMoving(false);
       }
     }
     layer.batchDraw();
@@ -102,6 +123,7 @@ export function useItemShapes(
     return () => {
       for (const shape of map.values()) shape.destroy();
       map.clear();
+      setMoving(false);
     };
   }, [assets.env]);
 

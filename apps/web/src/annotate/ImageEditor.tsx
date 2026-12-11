@@ -11,7 +11,7 @@ import type { DocId, EditLayer, ImageName } from '@snapdoc/contracts';
 import { getEdit } from '../api';
 import { CropBar } from './CropOverlay';
 import { Inspector } from './Inspector';
-import { persistLayer, createSaver, type SaverState } from './saveLayer';
+import { createSaver, persistLayer, whenWritesSettled, writeKey, type SaverState } from './saveLayer';
 import { EditorStage } from './Stage';
 import { createEditorStore, preservedItemCount } from './store';
 import { HistoryButtons, ToolRail, ZoomControls } from './Toolbar';
@@ -38,6 +38,8 @@ function useLoad(docId: DocId, name: ImageName): [LoadState, () => void] {
     setState({ status: 'loading' });
     (async () => {
       const info = await getImageInfo(docId, name);
+      // A closing editor may still be writing this layer: read only after it landed.
+      await whenWritesSettled(writeKey(docId, name));
       const [assets, stored] = await Promise.all([loadAssets(docId, info), getEdit(docId, name)]);
       if (live) setState({ status: 'ready', assets, stored });
     })().catch((e: unknown) => live && setState({ status: 'error', error: e instanceof Error ? e : new Error(String(e)) }));
@@ -59,18 +61,43 @@ const primary =
 const secondary =
   'rounded-md border border-neutral-600 px-4 py-1.5 text-sm text-neutral-100 hover:bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
 
-function Shell({ label, onEscape, children }: { label: string; onEscape?: () => void; children: ReactNode }) {
+interface ShellProps {
+  label: string;
+  onEscape?: () => void;
+  /** Changes when something that held focus went away (eg the text editor): refocus the dialog. */
+  focusKey?: string | null;
+  children: ReactNode;
+}
+
+function Shell({ label, onEscape, focusKey, children }: ShellProps) {
   const ref = useRef<HTMLDivElement>(null);
+  /** Keep focus inside the dialog: if it fell to <body> (a removed textarea, a click on the canvas) take it back. */
+  const refocus = useCallback(() => {
+    setTimeout(() => {
+      const el = ref.current;
+      if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    }, 0);
+  }, []);
+
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // The page behind (the Tiptap editor) must not receive keys or focus while the modal is open.
+    const root = document.getElementById('root');
+    const wasInert = root?.hasAttribute('inert') ?? false;
+    root?.setAttribute('inert', '');
     ref.current?.focus({ preventScroll: true });
+    document.addEventListener('focusout', refocus);
     return () => {
+      document.removeEventListener('focusout', refocus);
       document.body.style.overflow = overflow;
+      if (!wasInert) root?.removeAttribute('inert');
       previous?.focus?.({ preventScroll: true });
     };
-  }, []);
+  }, [refocus]);
+
+  useEffect(refocus, [focusKey, refocus]);
   const trap = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape' && onEscape) return onEscape();
     if (e.key !== 'Tab' || !ref.current) return;
@@ -138,11 +165,15 @@ function Ready({
   );
   const [store] = useState(() => createEditorStore(initial));
   const [save, setSave] = useState<SaverState>({ status: 'saved', error: null, wrote: false });
-  const [saver] = useState(() => createSaver({ persist: (layer) => persistLayer(docId, name, layer), onState: setSave }));
+  const [saver] = useState(() =>
+    createSaver({ persist: (layer, opts) => persistLayer(docId, name, layer, opts), onState: setSave }),
+  );
   const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const preserved = useStore(store, (s) => preservedItemCount(s.history.present));
+  const editingId = useStore(store, (s) => s.editing?.id ?? null);
 
   useEffect(() => {
     const unsubscribe = store.subscribe((s, prev) => {
@@ -153,27 +184,58 @@ function Ready({
     const warn = (e: BeforeUnloadEvent) => {
       if (saver.getState().status !== 'saved') e.preventDefault();
     };
+    // The tab is going away or hidden: send what is pending so it survives.
+    const hide = () => saver.flushOnHide();
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') hide();
+    };
     window.addEventListener('beforeunload', warn);
+    window.addEventListener('pagehide', hide);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       unsubscribe();
       window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('pagehide', hide);
+      document.removeEventListener('visibilitychange', onVisibility);
+      // Unmounted without an explicit close: still write what is pending (through the shared chain).
       void saver.flush();
     };
   }, [store, saver, replacing, initial]);
 
+  /** Commit an in-progress text edit (blur does it) before reading or saving the layer. */
+  const settleText = () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLTextAreaElement) active.blur();
+  };
+
   const requestClose = useCallback(async () => {
-    (document.activeElement as HTMLElement | null)?.blur?.(); // commits an in-progress text edit
+    if (closingRef.current) return;
+    closingRef.current = true;
+    settleText();
     setClosing(true);
-    const ok = await saver.flush();
-    setClosing(false);
-    if (ok) onCloseRef.current(saver.getState().wrote);
+    try {
+      const ok = await saver.flush();
+      if (ok) onCloseRef.current(saver.getState().wrote);
+    } finally {
+      closingRef.current = false;
+      setClosing(false);
+    }
   }, [saver]);
-  const flush = useCallback(() => void saver.flush(), [saver]);
+  /** "Close without saving": whatever was not sent yet is dropped, never written later. */
+  const discard = useCallback(() => {
+    settleText();
+    saver.dispose();
+    onCloseRef.current(saver.getState().wrote);
+  }, [saver]);
+  const flush = useCallback(() => {
+    settleText();
+    void saver.flush();
+  }, [saver]);
   useHotkeys(store, { close: requestClose, save: flush });
 
   return (
     <EditorStoreContext.Provider value={store}>
-      <Shell label={`Edit image ${alt || name}`}>
+      <Shell label={`Edit image ${alt || name}`} focusKey={editingId}>
         <header className="flex h-12 shrink-0 items-center gap-3 border-b border-neutral-700 bg-neutral-900 px-3">
           <div className="min-w-0 flex-1 truncate text-sm">
             <span className="font-medium">{name}</span>
@@ -200,7 +262,7 @@ function Ready({
                 <button type="button" onClick={flush} className={primary}>
                   Retry
                 </button>
-                <button type="button" onClick={() => onCloseRef.current(save.wrote)} className={secondary}>
+                <button type="button" onClick={discard} className={secondary}>
                   Close without saving
                 </button>
               </div>

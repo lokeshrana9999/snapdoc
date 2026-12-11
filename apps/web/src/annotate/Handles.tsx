@@ -8,8 +8,9 @@ import { Circle, Rect, Transformer } from 'react-konva';
 import type Konva from 'konva';
 import { getTool, type DrawEnv } from '@snapdoc/annotate';
 import { getShapeItem, setShapeItem } from '@snapdoc/annotate/konva';
-import type { EditItem, Pt } from '@snapdoc/contracts';
+import type { Box, EditItem, Pt } from '@snapdoc/contracts';
 import type { EditorStore } from './store';
+import { clampToBox } from './useCreateGesture';
 import type { ShapeMap } from './useItemShapes';
 
 export const ACCENT = '#2563eb';
@@ -23,11 +24,13 @@ interface Props {
   item: EditItem | null;
   env: DrawEnv;
   scale: number;
+  /** The visible image window (native px); endpoint handles are kept inside it. */
+  win: Box;
   /** True while a drag is in flight: endpoint circles and outlines would lag behind. */
   moving: boolean;
 }
 
-export function Handles({ store, shapes, transformerRef, item, env, scale, moving }: Props) {
+export function Handles({ store, shapes, transformerRef, item, env, scale, win, moving }: Props) {
   const tool = item ? getTool(item.type) : undefined;
 
   const endpoint = (which: 0 | 1, pos: Pt, commit: boolean) => {
@@ -88,7 +91,11 @@ export function Handles({ store, shapes, transformerRef, item, env, scale, movin
             strokeWidth={2 / scale}
             hitStrokeWidth={8 / scale}
             draggable
-            onDragMove={(e) => endpoint(which, e.target.position(), false)}
+            onDragMove={(e) => {
+              // Endpoints stay inside the visible window so they can be grabbed again.
+              e.target.position(clampToBox(e.target.position(), win));
+              endpoint(which, e.target.position(), false);
+            }}
             onDragEnd={(e) => endpoint(which, e.target.position(), true)}
             onMouseEnter={(e) => {
               const c = e.target.getStage()?.container();

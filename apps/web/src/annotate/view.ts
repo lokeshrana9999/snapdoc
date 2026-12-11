@@ -79,6 +79,44 @@ export function panBy(current: ResolvedView, dx: number, dy: number, viewport: S
   return { zoom: clamped.scale, origin: clamped.origin };
 }
 
+interface AbsRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Transformer boundBoxFunc helper: clamp the proposed box into `limit` (workspace px) so an
+ * anchor dragged past the image edge slides along it; keep the old box if the result would
+ * be smaller than `minSize` px.
+ */
+export function clampAbsBox<T extends AbsRect>(oldBox: T, newBox: T, limit: AbsRect, minSize: number): T {
+  const x0 = Math.max(newBox.x, limit.x);
+  const y0 = Math.max(newBox.y, limit.y);
+  const x1 = Math.min(newBox.x + newBox.width, limit.x + limit.width);
+  const y1 = Math.min(newBox.y + newBox.height, limit.y + limit.height);
+  if (x1 - x0 < minSize || y1 - y0 < minSize) return oldBox;
+  return { ...newBox, x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+function clampRange(v: number, lo: number, hi: number): number {
+  return hi < lo ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, v));
+}
+
+/**
+ * Limit a drag offset `p` (native px) so the item with bounds `b` keeps at least `margin` px
+ * of itself inside `win`: it can always be grabbed again.
+ */
+export function clampDragOffset(b: Box, p: Pt, win: Box, margin: number): Pt {
+  const mx = Math.min(b.w, margin);
+  const my = Math.min(b.h, margin);
+  return {
+    x: clampRange(p.x, win.x - b.x - b.w + mx, win.x + win.w - b.x - mx),
+    y: clampRange(p.y, win.y - b.y - b.h + my, win.y + win.h - b.y - my),
+  };
+}
+
 /** Stage position so that native point (win.x, win.y) lands on `origin`. */
 export function stagePosition(view: ResolvedView, win: Box): Pt {
   return { x: view.origin.x - win.x * view.scale, y: view.origin.y - win.y * view.scale };

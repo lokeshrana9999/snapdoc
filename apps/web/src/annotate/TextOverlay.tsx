@@ -4,13 +4,9 @@
  * Shift+Enter inserts a line break, Escape also commits; empty text removes the item.
  */
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { DrawEnv } from '@snapdoc/annotate';
+import { effectiveSize, LINE_HEIGHT, PLATE_PAD, type DrawEnv } from '@snapdoc/annotate';
 import type { EditItem, Pt } from '@snapdoc/contracts';
 import { useEditorStore } from './useEditor';
-
-/** Line height and plate padding of the text tool (packages/annotate/src/tools/text.ts). */
-const LINE_HEIGHT = 1.25;
-const PLATE_PAD = 0.25;
 
 interface Props {
   item: EditItem;
@@ -23,7 +19,7 @@ export function TextOverlay({ item, env, scale, stagePos }: Props) {
   const store = useEditorStore();
   const ref = useRef<HTMLTextAreaElement>(null);
   const done = useRef(false);
-  const size = item.size as number;
+  const size = effectiveSize(item.size as number);
   const [value, setValue] = useState(String(item.text ?? ''));
 
   useLayoutEffect(() => {
