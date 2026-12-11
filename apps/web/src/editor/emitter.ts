@@ -32,8 +32,10 @@ export function createEmitter({ produce, sink, ms = 150, maxWaitMs = 1000 }: Emi
   const flush = (): void => {
     clear();
     if (!dirty) return;
+    // Stay dirty if serialising throws, so the next flush (page hide, doc switch) tries again.
+    const markdown = produce();
     dirty = false;
-    sink(produce());
+    sink(markdown);
   };
 
   return {

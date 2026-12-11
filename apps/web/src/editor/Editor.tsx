@@ -8,30 +8,30 @@ import type { DocSync } from '../sync';
 import { EditorEnvContext, type EditorEnv } from './EditorContext';
 import { createEmitter, type Emitter } from './emitter';
 import { editorExtensions } from './extensions';
-import { imageFilesOf, uploadAndInsert } from './imageInsert';
-import type { EditorLoad } from './useDocSession';
+import { imageFilesOf, skippedFilesMessage, uploadAndInsert } from './imageInsert';
+import { safeOpenHref } from './link';
+import type { PendingEdits } from './useDocSession';
 import { Toolbar } from './Toolbar';
 import './editor.css';
 
 export interface EditorProps {
   docId: DocId;
   sync: DocSync;
-  /** Content to show. A new `load.n` replaces the content without counting as an edit. */
-  load: EditorLoad;
-  /** Lets the session flush pending serialisation before it saves (page hide, doc switch). */
-  setFlusher(fn: (() => void) | null): void;
+  /** Markdown to show. Mount with a `key` that changes per document and per load: undo history never crosses a load. */
+  markdown: string;
+  /** Lets the session flush (or drop) pending serialisation (page hide, doc switch, load). */
+  setPending(controls: PendingEdits | null): void;
   onEditImage(name: ImageName, alt: string): void;
 }
 
 const toDoc = (markdown: string): JSONContent => markdownToPM(markdown) as JSONContent;
 
-/** The single editable surface for one open document. Mount it with a `key` per document. */
-export function Editor({ docId, sync, load, setFlusher, onEditImage }: EditorProps) {
+/** The single editable surface for one open document. */
+export function Editor({ docId, sync, markdown, setPending, onEditImage }: EditorProps) {
   const toast = useToast();
   const emitter = useRef<Emitter | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
-  const [initialContent] = useState(() => toDoc(load.markdown));
-  const appliedLoad = useRef(load.n);
+  const [initialContent] = useState(() => toDoc(markdown));
 
   const insertImages = useCallback(
     (files: File[], pos?: number) => {
@@ -48,12 +48,15 @@ export function Editor({ docId, sync, load, setFlusher, onEditImage }: EditorPro
     extensions: editorExtensions,
     content: initialContent,
     editorProps: {
-      attributes: { class: 'snap-prose', 'aria-label': 'Document', role: 'textbox', 'aria-multiline': 'true' },
+      attributes: { class: 'snap-prose', 'aria-label': 'Document' },
       handleDrop: (view, event, _slice, moved) => {
-        const files = imageFilesOf(event.dataTransfer?.files);
+        const files = Array.from(event.dataTransfer?.files ?? []);
         if (moved || !files.length) return false;
         event.preventDefault();
-        insertRef.current(files, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
+        const images = imageFilesOf(files);
+        const skipped = files.filter((f) => !images.includes(f));
+        if (skipped.length) toast.show(skippedFilesMessage(skipped), 'error');
+        if (images.length) insertRef.current(images, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
         return true;
       },
       handlePaste: (_view, event) => {
@@ -67,15 +70,13 @@ export function Editor({ docId, sync, load, setFlusher, onEditImage }: EditorPro
       },
       handleClick: (_view, _pos, event) => {
         const link = (event.target as HTMLElement).closest('a');
-        if (link && (event.ctrlKey || event.metaKey)) {
-          window.open(link.href, '_blank', 'noopener,noreferrer');
-          return true;
-        }
-        return false;
+        const href = link && (event.ctrlKey || event.metaKey) ? safeOpenHref(link.getAttribute('href')) : null;
+        if (!href) return false;
+        window.open(href, '_blank', 'noopener,noreferrer');
+        return true;
       },
     },
-    // Fires for transactions that change the document only: never for open, scroll or selection,
-    // and not for programmatic loads (those pass emitUpdate: false).
+    // Fires for transactions that change the document only: never for open, scroll or selection.
     onUpdate: () => emitter.current?.touch(),
   });
   editorRef.current = editor;
@@ -84,23 +85,23 @@ export function Editor({ docId, sync, load, setFlusher, onEditImage }: EditorPro
     if (!editor) return;
     const e = createEmitter({ produce: () => pmToMarkdown(editor.getJSON() as PMDoc), sink: (md) => sync.change(md) });
     emitter.current = e;
-    setFlusher(() => {
-      if (!editor.isDestroyed) e.flush();
+    setPending({
+      flush: () => {
+        if (!editor.isDestroyed) e.flush();
+      },
+      cancel: () => e.cancel(),
     });
     return () => {
-      if (!editor.isDestroyed) e.flush();
+      try {
+        if (!editor.isDestroyed) e.flush();
+      } catch (error) {
+        console.error('[editor] could not serialise on close', error);
+      }
       e.cancel();
-      setFlusher(null);
+      setPending(null);
       emitter.current = null;
     };
-  }, [editor, sync, setFlusher]);
-
-  useEffect(() => {
-    if (!editor || load.n === appliedLoad.current) return;
-    appliedLoad.current = load.n;
-    emitter.current?.cancel();
-    editor.commands.setContent(toDoc(load.markdown), { emitUpdate: false });
-  }, [editor, load]);
+  }, [editor, sync, setPending]);
 
   const env = useMemo<EditorEnv>(() => ({ docId, editImage: onEditImage }), [docId, onEditImage]);
 

@@ -53,6 +53,24 @@ describe('createEmitter', () => {
     expect(sink).not.toHaveBeenCalled();
   });
 
+  it('stays dirty when serialising throws, so a later flush retries', () => {
+    let fail = true;
+    const sink = vi.fn();
+    const emitter = createEmitter({
+      produce: () => {
+        if (fail) throw new Error('boom');
+        return 'ok';
+      },
+      sink,
+    });
+    emitter.touch();
+    expect(() => emitter.flush()).toThrow('boom');
+    expect(sink).not.toHaveBeenCalled();
+    fail = false;
+    emitter.flush();
+    expect(sink).toHaveBeenCalledWith('ok');
+  });
+
   it('emits at least every maxWaitMs during continuous typing', () => {
     const { emitter, sink } = setup();
     for (let i = 0; i < 30; i++) {

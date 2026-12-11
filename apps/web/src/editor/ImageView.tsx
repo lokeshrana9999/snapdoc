@@ -3,6 +3,15 @@ import { imageNameFromSrc, type ImageName } from '@snapdoc/contracts';
 import { AnnotatedImage, useEditVersion } from '../annotate';
 import { useEditorEnv } from './EditorContext';
 
+/** imageNameFromSrc throws on malformed percent-encoding; such a src just renders as a plain img. */
+function localImageName(src: string): ImageName | null {
+  try {
+    return imageNameFromSrc(src);
+  } catch {
+    return null;
+  }
+}
+
 function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; selected: boolean }) {
   const env = useEditorEnv();
   const version = useEditVersion(env.docId, name);
@@ -25,7 +34,7 @@ function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; sel
 export function ImageView({ node, selected }: ReactNodeViewProps) {
   const src = String(node.attrs.src ?? '');
   const alt = typeof node.attrs.alt === 'string' ? node.attrs.alt : '';
-  const name = imageNameFromSrc(src);
+  const name = localImageName(src);
   if (name) return <LocalImage name={name} alt={alt} selected={selected} />;
   return (
     <NodeViewWrapper as="span" className={`image-view${selected ? ' is-selected' : ''}`}>

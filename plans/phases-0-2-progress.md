@@ -36,3 +36,7 @@
 - [U6] 19:52 all editor/shell files written, running tsc
 - [U6] 19:59 browser checks pass: samples byte-identical, input rules, upload/paste/drop, banners, quick reload; running test/tsc/build
 - [U6] 20:00 done: tsc clean, 95 web tests green, build ok, processes stopped
+- [U8] 21:03 reviewer fixes done: shared per-key write chain, dispose drops pending, keepalive flush on hide, inert+focus return, size check, compose fail placeholder, gesture clamp, nits; tsc clean, web tests 102 pass
+- [U2] 21:06 review fixes S1-S7, N1, N7, N8, N12 done: 259 codec tests, 8 editor tests, tsc clean
+- [U6] 21:09 review fixes started (1-6 + nits)
+- [U6] 21:15 review fixes 1-6 + nits done and re-verified in browser; tsc clean, 108 web tests, build ok

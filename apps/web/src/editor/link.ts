@@ -7,6 +7,20 @@ export function normaliseHref(raw: string): string {
   return /^[^\s/]+\.[a-z]{2,}(\/|$|\?|#)/i.test(value) ? `https://${value}` : value;
 }
 
+const OPENABLE = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+/** The absolute URL a Ctrl+click may open, or null (empty, in-page `#`, or a scheme like `javascript:`). */
+export function safeOpenHref(href: string | null): string | null {
+  const value = href?.trim();
+  if (!value || value.startsWith('#')) return null;
+  try {
+    const url = new URL(value, window.location.href);
+    return OPENABLE.has(url.protocol) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Mod-K / toolbar: ask for a URL and apply it to the selection (or the link under the caret). */
 export function promptLink(editor: Editor): void {
   const previous = (editor.getAttributes('link').href as string | undefined) ?? '';

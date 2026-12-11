@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocSummary, ImageName } from '@snapdoc/contracts';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/700.css';
@@ -13,14 +13,26 @@ import { Sidebar } from './shell/Sidebar';
 import { ToastProvider } from './shell/Toast';
 import { TopBar } from './shell/TopBar';
 import { navigateToDoc, useDocRoute } from './shell/useDocRoute';
+import { useFileDropGuard } from './shell/useFileDropGuard';
 import { useSaveState } from './sync';
 
 function useDocList() {
   const [docs, setDocs] = useState<DocSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
   const refresh = useCallback(() => {
-    setError(null);
-    listDocs().then(setDocs, (e: unknown) => setError(e instanceof Error ? `Could not load documents (${e.message}).` : 'Could not load documents.'));
+    const mine = ++latest.current; // an older, slower response must not overwrite a newer list
+    listDocs().then(
+      (list) => {
+        if (mine !== latest.current) return;
+        setError(null);
+        setDocs(list);
+      },
+      (e: unknown) => {
+        if (mine !== latest.current) return;
+        setError(e instanceof Error ? `Could not load documents (${e.message}).` : 'Could not load documents.');
+      },
+    );
   }, []);
   useEffect(refresh, [refresh]);
   return { docs, error, refresh };
@@ -29,6 +41,7 @@ function useDocList() {
 const formatTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 function Shell() {
+  useFileDropGuard();
   const routeId = useDocRoute();
   const { docs, error, refresh } = useDocList();
   const activeId = routeId ?? docs?.[0]?.id ?? null;
@@ -80,16 +93,16 @@ function Shell() {
               { label: 'Use theirs', onClick: controls.acceptTheirs },
             ]}
           >
-            This document changed in another tab. Your version is saved as a copy.
+            This document changed in another tab. Your last save attempt was kept as a version.
           </Banner>
         )}
         {ready && (
           <Editor
-            key={ready.docId}
+            key={`${ready.docId}:${ready.load.n}`}
             docId={ready.docId}
             sync={ready.sync}
-            load={ready.load}
-            setFlusher={controls.setFlusher}
+            markdown={ready.load.markdown}
+            setPending={controls.setPending}
             onEditImage={editImage}
           />
         )}

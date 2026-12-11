@@ -5,8 +5,12 @@ import { DocIdSchema, type DocId } from '@snapdoc/contracts';
 export function parseDocHash(hash: string): DocId | null {
   const m = /^#\/doc\/([^/?#]+)/.exec(hash);
   if (!m?.[1]) return null;
-  const parsed = DocIdSchema.safeParse(decodeURIComponent(m[1]));
-  return parsed.success ? parsed.data : null;
+  try {
+    const parsed = DocIdSchema.safeParse(decodeURIComponent(m[1]));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null; // malformed percent-encoding, e.g. `#/doc/%E0%A4%A`
+  }
 }
 
 /** The document id in the URL hash, kept in sync with back/forward and link clicks. */
