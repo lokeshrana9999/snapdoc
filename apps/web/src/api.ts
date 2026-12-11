@@ -109,11 +109,17 @@ export async function getEdit(id: DocId, name: ImageName): Promise<EditLayer | n
   return json(res, EditLayerSchema);
 }
 
-export function putEdit(id: DocId, name: ImageName, layer: EditLayer): Promise<SaveEditResponse> {
+export function putEdit(
+  id: DocId,
+  name: ImageName,
+  layer: EditLayer,
+  opts: { keepalive?: boolean } = {},
+): Promise<SaveEditResponse> {
   return fetch(api.edit(id, name), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(layer),
+    keepalive: opts.keepalive ?? false,
   }).then((r) => json(r, SaveEditResponseSchema));
 }
 

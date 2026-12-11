@@ -1,4 +1,118 @@
-// Placeholder shell. Unit U6 owns this file and replaces it with the document list + editor.
+import { useCallback, useEffect, useState } from 'react';
+import type { DocSummary, ImageName } from '@snapdoc/contracts';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/inter/400-italic.css';
+import '@fontsource/jetbrains-mono/500.css';
+import { listDocs } from './api';
+import { ImageEditor } from './annotate';
+import { Editor } from './editor/Editor';
+import { useDocSession } from './editor/useDocSession';
+import { Banner } from './shell/Banner';
+import { Sidebar } from './shell/Sidebar';
+import { ToastProvider } from './shell/Toast';
+import { TopBar } from './shell/TopBar';
+import { navigateToDoc, useDocRoute } from './shell/useDocRoute';
+import { useSaveState } from './sync';
+
+function useDocList() {
+  const [docs, setDocs] = useState<DocSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(() => {
+    setError(null);
+    listDocs().then(setDocs, (e: unknown) => setError(e instanceof Error ? `Could not load documents (${e.message}).` : 'Could not load documents.'));
+  }, []);
+  useEffect(refresh, [refresh]);
+  return { docs, error, refresh };
+}
+
+const formatTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+function Shell() {
+  const routeId = useDocRoute();
+  const { docs, error, refresh } = useDocList();
+  const activeId = routeId ?? docs?.[0]?.id ?? null;
+  const controls = useDocSession(activeId);
+  const { session } = controls;
+  const [editing, setEditing] = useState<{ name: ImageName; alt: string } | null>(null);
+
+  // Land on the first document, and leave a stale or invalid hash behind.
+  useEffect(() => {
+    if (!routeId && docs?.[0]) navigateToDoc(docs[0].id, { replace: true });
+  }, [routeId, docs]);
+
+  const ready = session.status === 'ready' && session.docId === activeId ? session : null;
+  const saveState = useSaveState(ready?.sync ?? null);
+  // A saved edit can change the title (first heading): refresh the list when a save lands.
+  useEffect(() => {
+    if (saveState.lastSavedAt) refresh();
+  }, [saveState.lastSavedAt, refresh]);
+  useEffect(() => setEditing(null), [activeId]);
+
+  const title = docs?.find((d) => d.id === activeId)?.title ?? activeId ?? 'snapdoc';
+  useEffect(() => {
+    document.title = `${title} - snapdoc`;
+  }, [title]);
+
+  const editImage = useCallback((name: ImageName, alt: string) => setEditing({ name, alt }), []);
+
+  return (
+    <div className="flex h-full">
+      <Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />
+      <main className="flex min-w-0 flex-1 flex-col">
+        <TopBar title={title} sync={ready?.sync ?? null} />
+        {ready?.staleDraft && (
+          <Banner
+            tone="warn"
+            actions={[
+              { label: 'Restore', primary: true, onClick: controls.restoreStaleDraft },
+              { label: 'Discard', onClick: controls.discardStaleDraft },
+            ]}
+          >
+            Restore unsaved changes from {formatTime(ready.staleDraft.savedAt)}? They were made before this document was last saved.
+          </Banner>
+        )}
+        {ready?.conflict && (
+          <Banner
+            tone="danger"
+            actions={[
+              { label: 'Keep mine', primary: true, onClick: controls.keepMine },
+              { label: 'Use theirs', onClick: controls.acceptTheirs },
+            ]}
+          >
+            This document changed in another tab. Your version is saved as a copy.
+          </Banner>
+        )}
+        {ready && (
+          <Editor
+            key={ready.docId}
+            docId={ready.docId}
+            sync={ready.sync}
+            load={ready.load}
+            setFlusher={controls.setFlusher}
+            onEditImage={editImage}
+          />
+        )}
+        {session.status === 'loading' && <p className="p-10 text-sm" style={{ color: 'var(--ink-faint)' }}>Opening document...</p>}
+        {session.status === 'error' && (
+          <div className="p-10 text-sm" style={{ color: 'var(--danger)' }}>
+            Could not open this document: {session.message}{' '}
+            <button type="button" className="underline" onClick={controls.retry}>
+              Try again
+            </button>
+          </div>
+        )}
+        {!activeId && !error && docs?.length === 0 && <p className="p-10 text-sm" style={{ color: 'var(--ink-faint)' }}>No documents yet.</p>}
+      </main>
+      {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={() => setEditing(null)} />}
+    </div>
+  );
+}
+
 export function App() {
-  return <main className="p-8">snapdoc</main>;
+  return (
+    <ToastProvider>
+      <Shell />
+    </ToastProvider>
+  );
 }
