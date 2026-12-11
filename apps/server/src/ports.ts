@@ -194,7 +194,7 @@ export interface JobStore {
   insertCached(job: NewJob, result: JobResult, finishedAt: string): Job;
   /** Look up a job by id. */
   get(jobId: string): Job | undefined;
-  /** The newest jobs first (by createdAt, then insertion order), optionally for one document. */
+  /** The newest inserted jobs first, optionally for one document. */
   recent(limit: number, docId?: string): Job[];
   /** The oldest queued or rendering job for this cache key, if any (dedupe). */
   findActive(cacheKey: string): Job | undefined;
@@ -214,7 +214,7 @@ export interface JobStore {
   /** Fail a job for good. */
   fail(jobId: string, error: string, finishedAt: string): Job;
   /** Startup: every rendering job (its process died) goes back to queued, runnable now. Returns how many. */
-  requeueRendering(): number;
+  requeueRendering(now?: string): number;
   /** Earliest notBefore among queued jobs, if any; the queue sets a timer for it. */
   nextRunnableAt(): string | undefined;
 }

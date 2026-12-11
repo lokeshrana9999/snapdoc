@@ -63,7 +63,7 @@ export class SqliteJobStore implements JobStore {
          render_ms = @renderMs, finished_at = @finishedAt WHERE id = @id`,
       ),
       fail: db.prepare("UPDATE export_jobs SET state = 'failed', error = ?, finished_at = ? WHERE id = ?"),
-      requeue: db.prepare("UPDATE export_jobs SET state = 'queued', not_before = '' WHERE state = 'rendering'"),
+      requeue: db.prepare("UPDATE export_jobs SET state = 'queued', not_before = ? WHERE state = 'rendering'"),
       nextRunnable: db.prepare<[], { t: string | null }>(
         "SELECT MIN(not_before) AS t FROM export_jobs WHERE state = 'queued'",
       ),
@@ -140,8 +140,8 @@ export class SqliteJobStore implements JobStore {
     return this.must(jobId);
   }
 
-  requeueRendering(): number {
-    return this.s.requeue.run().changes;
+  requeueRendering(now = ''): number {
+    return this.s.requeue.run(now).changes;
   }
 
   nextRunnableAt(): string | undefined {

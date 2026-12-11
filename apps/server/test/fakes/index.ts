@@ -102,11 +102,11 @@ export class MemoryJobStore implements JobStore {
     return strip(r);
   }
 
-  requeueRendering(): number {
+  requeueRendering(now = ''): number {
     let n = 0;
     for (const r of this.rows.values()) {
       if (r.state === 'rendering') {
-        Object.assign(r, { state: 'queued', notBefore: '' });
+        Object.assign(r, { state: 'queued', notBefore: now });
         n++;
       }
     }

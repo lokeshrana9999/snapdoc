@@ -42,7 +42,7 @@ export interface ExportQueueDeps {
 export class ExportTimeoutError extends Error {
   override readonly name = 'ExportTimeoutError';
   constructor(readonly timeoutMs: number) {
-    super(`Render did not finish within ${Math.round(timeoutMs / 1000)} s`);
+    super(`Render did not finish within ${timeoutMs < 1000 ? `${timeoutMs} ms` : `${Math.round(timeoutMs / 1000)} s`}`);
   }
 }
 
@@ -86,7 +86,7 @@ export class ExportQueue implements JobQueue {
   start(): void {
     if (this.started) return;
     this.started = true;
-    const requeued = this.deps.store.requeueRendering();
+    const requeued = this.deps.store.requeueRendering(this.deps.clock.now().toISOString());
     if (requeued > 0) this.deps.log?.(`Requeued ${requeued} export job(s) interrupted by a restart`);
     this.pump();
   }
