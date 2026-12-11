@@ -17,6 +17,44 @@ Open http://127.0.0.1:3000. On first boot the three sample documents in `assignm
 
 Development with hot reload: `npm run dev` (Vite on http://localhost:5173, API on 3000).
 
+## Inline AI (optional)
+
+Select text in the editor and open **AI** in the toolbar (or press Ctrl+J) for four actions: **Rewrite**, **Shorten**, **Fix grammar** and **Turn into steps** (one whole plain paragraph becomes a numbered list). Nothing changes until you say so: the result is previewed on a card next to the selection, with the original beside it, and only **Accept** edits the document. **Discard**, Esc and **Cancel** change nothing, typing in the document while a run is in flight retires it, and one Ctrl+Z undoes an accepted suggestion on its own. Export and saving only ever see the real document, never a pending suggestion.
+
+It uses your own signed-in Claude CLI: install it and run `claude auth login` once. Snapdoc stores no API keys and has no sign-in of its own. The selected text (and only that) is sent to Claude through the CLI when you run an action, and nothing is sent until then. The status chip in the top bar says whether AI is ready and how to fix it if not. Without the CLI the editor, saving and PDF export work exactly as before.
+
+| Variable | Meaning |
+| --- | --- |
+| `AI_ADAPTER` | `claude` (default outside tests: the local Claude CLI), `fake` (recorded demo, below) or `none` (hides every AI control) |
+| `AI_MODEL` | Model alias passed to the CLI; default is each action's own choice |
+| `AI_MAX_CONCURRENT` | Runs at once, 1 to 4 (default 2); more wait briefly, then answer "busy" |
+| `CLAUDE_BIN` | Path to the `claude` executable if it is not on your `PATH` |
+
+### 30-second demo (no Claude, no network)
+
+Demo mode replays recorded examples and calls no model: the chip says **AI demo**, and any text other than the one example paragraph gets an "only knows its recorded example" message. PowerShell:
+
+```
+$env:AI_ADAPTER = 'fake'
+npm start
+```
+
+POSIX shell:
+
+```
+AI_ADAPTER=fake npm start
+```
+
+Then, in a document at http://127.0.0.1:3000:
+
+1. Click the **AI demo** chip in the top bar and press **Copy example paragraph** (this does not touch the document).
+2. Click at the end of a document, start a new paragraph and paste.
+3. Select the whole pasted paragraph, then **AI** > **Turn into steps**.
+4. Read the preview (original and a 5-step list), then **Accept**. The paragraph is now a real numbered list.
+5. Edit a step, then press Ctrl+Z (undoes your edit) and Ctrl+Z again (the original paragraph is back).
+
+The ordinary `npm install && npm start` path is unchanged. `npm run verify` and the test suites inject the same recorded fake and never call a real agent.
+
 ## Tests
 
 | Command | What it proves |

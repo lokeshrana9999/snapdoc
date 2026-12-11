@@ -30,10 +30,10 @@ export type PrepareResult = Prepared | { invalid: string } | { unchanged: true }
 const invalid = (): { invalid: string } => ({ invalid: MSG_UNSAFE });
 
 /** Any C0/C1 control character, tab included, plus the Unicode line and paragraph separators. */
-const CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029]/;
+const CONTROL = /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
 const LINE_BREAK = /\r\n|\n|\r|\u2028|\u2029/;
 /** A leading bullet or "1." / "1)" marker, a heading hash or a quote marker. */
-const STEP_STRUCTURE = /^(?:[-*+\u2022](?:\s|$)|\d+[.)](?:\s|$)|#|>)/;
+const STEP_STRUCTURE = /^(?:[-*+\u2022](?:\s|$)|\d+[.)](?:\s|$)|#{1,6}(?:\s|$)|>(?:\s|$))/;
 const HTML_LIKE = /<[A-Za-z/!?]/;
 const FENCE = /```|~~~/;
 
@@ -82,7 +82,18 @@ function blockRoundTripsAs(schema: Schema, block: PMNode, answer: string): boole
   const back = roundTrip(schema, [block]);
   if (back.childCount !== 1) return false;
   const only = back.child(0);
-  return only.type === block.type && only.textContent.includes(answer);
+  if (only.type !== block.type || !only.textContent.includes(answer)) return false;
+  // The codec must not read part of the answer as a mark the selection did not have (a bare URL
+  // becomes a link on the next load): every mark after the round trip was there before it.
+  const allowed = new Set<string>();
+  block.descendants((n) => {
+    n.marks.forEach((m) => allowed.add(m.type.name));
+  });
+  let clean = true;
+  only.descendants((n) => {
+    if (n.marks.some((m) => !allowed.has(m.type.name))) clean = false;
+  });
+  return clean;
 }
 
 // ------------------------------------------------------------------ steps
@@ -209,6 +220,8 @@ export function buildReplacementTransaction(state: EditorState, prepared: Prepar
   }
   const meta: SuggestionMeta = { type: 'accept' };
   tr.setMeta(aiSuggestionKey, meta);
+  // Tiptap's Link autolinks the last word of a changed range; the preview showed plain text.
+  tr.setMeta('preventAutolink', true);
   return closeHistory(tr);
 }
 

@@ -74,7 +74,7 @@ export function parseUserMessage(user: string): { feature: AiFeature; selection:
 
 export type OutputCheck = { ok: true; text: string } | { ok: false };
 
-const BAD_CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F]/;
+const BAD_CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u2028\u2029]/;
 const FENCE = /```|^\s*~~~/m;
 const LIST_MARKER = /^(\d+[.)]|[-*+•])(\s|$)/;
 

@@ -142,8 +142,17 @@ describe('claudeArgv / stdin', () => {
     });
   });
 
+  it('escapes U+2028 and U+2029 so the stdin message stays one line for any line splitter', () => {
+    const line = claudeStdin('a\u2028b\u2029c\r\nd');
+    expect(/[\u2028\u2029\r]/.test(line)).toBe(false);
+    expect(line.split('\n')).toHaveLength(2);
+    expect(line).toContain('\\u2028');
+    expect(line).toContain('\\u2029');
+    expect((JSON.parse(line) as { message: { content: { text: string }[] } }).message.content[0]?.text).toBe('a\u2028b\u2029c\r\nd');
+  });
+
   it('sends user text on stdin only, never in argv', async () => {
-    const user = 'say "hi"\nsecond line --dangerous-flag `rm -rf /` $(whoami) \u65e5\u672c\u8a9e \ud83d\ude00 \\ end';
+    const user = 'say "hi"\nsecond line --dangerous-flag `rm -rf /` $(whoami) \u65e5\u672c\u8a9e \ud83d\ude00 \\ end \u2028 \u2029 \r';
     const req = request({ user });
     const { chunks, error } = await drain(make('echo-argv-and-stdin').adapter, req);
     expect(error).toBeUndefined();
@@ -215,6 +224,11 @@ describe('providerEnv', () => {
       CLAUDE_CODE_USE_BEDROCK: '1',
       CLAUDE_CODE_USE_VERTEX: '1',
       CLAUDE_CODE_USE_FOUNDRY: '1',
+      CLAUDE_CODE_SKIP_BEDROCK_AUTH: '1',
+      CLAUDE_CODE_OAUTH_TOKEN: 'o',
+      claude_code_oauth_refresh_token: 'o',
+      CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3',
+      CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR: '4',
       AWS_BEARER_TOKEN_BEDROCK: 'b',
       NODE_OPTIONS: '--require x',
       PATH: '/bin',
@@ -349,6 +363,15 @@ describe('ClaudeStreamParser', () => {
     expect(parseClaudeStream(lines({ ...resultLine, result: 'x'.repeat(24_000) }), 'haiku')).toHaveLength(1);
   });
 
+  it('rejects a result that did not stop at end_turn (max_tokens, refusal), accepts it absent or end_turn', () => {
+    const lines = (stop: unknown) => [j(init), j({ ...resultLine, stop_reason: stop })];
+    expect(codeOf(() => parseClaudeStream(lines('max_tokens'), 'haiku'))).toBe('bad_output');
+    expect(codeOf(() => parseClaudeStream(lines('refusal'), 'haiku'))).toBe('bad_output');
+    expect(parseClaudeStream(lines('end_turn'), 'haiku')).toHaveLength(1);
+    expect(parseClaudeStream(lines(undefined), 'haiku')).toHaveLength(1);
+    expect(parseClaudeStream(lines(null), 'haiku')).toHaveLength(1);
+  });
+
   it('rejects streamed text past 24,000 chars', () => {
     const parser = new ClaudeStreamParser('haiku');
     parser.push(j(init));
@@ -410,10 +433,9 @@ describe('ClaudeCliAdapter.stream', () => {
     ['malformed', 'bad_output'],
     ['huge-line', 'bad_output'],
     ['tool-use', 'bad_output'],
-    ['second-result', 'bad_output'],
     ['long-result', 'bad_output'],
+    ['max-tokens', 'bad_output'],
     ['no-result', 'agent_failed'],
-    ['bad-exit-after-result', 'agent_failed'],
     ['error-result', 'agent_failed'],
     ['rate-limit-result', 'rate_limited'],
     ['signed-out', 'not_logged_in'],
@@ -470,21 +492,56 @@ describe('ClaudeCliAdapter.stream', () => {
     expect(error?.code).toBe('timeout');
   });
 
-  it('times out when the whole run exceeds totalMs even though lines keep coming', async () => {
+  it('times out on totalMs even though lines keep coming (first byte and idle limits are far away)', async () => {
     const made = make('stream-forever');
-    const { chunks, error } = await drain(made.adapter, request({ timeouts: { firstByteMs: 5000, idleMs: 5000, totalMs: 500 } }));
-    expect(chunks.length).toBeGreaterThan(0);
+    // Lines arrive every 10 ms, so only the total limit can fire. Node start-up on a loaded machine
+    // can eat part of it, so the assertion does not depend on how many chunks made it.
+    const started = Date.now();
+    const { error } = await drain(made.adapter, request({ timeouts: { firstByteMs: 30_000, idleMs: 30_000, totalMs: 2_000 } }));
     expect(error?.code).toBe('timeout');
+    expect(Date.now() - started).toBeLessThan(10_000);
     expect(liveProcessCount()).toBe(0);
   });
 
-  it('times out when the process hangs after a good result (no clean completion)', async () => {
-    const { chunks, error } = await drain(
-      make('hang-after-result').adapter,
-      request({ timeouts: { firstByteMs: 5000, idleMs: 300, totalMs: 20000 } }),
-    );
-    expect(error?.code).toBe('timeout');
-    expect(chunks.filter((chunk) => chunk.type === 'result')).toEqual([]);
+  it.each(['second-result', 'bad-exit-after-result', 'hang-after-result'])(
+    'delivers the result even if the process misbehaves afterwards (%s), then cleans up',
+    async (mode) => {
+      const made = make(mode, { exitWindowMs: 200 });
+      const { chunks, error } = await drain(made.adapter);
+      expect(error).toBeUndefined();
+      expect(chunks[chunks.length - 1]).toMatchObject({ type: 'result', text: 'Open Settings and select Security.' });
+      expect(liveProcessCount()).toBe(0);
+      expect(readdirSync(made.scratchRoot)).toEqual([]);
+    },
+  );
+
+  it('hands the consumer the result before the process is killed, then allows a natural-exit window', async () => {
+    const made = make('hang-after-result', { exitWindowMs: 500 });
+    const generator = made.adapter.stream(request(), new AbortController().signal);
+    let result: AiChunk | undefined;
+    for (;;) {
+      const step = await generator.next();
+      if (step.done) break;
+      if (step.value.type === 'result') {
+        result = step.value;
+        break;
+      }
+    }
+    expect(result).toMatchObject({ type: 'result', text: 'Open Settings and select Security.' });
+    expect(liveProcessCount()).toBe(1); // the consumer holds the answer while the process still runs
+    const closing = Date.now();
+    await generator.return(undefined);
+    expect(Date.now() - closing).toBeGreaterThanOrEqual(400); // waited for a natural exit first
+    expect(liveProcessCount()).toBe(0);
+    expect(readdirSync(made.scratchRoot)).toEqual([]);
+  });
+
+  it('does not wait out the exit window when the process exits by itself', async () => {
+    const made = make('ok', { exitWindowMs: 20_000 });
+    const started = Date.now();
+    const { error } = await drain(made.adapter);
+    expect(error).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(10_000);
   });
 
   it('is canceled at once if the signal is already aborted, without spawning', async () => {
@@ -513,6 +570,25 @@ describe('ClaudeCliAdapter.stream', () => {
     expect(chunks).toHaveLength(2); // nothing after the abort, even if more lines were buffered
     expect(readdirSync(made.scratchRoot)).toEqual([]);
     expect(liveProcessCount()).toBe(0);
+  });
+
+  it('cancel with hundreds of lines already buffered yields nothing after the abort', async () => {
+    const made = make('burst-then-hang');
+    const controller = new AbortController();
+    const chunks: AiChunk[] = [];
+    let error: unknown;
+    try {
+      for await (const chunk of made.adapter.stream(request(), controller.signal)) {
+        chunks.push(chunk);
+        if (chunks.length === 2) controller.abort();
+      }
+    } catch (e) {
+      error = e;
+    }
+    expect((error as AiError | undefined)?.code).toBe('canceled');
+    expect(chunks).toHaveLength(2); // 300 more delta lines were in the same write
+    expect(liveProcessCount()).toBe(0);
+    expect(readdirSync(made.scratchRoot)).toEqual([]);
   });
 
   it('cancel kills the process tree and removes the scratch directory', async () => {
@@ -544,10 +620,21 @@ describe('ClaudeCliAdapter.stream', () => {
     expect(await until(() => existsSync(made.pidfile))).toBe(true);
     const pids = JSON.parse(readFileSync(made.pidfile, 'utf8')) as { child: number; grandchild: number };
     await made.adapter.dispose();
+    // dispose waits for the run's own cleanup: nothing left behind once it resolves
+    expect(readdirSync(made.scratchRoot)).toEqual([]);
+    expect(alive(pids.child) || alive(pids.grandchild)).toBe(false);
     await made.adapter.dispose();
     expect((await run).error?.code).toBe('interrupted');
-    expect(await until(() => !alive(pids.child) && !alive(pids.grandchild))).toBe(true);
     expect((await drain(made.adapter)).error?.code).toBe('agent_failed');
+  });
+
+  it('a dispose that lands while the scratch directory is being made starts no process', async () => {
+    const made = make('ok');
+    const run = drain(made.adapter); // runs synchronously up to its first await (mkdtemp)
+    await made.adapter.dispose();
+    expect((await run).error?.code).toBe('agent_failed');
+    expect(made.starts()).toBe(0);
+    expect(readdirSync(made.scratchRoot)).toEqual([]);
   });
 });
 

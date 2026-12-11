@@ -23,6 +23,7 @@ import { eventRoutes } from './routes/events.js';
 import { exportRoutes } from './routes/exports.js';
 import { healthRoutes } from './routes/health.js';
 import { imageRoutes } from './routes/images.js';
+import { AiStatusService } from './services/ai.js';
 import { AiLimiter } from './services/ai-limiter.js';
 import { reconcileDocs } from './services/docs.js';
 import { versionRenderInput } from './services/export.js';
@@ -58,6 +59,8 @@ export interface AiTuning {
   maxWaitMs?: number;
   timeouts?: Partial<AiTimeouts>;
   refreshMinIntervalMs?: number;
+  /** Longest wait for an adapter to close after a run (default 5 s). */
+  closeWaitMs?: number;
   /** Model override; default AI_MODEL, else each feature's own. */
   model?: string;
 }
@@ -70,22 +73,42 @@ function envConcurrency(): number | undefined {
   return Number.isInteger(raw) && raw >= 1 ? raw : undefined;
 }
 
+type Env = Record<string, string | undefined>;
+
 /** AI_MAX_CONCURRENT clamped to 1..4; 2 when unset or not a number. */
-function envAiConcurrency(): number {
-  const raw = Number(process.env.AI_MAX_CONCURRENT);
+export function aiConcurrencyFromEnv(env: Env): number {
+  const raw = Number(env.AI_MAX_CONCURRENT);
   return Number.isFinite(raw) && raw >= 1 ? Math.min(4, Math.floor(raw)) : 2;
 }
 
 const MODEL_ALIAS = /^[A-Za-z0-9][A-Za-z0-9._:[\]-]{0,63}$/;
 
-function selectAi(opts: BuildAppOptions, warn: (message: string) => void): AiPort {
+/** AI_MODEL when it is a plain model name; otherwise undefined (each feature keeps its own model). */
+export function aiModelFromEnv(env: Env, warn: (message: string) => void = () => undefined): string | undefined {
+  const raw = env.AI_MODEL?.trim();
+  if (!raw) return undefined;
+  if (MODEL_ALIAS.test(raw)) return raw;
+  warn('Ignoring AI_MODEL: not a plain model name');
+  return undefined;
+}
+
+/**
+ * Pick the AI provider. An injected port wins, `null` disables. Otherwise AI_ADAPTER decides
+ * (claude | fake | none; unknown means none). Under tests (NODE_ENV=test or VITEST) the real Claude
+ * adapter can never come from the environment: a stray AI_ADAPTER=claude in the developer's shell
+ * must not make a test run spawn the CLI. Only an injected port can bring one in there.
+ */
+export function selectAi(opts: Pick<BuildAppOptions, 'ai'>, env: Env, warn: (message: string) => void): AiPort {
   if (opts.ai === null) return new NoneAiAdapter();
   if (opts.ai) return opts.ai;
-  const name = process.env.AI_ADAPTER?.trim().toLowerCase();
-  if (!name) {
-    return process.env.NODE_ENV === 'test' || process.env.VITEST ? new NoneAiAdapter() : new ClaudeCliAdapter();
+  const underTest = env.NODE_ENV === 'test' || Boolean(env.VITEST);
+  const name = env.AI_ADAPTER?.trim().toLowerCase();
+  if (!name) return underTest ? new NoneAiAdapter() : new ClaudeCliAdapter();
+  if (name === 'claude') {
+    if (!underTest) return new ClaudeCliAdapter();
+    warn('Ignoring AI_ADAPTER=claude under tests: the real Claude CLI is never used here');
+    return new NoneAiAdapter();
   }
-  if (name === 'claude') return new ClaudeCliAdapter();
   if (name === 'fake') return new FakeAiAdapter();
   if (name !== 'none') warn(`Unknown AI_ADAPTER "${name.slice(0, 40)}": AI is disabled (use claude, fake or none)`);
   return new NoneAiAdapter();
@@ -153,20 +176,21 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
 
   // Inline AI: constructing an adapter never spawns anything, and nothing here waits on it at boot.
   const tuning = opts.aiTuning ?? {};
-  const envModel = process.env.AI_MODEL?.trim();
-  if (envModel && !MODEL_ALIAS.test(envModel)) app.log.warn('Ignoring AI_MODEL: not a plain model name');
+  const warn = (message: string): void => app.log.warn(message);
+  const aiPort = selectAi(opts, process.env, warn);
   aiRoutes(app, {
-    port: selectAi(opts, (message) => app.log.warn(message)),
+    port: aiPort,
+    status: new AiStatusService(aiPort, base.clock, tuning.refreshMinIntervalMs),
     limiter: new AiLimiter({
-      running: tuning.running ?? envAiConcurrency(),
+      running: tuning.running ?? aiConcurrencyFromEnv(process.env),
       queued: tuning.queued,
       maxWaitMs: tuning.maxWaitMs,
     }),
     ids: base.ids,
     clock: base.clock,
-    model: tuning.model ?? (envModel && MODEL_ALIAS.test(envModel) ? envModel : undefined),
+    model: tuning.model ?? aiModelFromEnv(process.env, warn),
     timeouts: tuning.timeouts,
-    refreshMinIntervalMs: tuning.refreshMinIntervalMs,
+    closeWaitMs: tuning.closeWaitMs,
     log: (record) => app.log.info(record, 'ai run'),
   });
   app.addHook('onReady', async () => queue.start());

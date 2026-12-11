@@ -1,4 +1,6 @@
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,6 +12,7 @@ import { buildApp, type AiTuning } from '../src/app.js';
 import { DEMO_ANSWERS, DEMO_EXAMPLE, FakeAiAdapter, type FakeAiOptions } from '../src/adapters/ai-fake.js';
 import { NoneAiAdapter } from '../src/adapters/ai-none.js';
 import type { AiPort } from '../src/ports.js';
+import { pipeEvents } from '../src/routes/ai.js';
 import { aiGuardFailure, isLoopback } from '../src/routes/ai-guard.js';
 import { FakeRenderer } from './fakes/index.js';
 import { SEED_DIR } from './helpers.js';
@@ -322,10 +325,13 @@ describe('POST /api/ai/run stream', () => {
     const server = await start(new FakeAiAdapter({
       ...fast,
       respond: () => { throw new Error('boom: the secret selection text'); },
-    }));
+    }), { running: 1, queued: 0 });
     const res = await run(server, { feature: 'rewrite', selection: 'the secret selection text' });
     expect(frames(res).at(-1)).toEqual({ type: 'error', code: 'agent_failed' });
     expect(res.body).not.toContain('boom');
+    // The only slot was given back: the next run is admitted rather than answered 429.
+    const again = await run(server, { feature: 'rewrite', selection: 'the secret selection text' });
+    expect(again.statusCode).toBe(200);
   });
 
   it('replaces unusable output with a bad_output error and never forwards it as a result', async () => {
@@ -367,6 +373,110 @@ describe('POST /api/ai/run stream', () => {
     expect(frames(res).map((e) => e.type === 'error' ? e.code : e.type)).toEqual(['meta', 'timeout']);
     const again = await run(server, { feature: 'rewrite', selection: 'Text.' });
     expect(again.statusCode).toBe(200); // not 429: the slot was released
+  });
+});
+
+class FakeRes extends EventEmitter {
+  destroyed = false;
+  writableEnded = false;
+  readonly chunks: string[] = [];
+  constructor(private readonly full = false) { super(); }
+  write(chunk: string): boolean {
+    this.chunks.push(chunk);
+    return !this.full;
+  }
+  end(): void {
+    this.writableEnded = true;
+    this.emit('finish');
+  }
+}
+
+const asRes = (res: FakeRes): ServerResponse => res as unknown as ServerResponse;
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('pipeEvents', () => {
+  const meta: AiEvent = { type: 'meta', runId: 'r', provider: 'fake' };
+  const delta = (text: string): AiEvent => ({ type: 'delta', text });
+  const result: AiEvent = { type: 'result', text: 'Done.', durationMs: 1 };
+  const live = (): AbortSignal => new AbortController().signal;
+
+  it('writes data frames and ends the response', async () => {
+    const res = new FakeRes();
+    await pipeEvents(asRes(res), (async function* () { yield meta; yield delta('a'); yield result; })(), live(), live());
+    expect(res.chunks).toEqual([
+      `data: ${JSON.stringify(meta)}\n\n`, `data: ${JSON.stringify(delta('a'))}\n\n`, `data: ${JSON.stringify(result)}\n\n`,
+    ]);
+    expect(res.writableEnded).toBe(true);
+  });
+
+  it('ends the response at the terminal event, before the producer finishes its own teardown', async () => {
+    const res = new FakeRes();
+    let endedWhenCleanupStarted: boolean | undefined;
+    let cleanedUp = false;
+    const events = (async function* () {
+      try {
+        yield meta;
+        yield result;
+      } finally {
+        endedWhenCleanupStarted = res.writableEnded;
+        await pause(80);
+        cleanedUp = true;
+      }
+    })();
+    await pipeEvents(asRes(res), events, live(), live());
+    expect(endedWhenCleanupStarted).toBe(true);
+    expect(cleanedUp).toBe(true); // pipeEvents still waited for the teardown, after ending the response
+  });
+
+  it('does not pull the next event until the socket drains', async () => {
+    const res = new FakeRes(true);
+    let pulled = 0;
+    const events = (async function* () {
+      for (const e of [meta, delta('a'), delta('b'), result]) { pulled += 1; yield e; }
+    })();
+    const piping = pipeEvents(asRes(res), events, live(), live());
+    await pause(30);
+    expect(pulled).toBe(1);
+    expect(res.chunks).toHaveLength(1);
+    res.emit('drain');
+    await pause(30);
+    expect(pulled).toBe(2);
+    for (let i = 0; i < 4; i++) { await pause(10); res.emit('drain'); }
+    await piping;
+    expect(res.chunks).toHaveLength(4);
+    expect(res.writableEnded).toBe(true);
+  });
+
+  it('stops a stalled write when the run expires, closing the producer so its slot can be freed', async () => {
+    const res = new FakeRes(true);
+    const expired = new AbortController();
+    let closed = false;
+    const events = (async function* () {
+      try { yield meta; yield delta('never written'); } finally { closed = true; }
+    })();
+    const piping = pipeEvents(asRes(res), events, live(), expired.signal);
+    await pause(20);
+    expect(closed).toBe(false);
+    expired.abort();
+    await piping;
+    expect(closed).toBe(true);
+    expect(res.chunks).toHaveLength(1);
+    expect(res.writableEnded).toBe(true);
+  });
+
+  it('stops when the client closes during a stalled write', async () => {
+    const res = new FakeRes(true);
+    let closed = false;
+    const events = (async function* () {
+      try { yield meta; yield delta('x'); } finally { closed = true; }
+    })();
+    const piping = pipeEvents(asRes(res), events, live(), live());
+    await pause(20);
+    res.destroyed = true;
+    res.emit('close');
+    await piping;
+    expect(closed).toBe(true);
+    expect(res.writableEnded).toBe(false); // already gone: nothing to end
   });
 });
 

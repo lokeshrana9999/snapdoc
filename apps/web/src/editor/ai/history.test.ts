@@ -67,7 +67,7 @@ describe('applyReplacement', () => {
     expect(aiSuggestionKey.getState(view.state)).toEqual({ range: null, stale: null });
   });
 
-  it('a foreign document change makes the range stale exactly once; selection changes do not', () => {
+  it('a foreign document change makes the range stale (sticky until the next set); selection changes do not', () => {
     const view = viewOn(CANON, 'brown fox');
     const c = capture(view, 'rewrite');
     view.dispatch(view.state.tr.setMeta(aiSuggestionKey, { type: 'set', runId: 'r1', from: c.from, to: c.to }));
@@ -77,7 +77,16 @@ describe('applyReplacement', () => {
     expect(aiSuggestionKey.getState(view.state)?.range).toBeNull();
     expect(aiSuggestionKey.getState(view.state)?.stale).toMatchObject({ runId: 'r1' });
     type(view, 1, 'Y');
+    expect(aiSuggestionKey.getState(view.state)?.stale).toMatchObject({ runId: 'r1' });
+    view.dispatch(view.state.tr.setMeta(aiSuggestionKey, { type: 'clear' }));
     expect(aiSuggestionKey.getState(view.state)).toEqual({ range: null, stale: null });
+  });
+
+  it('the replacement transaction opts out of autolinking (the preview showed plain text)', () => {
+    const view = viewOn(CANON, 'brown fox');
+    const c = capture(view, 'rewrite');
+    const tr = buildReplacementTransaction(view.state, prepared(view, c, 'red fox'));
+    expect(tr.getMeta('preventAutolink')).toBe(true);
   });
 
   it('one undo reverts exactly the AI replacement; typing before and after undoes separately', () => {

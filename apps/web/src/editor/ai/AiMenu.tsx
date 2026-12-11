@@ -47,6 +47,7 @@ export function AiMenu({ editor, onRun, Button }: AiMenuProps) {
   });
 
   const close = useCallback((refocus: boolean) => {
+    focusFirst.current = false;
     setOpen(false);
     if (refocus && !editor.isDestroyed) editor.view.focus();
   }, [editor]);
@@ -55,7 +56,9 @@ export function AiMenu({ editor, onRun, Button }: AiMenuProps) {
   useEffect(
     () =>
       registerAiMenuOpener(editor, () => {
-        focusFirst.current = true;
+        // Already open (by mouse): move focus in now instead of leaving a flag for the next open.
+        if (menu.current) menu.current.querySelector<HTMLButtonElement>('button:not([aria-disabled])')?.focus();
+        else focusFirst.current = true;
         setOpen(true);
         return true;
       }),
@@ -73,7 +76,7 @@ export function AiMenu({ editor, onRun, Button }: AiMenuProps) {
     if (!open || !pos) return;
     if (focusFirst.current) {
       focusFirst.current = false;
-      menu.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+      menu.current?.querySelector<HTMLButtonElement>('button:not([aria-disabled])')?.focus();
     }
   }, [open, pos]);
 
@@ -108,7 +111,7 @@ export function AiMenu({ editor, onRun, Button }: AiMenuProps) {
   };
 
   const onMenuKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+    const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button') ?? []);
     if (e.key === 'Tab') {
       setOpen(false);
       return;
@@ -155,13 +158,14 @@ export function AiMenu({ editor, onRun, Button }: AiMenuProps) {
                 type="button"
                 role="menuitem"
                 data-testid={`ai-action-${feature}`}
-                disabled={reason !== null}
+                // aria-disabled, not `disabled`: the item stays reachable by keyboard so its reason is too.
+                aria-disabled={reason !== null ? true : undefined}
                 title={reason ?? undefined}
                 aria-description={reason ?? undefined}
                 // Keep the editor selection while clicking, as the toolbar buttons do.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => run(feature)}
-                className="flex w-full flex-col rounded-md px-2.5 py-1.5 text-left text-[13px] hover:bg-black/5 focus:bg-black/5 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex w-full flex-col rounded-md px-2.5 py-1.5 text-left text-[13px] hover:bg-black/5 focus:bg-black/5 focus:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                 style={{ color: 'var(--ink)' }}
               >
                 <span className="font-medium">{label}</span>

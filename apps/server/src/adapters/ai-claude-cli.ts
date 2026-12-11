@@ -29,6 +29,8 @@ export interface ClaudeCliOptions {
   now?: () => number;
   /** Folder under which per-run scratch directories are made. Default os.tmpdir(). */
   scratchRoot?: string;
+  /** Natural-exit window after a delivered answer, before the process tree is killed. Default 3 s. */
+  exitWindowMs?: number;
 }
 
 const PROVIDER = 'claude-cli' as const;
@@ -40,8 +42,12 @@ const PROBE_MAX_TOTAL_BYTES = 256 * 1024;
 const DEFAULT_PROBE_TIMEOUT_MS = 10_000;
 const LONG_TTL_MS = 5 * 60_000;
 const SHORT_TTL_MS = 60_000;
-/** After a good `result` line, how long the process may take to close stdout and exit. */
-const POST_RESULT_GRACE_MS = 5_000;
+/** After the answer was delivered, how long the CLI may take to exit by itself before we kill it. */
+const EXIT_WINDOW_MS = 3_000;
+/** Longest wait for the spawn outcome once stdout has ended. */
+const SPAWN_WAIT_MS = 5_000;
+/** Longest wait in dispose() for in-flight runs to finish their cleanup. */
+const DISPOSE_WAIT_MS = 5_000;
 
 // ---------------------------------------------------------------------------------------------
 // Pure helpers
@@ -65,10 +71,15 @@ export function claudeArgv(req: AiRequest): string[] {
   ];
 }
 
+const LS = String.fromCharCode(0x2028);
+const PS = String.fromCharCode(0x2029);
+
 /** The one stdin line: a stream-json user message. */
 export function claudeStdin(user: string): string {
   const input = { type: 'user', message: { role: 'user', content: [{ type: 'text', text: user }] } };
-  return `${JSON.stringify(input)}\n`;
+  // JSON.stringify leaves U+2028/U+2029 raw; a line splitter that honours them would cut the message.
+  const json = JSON.stringify(input).replaceAll(LS, '\\u2028').replaceAll(PS, '\\u2029');
+  return `${json}\n`;
 }
 
 const FORBIDDEN_EXT = new Set(['.cmd', '.bat', '.ps1']);
@@ -140,8 +151,20 @@ const STRIPPED_ENV = new Set([
   'NODE_OPTIONS',
 ]);
 
+/** Env name prefixes that carry credentials, auth overrides or an alternative provider. */
+const STRIPPED_PREFIXES = [
+  'ANTHROPIC_',
+  'CLAUDE_CODE_USE_', // Bedrock / Vertex / Foundry selectors
+  'CLAUDE_CODE_SKIP_', // ...their *_AUTH skips
+  'CLAUDE_CODE_OAUTH', // CLAUDE_CODE_OAUTH_TOKEN and friends: only the stored sign-in is supported
+  'CLAUDE_CODE_API_KEY',
+  'CLAUDE_CODE_AUTH',
+  'CLAUDE_CODE_SESSION_ACCESS_TOKEN',
+];
+
 /**
- * The environment the CLI runs with: a copy of `env` without API keys, auth overrides, alternative
+ * The environment the CLI runs with: a copy of `env` without API keys, auth overrides (including
+ * CLAUDE_CODE_OAUTH_TOKEN: only the stored signed-in login is supported), alternative
  * providers (Bedrock, Vertex, Foundry) and NODE_OPTIONS. Everything else (PATH, HOME/USERPROFILE,
  * APPDATA, LOCALAPPDATA, SystemRoot, TEMP, CLAUDE_CONFIG_DIR ...) is kept so the sign-in is found.
  */
@@ -150,7 +173,8 @@ export function providerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined) continue;
     const upper = key.toUpperCase();
-    if (STRIPPED_ENV.has(upper) || upper.startsWith('ANTHROPIC_') || upper.startsWith('CLAUDE_CODE_USE_')) continue;
+    if (STRIPPED_ENV.has(upper) || STRIPPED_PREFIXES.some((prefix) => upper.startsWith(prefix))) continue;
+    if (upper.startsWith('CLAUDE_CODE_') && upper.endsWith('_FILE_DESCRIPTOR')) continue;
     out[key] = value;
   }
   return out;
@@ -167,8 +191,9 @@ const TOOL_BLOCKS = new Set(['tool_use', 'server_tool_use', 'mcp_tool_use']);
 /**
  * Turns the CLI's NDJSON lines into `text` chunks and, at the end, one `result`.
  * `push(line)` returns the text deltas of that line and throws AiError on anything unsafe; `end()`
- * returns the result chunk (or throws). The result is held back until `end()` so that a second
- * `result` line, or a failing exit, can still reject the run.
+ * returns the result chunk (or throws). The adapter calls `end()` as soon as `hasResult` is true
+ * and does not read further lines, so a later second `result` or the exit code cannot change the
+ * outcome; the parser still rejects a second `result` if one is fed to it.
  */
 export class ClaudeStreamParser {
   private initOk = false;
@@ -265,6 +290,8 @@ export class ClaudeStreamParser {
     if (event.is_error !== false || typeof event.result !== 'string') throw new AiError('bad_output', 'unusable result');
     if (!this.initOk) throw new AiError('isolation_failed', 'result before verified init');
     if (event.result.trim() === '' || event.result.length > AI_MAX_OUTPUT_CHARS) throw new AiError('bad_output', 'unusable answer');
+    // Cut off (max_tokens), refused or otherwise not a finished answer. Absent is accepted.
+    if (typeof event.stop_reason === 'string' && event.stop_reason !== 'end_turn') throw new AiError('bad_output', 'stopped early');
     const duration = event.duration_ms;
     this.result = {
       text: event.result,
@@ -305,9 +332,15 @@ const status = (reason: AiStatus['reason'], extra: Partial<AiStatus> = {}): AiSt
   ...extra,
 });
 
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms).unref();
+  });
+
 /** Await `promise`, but reject with timeout after `ms` or canceled when `signal` aborts. */
 function guarded<T>(promise: Promise<T>, ms: number, signal: AbortSignal): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    if (signal.aborted) return reject(new AiError('canceled'));
     const timer = setTimeout(() => finish(() => reject(new AiError('timeout'))), Math.max(1, ms));
     const onAbort = () => finish(() => reject(new AiError('canceled')));
     const finish = (fn: () => void) => {
@@ -332,9 +365,16 @@ export class ClaudeCliAdapter implements AiPort {
   private cache: { status: AiStatus; expiresAt: number } | undefined;
   private pending: Promise<AiStatus> | undefined;
   private disposed = false;
+  /** Set when a child could not be confirmed dead: no new runs or probes. */
+  private broken = false;
+  /** Bumped by invalidate(); a probe started under an older epoch does not write the cache. */
+  private epoch = 0;
+  private readonly inFlight = new Set<Promise<unknown>>();
+  private readonly exitWindowMs: number;
 
   /** Does not spawn anything. */
   constructor(private readonly options: ClaudeCliOptions = {}) {
+    this.exitWindowMs = options.exitWindowMs ?? EXIT_WINDOW_MS;
     this.env = options.env ?? process.env;
     this.platform = options.platform ?? process.platform;
     this.probeTimeoutMs = options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS;
@@ -344,20 +384,26 @@ export class ClaudeCliAdapter implements AiPort {
   // --- status ---------------------------------------------------------------------------------
 
   async status(opts: { force?: boolean } = {}): Promise<AiStatus> {
-    if (this.disposed) return status('probe_failed');
+    if (this.disposed || this.broken) return status('probe_failed');
     if (!opts.force && this.cache && this.now() < this.cache.expiresAt) return this.cache.status;
     if (this.pending) return this.pending;
+    const epoch = this.epoch;
     const probe = this.probe()
       .catch(() => status('probe_failed'))
       .then((result) => {
-        const ttl = result.reason === 'ready' || result.reason === 'not_installed' ? LONG_TTL_MS : SHORT_TTL_MS;
-        this.cache = { status: result, expiresAt: this.now() + ttl };
-        return result;
+        // A probe that began before invalidate() (eg a failed login) must not refill the cache.
+        if (epoch === this.epoch) {
+          const ttl = result.reason === 'ready' || result.reason === 'not_installed' ? LONG_TTL_MS : SHORT_TTL_MS;
+          this.cache = { status: result, expiresAt: this.now() + ttl };
+        }
+        return this.broken ? status('probe_failed') : result;
       })
       .finally(() => {
         if (this.pending === probe) this.pending = undefined;
+        this.inFlight.delete(probe);
       });
     this.pending = probe;
+    this.inFlight.add(probe);
     return probe;
   }
 
@@ -396,6 +442,7 @@ export class ClaudeCliAdapter implements AiPort {
     let proc: RunningProcess | undefined;
     try {
       scratch = await this.makeScratch();
+      if (this.disposed) throw new AiError('agent_failed', 'adapter disposed');
       proc = spawnBounded({
         file: command.file,
         args: [...command.prefixArgs, ...args],
@@ -422,23 +469,26 @@ export class ClaudeCliAdapter implements AiPort {
     } catch {
       return { kind: 'failed' };
     } finally {
-      await proc?.kill();
-      if (scratch) await removeDir(scratch);
+      await this.cleanup(proc, scratch, false);
     }
   }
 
   // --- stream ---------------------------------------------------------------------------------
 
   async *stream(req: AiRequest, signal: AbortSignal): AsyncGenerator<AiChunk> {
-    if (this.disposed) throw new AiError('agent_failed', 'adapter disposed');
+    if (this.disposed || this.broken) throw new AiError('agent_failed', 'adapter unavailable');
     if (signal.aborted) throw new AiError('canceled');
     const command = this.command();
     if (!command) throw new AiError('not_installed');
 
+    const run = this.trackRun();
+    const state = { delivered: false };
     let scratch: string | undefined;
     let proc: RunningProcess | undefined;
     try {
       scratch = await this.makeScratch();
+      // Every await can overlap dispose() or an abort: re-check before starting a process.
+      if (this.disposed) throw new AiError('agent_failed', 'adapter disposed');
       if (signal.aborted) throw new AiError('canceled');
       proc = spawnBounded({
         file: command.file,
@@ -449,18 +499,44 @@ export class ClaudeCliAdapter implements AiPort {
         maxLineBytes: MAX_LINE_BYTES,
         maxTotalBytes: MAX_TOTAL_BYTES,
       });
-      yield* this.consume(proc, req, signal);
+      yield* this.consume(proc, req, signal, state);
     } catch (error) {
-      if (error instanceof AiError && error.code === 'not_logged_in') this.cache = undefined;
-      throw error;
+      if (error instanceof AiError) {
+        if (error.code === 'not_logged_in') this.invalidate();
+        throw error;
+      }
+      throw new AiError('agent_failed', 'run failed'); // eg a synchronous spawn failure
     } finally {
-      // Stop first, then clean up: the child must be gone before its working directory is removed.
-      await proc?.kill();
-      if (scratch) await removeDir(scratch);
+      try {
+        await this.cleanup(proc, scratch, state.delivered);
+      } finally {
+        run.done();
+      }
     }
   }
 
-  private async *consume(proc: RunningProcess, req: AiRequest, signal: AbortSignal): AsyncGenerator<AiChunk> {
+  /**
+   * After the process is no longer needed: when its answer was delivered, give it a natural-exit
+   * window (it may be writing its own config during teardown), then kill the tree if still alive,
+   * then remove the scratch dir. A tree that cannot be confirmed gone fails the adapter closed.
+   */
+  private async cleanup(proc: RunningProcess | undefined, scratch: string | undefined, delivered: boolean): Promise<void> {
+    if (proc) {
+      if (delivered) await Promise.race([proc.exit, sleep(this.exitWindowMs)]);
+      if (!(await proc.kill())) {
+        this.failClosed();
+        return; // a live child may still hold the scratch directory
+      }
+    }
+    if (scratch) await removeDir(scratch);
+  }
+
+  private async *consume(
+    proc: RunningProcess,
+    req: AiRequest,
+    signal: AbortSignal,
+    state: { delivered: boolean },
+  ): AsyncGenerator<AiChunk> {
     const { firstByteMs, idleMs, totalMs } = req.timeouts;
     const parser = new ClaudeStreamParser(req.model);
     const iterator = proc.lines[Symbol.asyncIterator]();
@@ -472,7 +548,7 @@ export class ClaudeCliAdapter implements AiPort {
     for (;;) {
       if (signal.aborted) throw new AiError('canceled');
       if (remaining() <= 0) throw new AiError('timeout');
-      const phase = parser.hasResult ? Math.min(idleMs, POST_RESULT_GRACE_MS) : first ? firstByteMs : idleMs;
+      const phase = first ? firstByteMs : idleMs;
       let step: IteratorResult<string>;
       try {
         step = await wait(iterator.next(), phase);
@@ -485,17 +561,23 @@ export class ClaudeCliAdapter implements AiPort {
       if (step.done) break;
       first = false;
       for (const chunk of parser.push(step.value)) yield chunk;
+      if (parser.hasResult) {
+        // A valid result line is the answer: deliver it now, without waiting for the process to
+        // exit (that can take seconds). The caller's cleanup ends the process.
+        if (signal.aborted) throw new AiError('canceled');
+        state.delivered = true;
+        yield parser.end(Date.now() - startedAt);
+        return;
+      }
     }
 
-    const spawnError = await wait(proc.spawnError, POST_RESULT_GRACE_MS);
+    // stdout ended without a result.
+    const spawnError = await wait(proc.spawnError, SPAWN_WAIT_MS);
     if (spawnError) {
       const code = (spawnError as NodeJS.ErrnoException).code;
       throw new AiError(code === 'ENOENT' ? 'not_installed' : 'agent_failed', 'spawn failed');
     }
-    const exit = await wait(proc.exit, Math.min(idleMs, POST_RESULT_GRACE_MS));
-    if (this.disposed && !parser.hasResult) throw new AiError('interrupted');
-    if (exit.code !== 0) throw new AiError('agent_failed', 'agent exited with an error');
-    yield parser.end(Date.now() - startedAt);
+    throw new AiError(this.disposed ? 'interrupted' : 'agent_failed', 'no result');
   }
 
   // --- lifecycle ------------------------------------------------------------------------------
@@ -503,6 +585,32 @@ export class ClaudeCliAdapter implements AiPort {
   async dispose(): Promise<void> {
     this.disposed = true;
     await killAll();
+    // Let in-flight runs and probes finish their own cleanup (scratch dirs) before we report done.
+    await Promise.race([Promise.allSettled([...this.inFlight]), sleep(DISPOSE_WAIT_MS)]);
+  }
+
+  private trackRun(): { done(): void } {
+    let done!: () => void;
+    const promise = new Promise<void>((resolve) => (done = resolve));
+    this.inFlight.add(promise);
+    return {
+      done: () => {
+        this.inFlight.delete(promise);
+        done();
+      },
+    };
+  }
+
+  /** Drop the cached status and ignore any probe that is already running. */
+  private invalidate(): void {
+    this.cache = undefined;
+    this.epoch++;
+  }
+
+  /** A child could not be confirmed dead: stop starting new ones. */
+  private failClosed(): void {
+    this.broken = true;
+    this.invalidate();
   }
 
   // --- internals ------------------------------------------------------------------------------

@@ -6,14 +6,20 @@
  *      busy) or AiError('canceled') when the signal aborted while queued. Nothing has been written yet.
  *   2. `run.events`: the stream. One `meta`, a `delta` per text chunk, then exactly one `result`
  *      or `error`. An abort (client gone, shutdown) ends the stream silently. The slot is released
- *      only after the adapter's iterator is closed.
+ *      only after the adapter's iterator is closed, which may take a while after the terminal event
+ *      (an adapter may wait for its child to exit): the consumer should finish its response first.
  *
  * The caller must always call `run.close()` in a finally (it frees the slot if `events` was never
  * iterated; otherwise it does nothing).
  *
+ * `run.expired` aborts when the total deadline passes, even while the consumer is not pulling
+ * (a stalled client): the consumer should then stop and close the iterator so the slot is freed.
+ *
  * One metadata record is logged per run, never the text.
  */
-import { AI_INPUT_CAP, AI_MAX_OUTPUT_CHARS, type AiEvent, type AiRunRequest } from '@snapdoc/contracts';
+import {
+  AI_INPUT_CAP, AI_MAX_OUTPUT_CHARS, type AiEvent, type AiRunRequest, type AiStatus,
+} from '@snapdoc/contracts';
 import { AiError, type AiChunk, type AiPort, type AiTimeouts, type Clock, type Ids } from '../ports.js';
 import type { AiLimiter } from './ai-limiter.js';
 import { buildUserMessage, FEATURE_PROMPTS, PROMPT_VERSION, validateOutput } from './ai-prompts.js';
@@ -21,7 +27,7 @@ import { DomainError } from './errors.js';
 
 export const DEFAULT_AI_TIMEOUTS: AiTimeouts = { firstByteMs: 20_000, idleMs: 25_000, totalMs: 60_000 };
 
-/** How long to wait for an adapter to close its iterator after an abort before giving up on it. */
+/** How long to wait for an adapter to close its iterator after the run before giving up on it. */
 const DEFAULT_CLOSE_WAIT_MS = 5_000;
 
 export interface AiRunLog {
@@ -54,6 +60,8 @@ export interface AiRunDeps {
 export interface AiRun {
   runId: string;
   events: AsyncIterable<AiEvent>;
+  /** Aborts when the total deadline passes, whether or not the consumer is pulling. */
+  expired: AbortSignal;
   close(): void;
 }
 
@@ -97,22 +105,29 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
     throw err;
   }
 
+  const expired = new AbortController();
   let iterated = false;
   const events = async function* (): AsyncGenerator<AiEvent, void, undefined> {
     iterated = true;
-    // One controller for everything below: the caller's signal, the three timeouts, early exit.
+    // One controller for everything below: the caller's signal, the timeouts, early exit.
     const stop = new AbortController();
     const onAbort = (): void => stop.abort();
     if (signal.aborted) stop.abort();
     else signal.addEventListener('abort', onAbort, { once: true });
     let timedOut = false;
+    const trip = (): void => {
+      timedOut = true;
+      stop.abort();
+    };
+    // The whole run, armed once: not paused while the consumer is busy writing to a slow client.
+    const totalTimer = setTimeout(() => {
+      trip();
+      expired.abort();
+    }, timeouts.totalMs);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const arm = (ms: number): void => {
       clearTimeout(timer);
-      timer = setTimeout(() => {
-        timedOut = true;
-        stop.abort();
-      }, ms);
+      timer = setTimeout(trip, ms);
     };
     const aborted = new Promise<never>((_, reject) => {
       const fail = (): void => reject(new AiError('canceled'));
@@ -125,10 +140,11 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
     // Stays 'canceled' when the consumer stops early; every other exit sets its own status.
     let status = 'canceled';
     let outChars = 0;
+    let gotResult = false;
     try {
+      if (stop.signal.aborted) return; // the client left while we were queued: do not even start
       yield { type: 'meta', runId, provider: port.provider, model };
 
-      const deadline = Date.now() + timeouts.totalMs;
       iterator = port.stream({
         runId,
         feature: input.feature,
@@ -141,7 +157,7 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
       let first = true;
       let streamed = 0;
       for (;;) {
-        arm(Math.max(1, Math.min(first ? timeouts.firstByteMs : timeouts.idleMs, deadline - Date.now())));
+        arm(first ? timeouts.firstByteMs : timeouts.idleMs);
         const step = iterator.next();
         step.catch(() => undefined);
         const chunk = await Promise.race([step, aborted]);
@@ -163,15 +179,16 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
           if (value.delta !== '') yield { type: 'delta', text: value.delta };
           continue;
         }
+        gotResult = true;
         const checked = validateOutput(input.feature, value.text);
         if (!checked.ok) {
           status = 'bad_output';
           yield { type: 'error', code: 'bad_output' };
           return;
         }
-        status = 'ok';
         outChars = checked.text.length;
         yield { type: 'result', text: checked.text, durationMs: value.durationMs, model: value.model ?? model };
+        status = 'ok'; // only reached when the consumer took the result and came back
         return;
       }
     } catch (err) {
@@ -190,26 +207,62 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
     } finally {
       clearTimeout(timer);
       signal.removeEventListener('abort', onAbort);
-      // Stop the adapter (kills its child) and wait for it to let go before the slot is reused.
-      stop.abort();
-      if (iterator?.return) {
-        const closing = Promise.resolve(iterator.return()).catch(() => undefined);
-        let giveUp: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([closing, new Promise((resolve) => { giveUp = setTimeout(resolve, deps.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS); })]);
-        clearTimeout(giveUp);
+      try {
+        // After a result the adapter gets to wind down by itself (the total timer still bounds it);
+        // in every other case it is told to stop now. Either way the slot waits for its iterator.
+        if (!gotResult) stop.abort();
+        const wind = iterator?.return;
+        if (iterator && wind) {
+          const closing = new Promise<unknown>((resolve) => { resolve(wind.call(iterator)); }).catch(() => undefined);
+          let giveUp: ReturnType<typeof setTimeout> | undefined;
+          await Promise.race([closing, new Promise((resolve) => { giveUp = setTimeout(resolve, deps.closeWaitMs ?? DEFAULT_CLOSE_WAIT_MS); })]);
+          clearTimeout(giveUp);
+        }
+      } catch {
+        // an adapter that throws while closing must still give the slot back
+      } finally {
+        clearTimeout(totalTimer);
+        stop.abort();
+        if (timedOut && status === 'canceled') status = 'timeout'; // a stalled consumer never saw the error
+        release();
+        finish(status, outChars);
       }
-      release();
-      finish(status, outChars);
     }
   };
 
   return {
     runId,
     events: { [Symbol.asyncIterator]: events },
+    expired: expired.signal,
     close() {
       if (iterated) return;
       release();
       finish('canceled');
     },
   };
+}
+
+/**
+ * Availability for the status routes. A forced re-probe (the chip's "Check again") reaches the
+ * provider at most once per `minIntervalMs`; calls inside that window get the cached answer.
+ */
+export class AiStatusService {
+  private lastForced = Number.NEGATIVE_INFINITY;
+
+  constructor(
+    private readonly port: AiPort,
+    private readonly clock: Clock,
+    private readonly minIntervalMs = 5_000,
+  ) {}
+
+  current(): Promise<AiStatus> {
+    return this.port.status();
+  }
+
+  refresh(): Promise<AiStatus> {
+    const now = this.clock.now().getTime();
+    if (now - this.lastForced < this.minIntervalMs) return this.port.status();
+    this.lastForced = now;
+    return this.port.status({ force: true });
+  }
 }

@@ -2,10 +2,10 @@
 import { getSchema } from '@tiptap/core';
 import { history, undo } from '@tiptap/pm/history';
 import { Node as PMNode } from '@tiptap/pm/model';
-import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state';
 import { extensions, markdownToPM, pmToMarkdown, type PMDoc } from '@snapdoc/markdown';
 import type { ReplacementTarget } from './replacement';
-import { createSuggestionPlugin } from './suggestion';
+import { createSuggestionPlugin, reportStale } from './suggestion';
 
 export const schema = getSchema(extensions);
 
@@ -43,29 +43,41 @@ export function selectingBetween(md: string, startNeedle: string, endNeedle: str
 }
 
 /** The editor's real history and the suggestion plugin, on a plain state. */
-export const withPlugins = (state: EditorState): EditorState =>
-  EditorState.create({ doc: state.doc, selection: state.selection, plugins: [history(), createSuggestionPlugin()] });
+export const withPlugins = (state: EditorState, extra: Plugin[] = []): EditorState =>
+  EditorState.create({ doc: state.doc, selection: state.selection, plugins: [history(), createSuggestionPlugin(), ...extra] });
 
 export interface FakeView extends ReplacementTarget {
   state: EditorState;
   log: Transaction[];
+  focusCount: number;
+  focus(): void;
 }
 
-/** A minimal stand-in for EditorView: enough for dispatch + state. */
+/**
+ * A minimal stand-in for EditorView: dispatch + state, and the same stale report the plugin view
+ * makes after every state update (appended transactions are applied by `state.apply`).
+ */
 export function fakeView(state: EditorState): FakeView {
   const view: FakeView = {
     state,
     log: [],
+    focusCount: 0,
+    focus() {
+      view.focusCount++;
+    },
     dispatch(tr: Transaction) {
       view.log.push(tr);
-      view.state = view.state.apply(tr);
+      const prev = view.state;
+      view.state = prev.apply(tr);
+      reportStale(view, prev);
     },
   };
   return view;
 }
 
-/** A view on `md` with history + suggestion plugins and `needle` selected. */
-export const viewOn = (md: string, needle: string): FakeView => fakeView(withPlugins(selecting(md, needle)));
+/** A view on `md` with history + suggestion plugins (plus `extra`) and `needle` selected. */
+export const viewOn = (md: string, needle: string, extra: Plugin[] = []): FakeView =>
+  fakeView(withPlugins(selecting(md, needle), extra));
 
 export function select(view: FakeView, needle: string): void {
   const [a, b] = rangeOf(view.state.doc, needle);

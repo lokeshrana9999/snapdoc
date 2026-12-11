@@ -49,8 +49,12 @@ export interface RunningProcess {
   readonly spawnError: Promise<Error | null>;
   /** Stderr bytes seen so far (content is never kept). */
   stderrBytes(): number;
-  /** Kill the process tree. Idempotent; resolves once the process is gone or the wait is exhausted. */
-  kill(): Promise<void>;
+  /**
+   * Kill the process tree. Idempotent (same promise every call). Resolves once the process is gone
+   * or the bounded wait is exhausted: true when the process is confirmed exited, false if it is
+   * still alive (the caller must then fail closed and not reuse its working directory).
+   */
+  kill(): Promise<boolean>;
 }
 
 const KILL_WAIT_MS = 5_000;
@@ -70,8 +74,9 @@ export function liveProcessCount(): number {
 }
 
 /** Kill every live child started by spawnBounded. Used on disposal. */
-export async function killAll(): Promise<void> {
-  await Promise.all([...live].map((proc) => proc.kill()));
+export async function killAll(): Promise<boolean> {
+  const results = await Promise.all([...live].map((proc) => proc.kill()));
+  return results.every(Boolean);
 }
 
 export function spawnBounded(opts: SpawnBoundedOptions): RunningProcess {
@@ -92,7 +97,9 @@ function wrap(child: ChildProcess, opts: SpawnBoundedOptions): RunningProcess {
   let exited = false;
   let killed = false;
   let stderrBytes = 0;
-  let killPromise: Promise<void> | undefined;
+  /** True while we (not the child or the OS) are holding stdout paused because the consumer is slow. */
+  let backpressured = false;
+  let killPromise: Promise<boolean> | undefined;
 
   let resolveExit!: (exit: ProcessExit) => void;
   const exit = new Promise<ProcessExit>((resolve) => (resolveExit = resolve));
@@ -155,7 +162,10 @@ function wrap(child: ChildProcess, opts: SpawnBoundedOptions): RunningProcess {
       emitLine();
       start = nl + 1;
     }
-    if (queue.length >= QUEUE_HIGH_WATER) stdout.pause();
+    if (queue.length >= QUEUE_HIGH_WATER) {
+      backpressured = true;
+      stdout.pause();
+    }
   };
   stdout.on('data', onData);
   stdout.on('error', () => undefined);
@@ -192,11 +202,17 @@ function wrap(child: ChildProcess, opts: SpawnBoundedOptions): RunningProcess {
     live.delete(api);
     resolveExit({ code, signal });
     // A grandchild can keep the pipes open after the child is gone; do not wait for it forever.
-    const timer = setTimeout(() => {
-      stdout.destroy();
-      child.stderr!.destroy();
-    }, PIPE_LINGER_MS);
-    timer.unref();
+    // But never cut the pipe while unread output sits in it because our own consumer is slow.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      timer = setTimeout(() => {
+        if (backpressured && !killed) return arm();
+        stdout.destroy();
+        child.stderr!.destroy();
+      }, PIPE_LINGER_MS);
+      timer.unref();
+    };
+    arm();
     child.once('close', () => clearTimeout(timer));
   });
 
@@ -212,7 +228,10 @@ function wrap(child: ChildProcess, opts: SpawnBoundedOptions): RunningProcess {
         wake = undefined;
         continue;
       }
-      if (queue.length < QUEUE_HIGH_WATER / 2 && !finished && !killed) stdout.resume();
+      if (queue.length < QUEUE_HIGH_WATER / 2 && !finished && !killed) {
+        backpressured = false;
+        stdout.resume();
+      }
       if ('line' in item) {
         yield item.line;
         continue;
@@ -234,9 +253,10 @@ function wrap(child: ChildProcess, opts: SpawnBoundedOptions): RunningProcess {
     },
   };
 
-  async function terminate(): Promise<void> {
+  async function terminate(): Promise<boolean> {
     // Stop delivering output right away: a killed CLI can still flush ~100 buffered lines.
     killed = true;
+    backpressured = false;
     // Keep a pending output error (it is why we are killing); drop everything else.
     const errors = queue.filter((item) => 'error' in item);
     queue.length = 0;
@@ -256,6 +276,7 @@ function wrap(child: ChildProcess, opts: SpawnBoundedOptions): RunningProcess {
       // Termination is best effort; the bounded waits below still apply.
     }
     await Promise.race([exit, delay(KILL_WAIT_MS)]);
+    return exited;
   }
 
   if (child.pid !== undefined) live.add(api);

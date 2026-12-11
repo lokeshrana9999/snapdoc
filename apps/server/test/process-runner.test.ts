@@ -110,8 +110,49 @@ describe('spawnBounded', () => {
     const proc = run(`process.stderr.write('e'.repeat(300000)); console.log('out');`);
     expect(await collect(proc)).toEqual(['out']);
     await proc.exit;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // stderr can still be flowing when stdout closes: poll, bounded
+    const deadline = Date.now() + 5000;
+    while (proc.stderrBytes() < 300000 && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
     expect(proc.stderrBytes()).toBe(300000);
+  });
+
+  it('delivers every line in order to a slow consumer (backpressure), even across a long pause', async () => {
+    const total = 30000;
+    const proc = run(`for (let i = 0; i < ${total}; i++) console.log('line ' + i);`);
+    let expected = 0;
+    for await (const line of proc.lines) {
+      expect(line).toBe(`line ${expected}`);
+      expected++;
+      if (expected % 1000 === 0) await new Promise((resolve) => setTimeout(resolve, 2));
+      // A pause longer than the pipe-linger window, with stdout paused by us and the child
+      // finishing meanwhile: nothing may be cut.
+      if (expected === total - 2000) await new Promise((resolve) => setTimeout(resolve, 1600));
+    }
+    expect(expected).toBe(total);
+    expect((await proc.exit).code).toBe(0);
+  });
+
+  it('stops waiting for a grandchild that keeps stdout open after the child exited', async () => {
+    const proc = run(`
+      const { spawn } = require('node:child_process');
+      const g = spawn(process.execPath, ['-e', 'setTimeout(()=>{}, 60000)'], { stdio: ['ignore', 'inherit', 'inherit'] });
+      g.unref(); // let this process exit while the grandchild lives on
+      console.log(JSON.stringify({ g: g.pid }));
+    `);
+    const started = Date.now();
+    const lines = await collect(proc);
+    const { g } = JSON.parse(lines[0] ?? '{}') as { g: number };
+    try {
+      expect(lines).toHaveLength(1);
+      expect((await proc.exit).code).toBe(0);
+      expect(Date.now() - started).toBeLessThan(8000); // linger is 1 s, not the grandchild's 60 s
+    } finally {
+      try {
+        process.kill(g);
+      } catch {
+        // already gone
+      }
+    }
   });
 
   it('ends the stream with ProcessOutputError when one line is too long, and kills the child', async () => {
@@ -146,8 +187,8 @@ describe('spawnBounded', () => {
     const first = proc.kill();
     const second = proc.kill();
     expect(second).toBe(first);
-    await first;
-    await proc.kill();
+    expect(await first).toBe(true); // confirmed gone
+    expect(await proc.kill()).toBe(true);
     const exit = await proc.exit;
     expect(exit.code !== 0 || exit.signal !== null).toBe(true);
     expect(liveProcessCount()).toBe(0);

@@ -145,7 +145,7 @@ export async function startServer(dataDir: string, env: Record<string, string> =
     execArgv: ['--import', 'tsx', ...(process.env.SNAPDOC_PROOF_PROFILE_DIR
       ? ['--cpu-prof', `--cpu-prof-dir=${process.env.SNAPDOC_PROOF_PROFILE_DIR}`] : [])],
     silent: true,
-    env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'production', ...env },
+    env: { ...process.env, AI_ADAPTER: 'none', DATA_DIR: dataDir, PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'production', ...env },
   });
   child.stdout?.pipe(log, { end: false });
   child.stderr?.pipe(log, { end: false });

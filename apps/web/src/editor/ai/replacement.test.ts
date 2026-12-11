@@ -117,6 +117,22 @@ describe('prepareReplacement: inline', () => {
     expect(back.textContent).toBe(next.doc.textContent);
   });
 
+  it.each(['see https://example.com now', 'visit www.example.com'])('rejects an answer the codec reads back as a link: %s', (answer) => {
+    expect(inline(MD, 'brown fox', answer).result).toEqual({ invalid: MSG_UNSAFE });
+  });
+
+  it('rejects invisible and bidirectional control characters', () => {
+    for (const ch of ['​', '‮', '⁦', '﻿']) {
+      expect(inline(MD, 'brown fox', `red${ch}fox`).result).toEqual({ invalid: MSG_UNSAFE });
+    }
+  });
+
+  it('allows a leading # or > that is not a block marker, but not a real one', () => {
+    expect('kind' in inline(MD, 'brown fox', '#1 priority fox').result).toBe(true);
+    expect('kind' in inline(MD, 'brown fox', '>50% faster fox').result).toBe(true);
+    expect(inline(MD, 'brown fox', '# red fox').result).toEqual({ invalid: MSG_UNSAFE });
+  });
+
   it('reports a stale state as invalid', () => {
     const { state, c } = inline(MD, 'brown fox', 'red fox');
     const edited = state.apply(state.tr.insertText('X', 1));
@@ -216,14 +232,16 @@ describe('prepareReplacement: steps', () => {
     expect('kind' in steps(ten).result).toBe(true);
   });
 
-  it('rejects a line the codec would turn into something else (an autolink)', () => {
-    // A bare URL parses back as a link mark: the structure would not match the steps.
-    const result = steps('Open https://example.com now.\nEnable SSO.').result;
-    expect('kind' in result || 'invalid' in result).toBe(true);
-    if ('steps' in result) {
-      // If the codec leaves it literal, the verified round trip is exact: re-check it.
-      expect(result.steps[0]).toBe('Open https://example.com now.');
-    }
+  it.each(['Open https://example.com now.', 'Open www.example.com now.'])(
+    'rejects a line the codec reads back as a link (GFM literal autolink): %s',
+    (line) => {
+      expect(steps(`${line}\nEnable SSO.`).result).toEqual({ invalid: MSG_UNSAFE });
+    },
+  );
+
+  it('accepts plain text that stays plain through the codec', () => {
+    const result = steps('Open the example dot com site.\nEnable SSO.').result;
+    expect('steps' in result && result.steps[0]).toBe('Open the example dot com site.');
   });
 
   it('keeps ordinary numbers in a line (only a leading marker is rejected)', () => {

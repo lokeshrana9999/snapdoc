@@ -114,8 +114,9 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
               data-testid="ai-card"
               data-phase={state.phase}
               onKeyDown={onKeyDown}
-              className="pointer-events-auto rounded-xl border p-3.5 text-[14px] shadow-lg outline-none"
-              style={{ background: 'var(--paper)', borderColor: 'var(--line-strong)', color: 'var(--ink)' }}
+              // Bounded height: the text areas scroll inside, the action row always stays visible.
+              className="pointer-events-auto flex flex-col overflow-hidden rounded-xl border p-3.5 text-[14px] shadow-lg outline-none"
+              style={{ background: 'var(--paper)', borderColor: 'var(--line-strong)', color: 'var(--ink)', maxHeight: 'min(60vh, 32rem)' }}
             >
               <CardBody review={review} />
             </div>
@@ -158,37 +159,41 @@ function CardBody({ review }: { review: AiReview }) {
     case 'running':
       return (
         <>
-          <div className="mb-2 flex items-center justify-between gap-3">
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-3">
             <span className="font-semibold">{FEATURE_LABEL[state.feature]} · Writing…</span>
             <Action label="Cancel" onClick={review.cancel} testId="ai-cancel" />
           </div>
-          <p data-testid="ai-preview" className="m-0 whitespace-pre-wrap" style={{ color: 'var(--ink-soft)' }}>
-            {state.preview || '…'}
-          </p>
+          <div className="min-h-0 overflow-y-auto">
+            <p data-testid="ai-preview" className="m-0 whitespace-pre-wrap" style={{ color: 'var(--ink-soft)' }}>
+              {state.preview || '…'}
+            </p>
+          </div>
         </>
       );
     case 'ready': {
       const { prepared } = state;
       return (
         <>
-          <div className="mb-2 font-semibold">{FEATURE_LABEL[state.feature]}</div>
-          <Label>Original</Label>
-          <p data-testid="ai-original" className="ai-del m-0 mb-3 whitespace-pre-wrap">
-            {state.original}
-          </p>
-          <Label>Suggestion</Label>
-          {prepared.kind === 'ordered_list' ? (
-            <ol data-testid="ai-suggestion" className="ai-ins m-0 mb-3 list-decimal pl-6">
-              {prepared.steps.map((step, i) => (
-                <li key={i}>{step}</li>
-              ))}
-            </ol>
-          ) : (
-            <p data-testid="ai-suggestion" className="ai-ins m-0 mb-3 whitespace-pre-wrap">
-              {prepared.previewText}
+          <div className="mb-2 shrink-0 font-semibold">{FEATURE_LABEL[state.feature]}</div>
+          <div className="mb-3 min-h-0 overflow-y-auto" data-testid="ai-scroll" tabIndex={0} aria-label="Original and suggested text">
+            <Label>Original</Label>
+            <p data-testid="ai-original" className="ai-del m-0 mb-3 whitespace-pre-wrap">
+              {state.original}
             </p>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label>Suggestion</Label>
+            {prepared.kind === 'ordered_list' ? (
+              <ol data-testid="ai-suggestion" className="ai-ins m-0 list-decimal pl-6">
+                {prepared.steps.map((step, i) => (
+                  <li key={i}>{step}</li>
+                ))}
+              </ol>
+            ) : (
+              <p data-testid="ai-suggestion" className="ai-ins m-0 whitespace-pre-wrap">
+                {prepared.previewText}
+              </p>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
             <span className="text-[12px]" style={{ color: 'var(--ink-faint)' }} data-testid="ai-meta">
               {[state.model, elapsed(state.durationMs)].filter(Boolean).join(' · ')}
             </span>

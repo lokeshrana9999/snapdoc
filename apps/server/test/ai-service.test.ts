@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI_MAX_OUTPUT_CHARS, type AiEvent, type AiRunRequest, type AiStatus } from '@snapdoc/contracts';
 import { cryptoIds, systemClock } from '../src/adapters/system.js';
 import { AiError, type AiChunk, type AiPort, type AiRequest } from '../src/ports.js';
-import { runAi, type AiRun, type AiRunDeps, type AiRunLog } from '../src/services/ai.js';
+import { AiStatusService, runAi, type AiRun, type AiRunDeps, type AiRunLog } from '../src/services/ai.js';
 import { AiLimiter } from '../src/services/ai-limiter.js';
 import { PROMPT_VERSION } from '../src/services/ai-prompts.js';
 
@@ -16,7 +16,7 @@ class ScriptedPort implements AiPort {
   /** Set when the script's generator finished (its finally ran). */
   closed = 0;
   constructor(private readonly script: Script, private readonly available = true) {}
-  status(): Promise<AiStatus> {
+  status(_opts?: { force?: boolean }): Promise<AiStatus> {
     return Promise.resolve(this.available ? READY : { available: false, reason: 'not_installed', provider: 'claude-cli' });
   }
   stream(req: AiRequest, signal: AbortSignal): AsyncIterable<AiChunk> {
@@ -50,6 +50,14 @@ const waitAbort = (signal: AbortSignal): Promise<never> => new Promise<never>((_
 });
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(check: () => boolean, ms = 2_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('condition not reached');
+    await sleep(5);
+  }
+}
 
 function rig(script: Script, extra: Partial<AiRunDeps> & { limiter?: AiLimiter; available?: boolean } = {}) {
   const logs: AiRunLog[] = [];
@@ -140,17 +148,82 @@ describe('runAi events', () => {
   });
 
   it('maps adapter AiError codes to a terminal error event', async () => {
-    const { logs, deps } = rig(async function* () { throw new AiError('not_logged_in', 'internal detail'); });
+    const { logs, limiter, port, deps } = rig(async function* () { throw new AiError('not_logged_in', 'internal detail'); });
     const events = await collect(await runAi(deps, input(), live()));
     expect(events).toEqual([expect.objectContaining({ type: 'meta' }), { type: 'error', code: 'not_logged_in' }]);
     expect(logs[0]?.status).toBe('not_logged_in');
+    expect(limiter.stats.running).toBe(0);
+    expect(port.closed).toBe(1);
   });
 
   it('maps any other exception to agent_failed and keeps its message out of events and logs', async () => {
-    const { logs, deps } = rig(async function* () { throw new Error('leaks SECRET-SELECTION'); });
+    const { logs, limiter, deps } = rig(async function* () { throw new Error('leaks SECRET-SELECTION'); });
     const events = await collect(await runAi(deps, input({ selection: 'SECRET-SELECTION' }), live()));
     expect(events.at(-1)).toEqual({ type: 'error', code: 'agent_failed' });
     expect(JSON.stringify([events, logs])).not.toContain('SECRET');
+    expect(limiter.stats.running).toBe(0);
+  });
+
+  it('does not emit meta or call the adapter when the signal aborted before the stream was read', async () => {
+    const abort = new AbortController();
+    const { port, limiter, logs, deps } = rig(ok('abc def'));
+    const run = await runAi(deps, input(), abort.signal);
+    abort.abort();
+    expect(await collect(run)).toEqual([]);
+    expect(port.requests).toHaveLength(0);
+    expect(limiter.stats.running).toBe(0);
+    expect(logs.map((l) => l.status)).toEqual(['canceled']);
+  });
+
+  it('still releases the slot and logs when the adapter\'s return() throws synchronously', async () => {
+    const throwing: AiPort = {
+      provider: 'claude-cli',
+      status: () => Promise.resolve(READY),
+      stream: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: () => Promise.resolve({ done: false, value: { type: 'result', text: 'Fine.', durationMs: 1 } as AiChunk }),
+          return: () => { throw new Error('return exploded'); },
+        }),
+      }),
+      dispose: () => Promise.resolve(),
+    };
+    const logs: AiRunLog[] = [];
+    const limiter = new AiLimiter({ running: 1, queued: 0 });
+    const deps: AiRunDeps = { port: throwing, limiter, ids: cryptoIds, clock: systemClock, log: (r) => logs.push(r) };
+    const events = await collect(await runAi(deps, input(), live()));
+    expect(codes(events)).toEqual(['meta', 'result']);
+    expect(limiter.stats.running).toBe(0);
+    expect(logs.map((l) => l.status)).toEqual(['ok']);
+  });
+
+  it('logs canceled, not ok, when the consumer leaves at the result event', async () => {
+    const { logs, limiter, deps } = rig(ok('abc def'));
+    const run = await runAi(deps, input(), live());
+    for await (const event of run.events) {
+      if (event.type === 'result') break;
+    }
+    expect(limiter.stats.running).toBe(0);
+    expect(logs.map((l) => l.status)).toEqual(['canceled']);
+  });
+
+  it('trips the total deadline while the consumer is stalled: the adapter is aborted, run.expired fires, the slot frees on return()', async () => {
+    let adapterSignal: AbortSignal | undefined;
+    const { limiter, logs, deps } = rig(async function* (_req, signal) {
+      adapterSignal = signal;
+      yield { type: 'text', delta: 'chunk' };
+      await waitAbort(signal);
+    }, { timeouts: { firstByteMs: 5_000, idleMs: 5_000, totalMs: 60 } });
+    const run = await runAi(deps, input(), live());
+    const iterator = run.events[Symbol.asyncIterator]();
+    expect((await iterator.next()).value).toMatchObject({ type: 'meta' });
+    expect((await iterator.next()).value).toMatchObject({ type: 'delta' });
+    // The consumer now stops pulling (a client that does not read). Nothing else happens until the deadline.
+    expect(limiter.stats.running).toBe(1);
+    await until(() => run.expired.aborted);
+    expect(adapterSignal?.aborted).toBe(true);
+    await iterator.return?.();
+    expect(limiter.stats.running).toBe(0);
+    expect(logs.map((l) => l.status)).toEqual(['timeout']);
   });
 
   it('reports agent_failed when the adapter ends without a result', async () => {
@@ -304,6 +377,29 @@ describe('runAi timeouts', () => {
       await sleep(70); // longer than idleMs, but the adapter is waiting for us, not the other way round
     }
     expect(codes(events)).toEqual(['meta', 'delta', 'delta', 'result']);
+  });
+});
+
+describe('AiStatusService', () => {
+  const tick = (start: number) => {
+    const clock = { t: start, now: () => new Date(clock.t) };
+    return clock;
+  };
+
+  it('forces a probe at most once per interval, by the injected clock', async () => {
+    const forces: (boolean | undefined)[] = [];
+    const port = new ScriptedPort(ok('abc def'));
+    port.status = (opts) => { forces.push(opts?.force); return Promise.resolve(READY); };
+    const clock = tick(1_000_000);
+    const service = new AiStatusService(port, clock, 5_000);
+    await service.refresh();
+    await service.refresh();
+    clock.t += 4_999;
+    await service.refresh();
+    clock.t += 1;
+    await service.refresh();
+    await service.current();
+    expect(forces).toEqual([true, undefined, undefined, true, undefined]);
   });
 });
 

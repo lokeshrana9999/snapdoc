@@ -12,6 +12,7 @@ import type { FastifyInstance } from 'fastify';
 import { AiEventSchema, ApiErrorSchema, type AiEvent, type AiStatus } from '@snapdoc/contracts';
 import { buildApp, type AiTuning } from '../src/app.js';
 import { DEMO_ANSWERS, DEMO_EXAMPLE, FakeAiAdapter, type FakeAiOptions } from '../src/adapters/ai-fake.js';
+import type { AiChunk } from '../src/ports.js';
 import { parseUserMessage } from '../src/services/ai-prompts.js';
 import { FakeRenderer } from './fakes/index.js';
 import { SEED_DIR } from './helpers.js';
@@ -32,8 +33,30 @@ class CountingFake extends FakeAiAdapter {
   }
 }
 
-async function start(options: FakeAiOptions = {}, tuning?: AiTuning): Promise<CountingFake> {
-  const adapter = new CountingFake({ chunkDelayMs: 1, ...options });
+/** Yields its result at once, then takes a second to wind down (like an agent process exiting). */
+class SlowCleanup extends CountingFake {
+  cleaned = false;
+  override async *stream(): AsyncGenerator<AiChunk, void, undefined> {
+    try {
+      yield { type: 'text', delta: 'Hello' };
+      yield { type: 'result', text: 'Hello there.', durationMs: 1 };
+    } finally {
+      await sleep(1_000);
+      this.cleaned = true;
+    }
+  }
+}
+
+/** Streams one chunk, then ignores every abort and never finishes. */
+class IgnoresAbort extends CountingFake {
+  override async *stream(): AsyncGenerator<AiChunk, void, undefined> {
+    yield { type: 'text', delta: 'x' };
+    await new Promise(() => undefined);
+  }
+}
+
+async function start(options: FakeAiOptions = {}, tuning?: AiTuning, make?: new (o: FakeAiOptions) => CountingFake): Promise<CountingFake> {
+  const adapter = new (make ?? CountingFake)({ chunkDelayMs: 1, ...options });
   dataDir = mkdtempSync(path.join(tmpdir(), 'snapdoc-ai-http-'));
   app = buildApp({ dataDir, seedDir: SEED_DIR, renderer: new FakeRenderer(0), ai: adapter, aiTuning: tuning });
   await app.listen({ port: 0, host: '127.0.0.1' });
@@ -216,6 +239,49 @@ describe('AI stream over a real socket', () => {
     ]);
     expect([503, 'closed']).toContain(queuedResult);
     expect(adapter.started).toEqual(['active']);
+  });
+
+  it('ends the response at the result without waiting for the adapter to wind down, and frees the slot only after it did', async () => {
+    const adapter = await start({}, { running: 1, queued: 0, closeWaitMs: 5_000 }, SlowCleanup) as SlowCleanup;
+    const started = Date.now();
+    const res = await post('slow').response;
+    const events: AiEvent[] = [];
+    for await (const event of frames(res)) events.push(event);
+    const endedAfter = Date.now() - started;
+    expect(events.map((e) => e.type)).toEqual(['meta', 'delta', 'result']);
+    expect(endedAfter).toBeLessThan(700); // the adapter's 1 s teardown is not on the client's path
+    expect(adapter.cleaned).toBe(false);
+
+    const during = await post('during').response;
+    expect(during.status).toBe(429); // the slot is still held by the winding-down adapter
+    await during.json();
+
+    await until(() => adapter.cleaned, 3_000);
+    // The slot goes back right after the adapter's teardown finished (a few ms later at most).
+    let status = 0;
+    for (let i = 0; i < 20 && status !== 200; i++) {
+      const r = await post('after').response;
+      status = r.status;
+      r.raw.destroy();
+      if (status !== 200) await sleep(25);
+    }
+    expect(status).toBe(200);
+  });
+
+  it('bounds app.close() when an adapter ignores the abort entirely (closeWaitMs)', async () => {
+    await start({}, { running: 1, queued: 0, closeWaitMs: 300 }, IgnoresAbort);
+    const res = await post('stuck').response;
+    const reader = frames(res);
+    expect((await reader.next()).value).toMatchObject({ type: 'meta' });
+    expect((await reader.next()).value).toMatchObject({ type: 'delta' });
+
+    const started = Date.now();
+    await app!.close();
+    app = undefined;
+    expect(Date.now() - started).toBeLessThan(2_500);
+    const rest: AiEvent[] = [];
+    for await (const event of reader) rest.push(event);
+    expect(rest).toEqual([]);
   });
 
   it('applies the guard to a real connection: foreign Host, foreign Origin and a missing header all get 403', async () => {

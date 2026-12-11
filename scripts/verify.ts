@@ -57,6 +57,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'PDF: 10+ concurrent exports complete cleanly without degrading the editor', suites: ['load', 'chaos'] },
   { line: 'Samples: the three provided documents open and export cleanly', suites: ['pdf', 'pagination', 'determinism'] },
   { line: 'Bonus: local version history, inspect and revert (text and images)', suites: ['unit', 'e2e'] },
+  { line: 'Bonus: inline AI on a selection (fake adapter; verify never calls a real agent)', suites: ['unit', 'e2e'] },
 ];
 
 type Outcome = 'PASS' | 'FAIL' | 'SKIP';
@@ -75,7 +76,8 @@ function killTree(pid: number): void {
 /** Plain output in the log files: no colour codes. */
 function childEnv(): NodeJS.ProcessEnv {
   const { FORCE_COLOR: _force, ...rest } = process.env;
-  return { ...rest, NO_COLOR: '1', AI_ADAPTER: rest.AI_ADAPTER || 'none' };
+  // verify never reaches a real agent, whatever the shell has set.
+  return { ...rest, NO_COLOR: '1', AI_ADAPTER: 'none' };
 }
 
 function run(suite: Suite): Promise<Result> {

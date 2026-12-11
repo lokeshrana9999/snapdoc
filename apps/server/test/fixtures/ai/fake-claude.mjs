@@ -3,12 +3,12 @@
 //   run modes (argv has -p): ok, api-key-source, tools-present, signed-out, malformed, no-result,
 //     huge-line, hang, slow-after-first, stream-forever, spawn-grandchild-and-hang,
 //     echo-argv-and-stdin, split-multibyte, second-result, tool-use, bad-exit-after-result,
-//     error-result, rate-limit-result, long-result, hang-after-result
+//     error-result, rate-limit-result, long-result, hang-after-result, burst-then-hang, max-tokens
 //   probe modes (argv is --version or auth status): version-garbage, version-hang, auth-signed-out,
 //     auth-garbage, auth-hang (anything else: version "2.1.336 (Claude Code)", signed in)
 // Other env: FAKE_CLAUDE_LOG (append one JSON line per start), FAKE_CLAUDE_PIDFILE (grandchild mode).
 import { spawn } from 'node:child_process';
-import { appendFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const argv = process.argv.slice(2);
@@ -124,9 +124,20 @@ function play(stdin) {
       setInterval(() => emit([deltas[i++ % deltas.length]]), 10);
       return;
     }
+    case 'burst-then-hang': {
+      // init, two deltas, then 300 more delta lines in ONE write: many lines are buffered at once.
+      const burst = [init, deltas[0], deltas[1]];
+      for (let i = 0; i < 300; i++) burst.push(deltas[i % deltas.length]);
+      out(burst.map((event) => JSON.stringify(event)).join('\n') + '\n');
+      return hang();
+    }
+    case 'max-tokens':
+      return emit([init, { ...result, stop_reason: 'max_tokens' }]);
     case 'spawn-grandchild-and-hang': {
       const grandchild = spawn(process.execPath, [here, '--sleep'], { stdio: 'ignore' });
-      writeFileSync(process.env.FAKE_CLAUDE_PIDFILE, JSON.stringify({ child: process.pid, grandchild: grandchild.pid }));
+      // Write under a temp name and rename, so a poller never sees a half-written file.
+      writeFileSync(`${process.env.FAKE_CLAUDE_PIDFILE}.tmp`, JSON.stringify({ child: process.pid, grandchild: grandchild.pid }));
+      renameSync(`${process.env.FAKE_CLAUDE_PIDFILE}.tmp`, process.env.FAKE_CLAUDE_PIDFILE);
       emit([init]);
       return hang();
     }
