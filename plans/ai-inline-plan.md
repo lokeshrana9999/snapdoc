@@ -1,6 +1,6 @@
 # Inline AI plan: markdown editor, local Claude CLI
 
-Written 2026-12-12, revised the same day after the candidate's answers: **markdown editor only**; screenshot AI is parked. Status: **awaiting approval; no product code written.** First draft by Neon (`plans/ai-inline/neon_raw.md`, verbatim, still covers the image features), reviewed and corrected against the repo and the CLI itself (`plans/ai-inline/cli-probes.md`). Hours are guesses, in agent-assisted hours.
+Written 2026-12-12, revised the same day after the candidate's answers: **markdown editor only**; screenshot AI is parked. Status: **approved by the candidate 2026-12-12; slot between phases 5 and 6, starts after `p0-complete`. No product code written yet.** First draft by Neon (`plans/ai-inline/neon_raw.md`, verbatim, still covers the image features), reviewed and corrected against the repo and the CLI itself (`plans/ai-inline/cli-probes.md`). Hours are guesses, in agent-assisted hours.
 
 ## 0. Answer first
 
@@ -267,11 +267,9 @@ Shrink rule: if `p0-complete` slips past Sun 15:00, ship 1 + 2 + 4 (about 4.25 h
 
 Decisions from the candidate (2026-12-12): screenshot AI parked; README offers the fake demo mode; sign-in from the app plus the shim path for other agents; whether AI appears in the note and video is deferred to the final demo.
 
-Open, direction (yours; nothing pre-marked):
+1. Placement: between phase 5 (history) and phase 6, after `p0-complete` (approved 2026-12-12).
 
-1. Where AI goes after `p0-complete`: before phase 5 history, between phases 5 and 6, or after phase 7.
-
-Reversible details (recommended option first; reply with a number to change):
+Reversible details, approved as recommended (reply with a number to change):
 
 2. Transport: per-request POST streamed as SSE, not the shared `/api/events`.
 3. Models: `haiku` for everything, `sonnet` only for long Ask instructions; env `AI_MODEL`.
