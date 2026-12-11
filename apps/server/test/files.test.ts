@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { resolveDataDir } from '../src/config.js';
-import { atomicWrite, hasValidTrailer, isInside } from '../src/store/files.js';
+import { hasValidTrailer } from '../src/image-format.js';
+import { atomicWrite, isInside } from '../src/store/files.js';
 import { TINY_GIF, TINY_PNG, sampleImage, DOC2 } from './helpers.js';
 
 const root = mkdtempSync(path.join(tmpdir(), 'snapdoc-files-'));

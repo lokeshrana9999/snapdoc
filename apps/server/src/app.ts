@@ -3,14 +3,18 @@ import path from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiError } from '@snapdoc/contracts';
-import { makeContext } from './context.js';
+import { FsDocFiles } from './adapters/fs-doc-files.js';
+import { FsImageFiles } from './adapters/fs-image-files.js';
+import { SqliteRepo } from './adapters/sqlite-repo.js';
+import { cryptoIds, systemClock } from './adapters/system.js';
 import { installErrorHandling } from './http.js';
+import type { Clock, Deps, Ids, Renderer } from './ports.js';
 import { docsRoutes } from './routes/docs.js';
 import { editRoutes } from './routes/edits.js';
 import { healthRoutes } from './routes/health.js';
 import { imageRoutes } from './routes/images.js';
-import { seedAndReconcile } from './seed.js';
-import { openDb, Repo } from './store/db.js';
+import { reconcileDocs } from './services/docs.js';
+import { openDb } from './store/db.js';
 
 export interface BuildAppOptions {
   dataDir: string;
@@ -19,6 +23,9 @@ export interface BuildAppOptions {
   webDist?: string;
   /** Default: on, except when NODE_ENV=test. */
   logger?: boolean;
+  clock?: Clock;
+  ids?: Ids;
+  renderer?: Renderer;
 }
 
 /** JSON bodies carry markdown (up to 5M chars, up to 4 bytes each in UTF-8, plus escapes). */
@@ -32,16 +39,25 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
   installErrorHandling(app);
 
   const db = openDb(path.join(opts.dataDir, 'app.db'));
-  const ctx = makeContext(opts.dataDir, new Repo(db));
+  const docsDir = path.join(opts.dataDir, 'docs');
+  const deps: Deps = {
+    repo: new SqliteRepo(db),
+    docs: new FsDocFiles(docsDir),
+    images: new FsImageFiles(docsDir),
+    clock: opts.clock ?? systemClock,
+    ids: opts.ids ?? cryptoIds,
+    renderer: opts.renderer,
+  };
   app.addHook('onClose', async () => {
     db.close();
   });
-  seedAndReconcile(ctx, opts.seedDir, (msg) => app.log.warn(msg));
+  deps.docs.seedFrom(opts.seedDir);
+  reconcileDocs(deps, (msg) => app.log.warn(msg));
 
-  healthRoutes(app, ctx);
-  docsRoutes(app, ctx);
-  imageRoutes(app, ctx);
-  editRoutes(app, ctx);
+  healthRoutes(app, deps);
+  docsRoutes(app, deps);
+  imageRoutes(app, deps);
+  editRoutes(app, deps);
 
   const serveWeb = opts.webDist !== undefined && existsSync(path.join(opts.webDist, 'index.html'));
   if (serveWeb && opts.webDist) {
