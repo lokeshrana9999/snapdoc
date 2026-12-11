@@ -8,8 +8,9 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run",
-    "test:roundtrip": "vitest run"
+    "test": "vitest run --project codec",
+    "test:roundtrip": "vitest run --project codec",
+    "test:editor": "vitest run --project editor"
   },
   "dependencies": {
     "@snapdoc/contracts": "*",
@@ -19,6 +20,7 @@
     "@tiptap/extension-table": "3.35.2",
     "@tiptap/pm": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
+    "mdast-util-to-markdown": "2.2.6",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0",
     "remark-stringify": "11.0.0",
