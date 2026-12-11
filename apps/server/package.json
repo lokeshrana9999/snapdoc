@@ -8,8 +8,12 @@
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:pdf": "vitest run --config vitest.pdf.config.ts test/pdf/samples.pdf-suite.ts test/pdf/renderer.pdf-suite.ts",
-    "test:pagination": "vitest run --config vitest.pdf.config.ts test/pdf/pagination.pdf-suite.ts"
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:pdf":"vitest run --config vitest.pdf.config.ts test/pdf/samples.pdf-suite.ts test/pdf/renderer.pdf-suite.ts",
+    "test:pagination": "vitest run --config vitest.pdf.config.ts test/pdf/pagination.pdf-suite.ts",
+    "test:determinism": "vitest run --config vitest.proof.config.ts test/proof/determinism.proof-suite.ts",
+    "test:load": "vitest run --config vitest.proof.config.ts test/proof/load.proof-suite.ts",
+    "test:chaos": "vitest run --config vitest.proof.config.ts test/proof/chaos.proof-suite.ts"
   },
   "dependencies": {
     "@fastify/static": "11.0.0",
