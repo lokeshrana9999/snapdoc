@@ -4,17 +4,24 @@ import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApiError } from '@snapdoc/contracts';
 import { FsDocFiles } from './adapters/fs-doc-files.js';
+import { FsExportFiles } from './adapters/fs-export-files.js';
 import { FsImageFiles } from './adapters/fs-image-files.js';
+import { MemoryEventStream } from './adapters/memory-event-stream.js';
 import { PlaywrightRenderer } from './adapters/playwright-renderer.js';
+import { SqliteJobStore } from './adapters/sqlite-job-store.js';
 import { SqliteRepo } from './adapters/sqlite-repo.js';
-import { cryptoIds, systemClock } from './adapters/system.js';
+import { cryptoIds, nodeLagMonitor, systemClock } from './adapters/system.js';
 import { installErrorHandling } from './http.js';
-import type { Clock, Deps, Ids, Renderer } from './ports.js';
+import type { AppDeps, Clock, Deps, Ids, Renderer } from './ports.js';
 import { docsRoutes } from './routes/docs.js';
 import { editRoutes } from './routes/edits.js';
+import { eventRoutes } from './routes/events.js';
+import { exportRoutes } from './routes/exports.js';
 import { healthRoutes } from './routes/health.js';
 import { imageRoutes } from './routes/images.js';
 import { reconcileDocs } from './services/docs.js';
+import { versionRenderInput } from './services/export.js';
+import { ExportQueue, type ExportQueueOptions } from './services/export-queue.js';
 import { openDb } from './store/db.js';
 
 export interface BuildAppOptions {
@@ -27,10 +34,17 @@ export interface BuildAppOptions {
   clock?: Clock;
   ids?: Ids;
   renderer?: Renderer;
+  /** Queue tuning; concurrency defaults to EXPORT_CONCURRENCY or 3. */
+  queue?: ExportQueueOptions;
 }
 
 /** JSON bodies carry markdown (up to 5M chars, up to 4 bytes each in UTF-8, plus escapes). */
 const JSON_BODY_LIMIT = 32 * 1024 * 1024;
+
+function envConcurrency(): number | undefined {
+  const raw = Number(process.env.EXPORT_CONCURRENCY);
+  return Number.isInteger(raw) && raw >= 1 ? raw : undefined;
+}
 
 export function buildApp(opts: BuildAppOptions): FastifyInstance {
   const app = Fastify({
@@ -41,28 +55,55 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
 
   const db = openDb(path.join(opts.dataDir, 'app.db'));
   const docsDir = path.join(opts.dataDir, 'docs');
-  const deps: Deps = {
+  const queueOptions: ExportQueueOptions = { concurrency: envConcurrency(), ...opts.queue };
+  const timeoutMs = queueOptions.timeoutMs ?? 60_000;
+  const renderer = opts.renderer ?? new PlaywrightRenderer({ deadlineMs: timeoutMs });
+  const base: Deps = {
     repo: new SqliteRepo(db),
     docs: new FsDocFiles(docsDir),
     images: new FsImageFiles(docsDir),
     clock: opts.clock ?? systemClock,
     ids: opts.ids ?? cryptoIds,
-    renderer: opts.renderer ?? new PlaywrightRenderer(),
+    renderer,
   };
+  const events = new MemoryEventStream();
+  const exportFiles = new FsExportFiles(path.join(opts.dataDir, 'exports'));
+  const lag = nodeLagMonitor();
+  const queue = new ExportQueue({
+    store: new SqliteJobStore(db),
+    files: exportFiles,
+    events,
+    renderer,
+    clock: base.clock,
+    ids: base.ids,
+    loadInput: (versionId) => versionRenderInput(base, versionId),
+    log: (message) => app.log.warn(message),
+  }, { ...queueOptions, timeoutMs });
+  const deps: AppDeps = {
+    ...base, queue, events, exportFiles, lag, rendererVersion: renderer.version ?? 'unknown',
+  };
+
   app.addHook('onClose', async () => {
+    // Stop taking jobs, close the browser (rejects attempts in flight), wait for them, then the db.
+    const settled = queue.stop();
     try {
-      await deps.renderer?.close?.();
+      await renderer.close?.();
+      await settled;
     } finally {
+      lag.stop();
       db.close();
     }
   });
-  deps.docs.seedFrom(opts.seedDir);
-  reconcileDocs(deps, (msg) => app.log.warn(msg));
+  base.docs.seedFrom(opts.seedDir);
+  reconcileDocs(base, (msg) => app.log.warn(msg));
 
   healthRoutes(app, deps);
   docsRoutes(app, deps);
   imageRoutes(app, deps);
   editRoutes(app, deps);
+  exportRoutes(app, deps);
+  eventRoutes(app, deps);
+  app.addHook('onReady', async () => queue.start());
 
   const serveWeb = opts.webDist !== undefined && existsSync(path.join(opts.webDist, 'index.html'));
   if (serveWeb && opts.webDist) {

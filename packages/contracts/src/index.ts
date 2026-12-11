@@ -171,10 +171,95 @@ export type SaveEditResponse = z.infer<typeof SaveEditResponseSchema>;
 // Health and errors
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Exports (async PDF jobs)
+// ---------------------------------------------------------------------------
+
+export const ExportJobStateSchema = z.enum(['queued', 'rendering', 'done', 'failed', 'canceled']);
+export type ExportJobState = z.infer<typeof ExportJobStateSchema>;
+
+/** Most queued jobs at once; POST /api/exports answers 429 beyond it. */
+export const MAX_QUEUED_EXPORTS = 200;
+
+/**
+ * POST /api/exports  body ExportRequest -> 202 ExportAccepted
+ * Commits a content-addressed version of the document (markdown + every referenced image and
+ * its edit layer), then queues a render of that version. `force` bypasses the PDF cache and
+ * the dedupe of identical in-flight jobs (used by the determinism and load suites).
+ * 404 unknown doc, 422 unexportable edit, 429 queue full.
+ */
+export const ExportRequestSchema = z.object({
+  docId: DocIdSchema,
+  force: z.boolean().optional(),
+});
+export type ExportRequest = z.infer<typeof ExportRequestSchema>;
+
+export const ExportJobSchema = z.object({
+  id: z.string(),
+  docId: DocIdSchema,
+  versionId: z.string(),
+  /** sha256(version manifest sha + renderer version + options). */
+  cacheKey: z.string(),
+  state: ExportJobStateSchema,
+  /** Attempts started so far (1-based once rendering starts). */
+  attempt: z.number().int().nonnegative(),
+  maxAttempts: z.number().int().positive(),
+  /** Readable error of the last failed attempt, or null. */
+  error: z.string().nullable(),
+  /** True when the PDF came from the cache without rendering. */
+  cached: z.boolean(),
+  pages: z.number().int().positive().nullable(),
+  bytes: z.number().int().positive().nullable(),
+  pdfSha: z.string().nullable(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+  /** Wall time of the successful attempt's render, or null. */
+  renderMs: z.number().nonnegative().nullable(),
+});
+export type ExportJob = z.infer<typeof ExportJobSchema>;
+
+export const ExportAcceptedSchema = z.object({
+  jobId: z.string(),
+  job: ExportJobSchema,
+});
+export type ExportAccepted = z.infer<typeof ExportAcceptedSchema>;
+
+/**
+ * GET /api/events: one Server-Sent Events stream per browser tab (not per job: browsers allow
+ * six HTTP/1.1 connections per host and the editor's saves need them).
+ * Each message is `event: job` with an ExportJob as data. On connect the server first sends
+ * the most recent jobs, so a reconnecting tab catches up.
+ *
+ * GET /api/exports?docId=  -> ExportJob[] (newest first, at most 50)
+ * GET /api/exports/:id     -> ExportJob
+ * GET /api/exports/:id/pdf -> the PDF when state is done, else 409 not_ready
+ */
+export const ExportEventSchema = z.object({
+  type: z.literal('job'),
+  job: ExportJobSchema,
+});
+export type ExportEvent = z.infer<typeof ExportEventSchema>;
+
 export const HealthSchema = z.object({
   ok: z.boolean(),
   uptimeS: z.number(),
   docs: z.number().int().nonnegative(),
+  queue: z.object({
+    queued: z.number().int().nonnegative(),
+    running: z.number().int().nonnegative(),
+    concurrency: z.number().int().positive(),
+    maxQueued: z.number().int().positive(),
+  }),
+  /** Event-loop delay over the last sampling window, in ms. */
+  eventLoopLagMs: z.object({ p50: z.number(), p99: z.number(), max: z.number() }),
+  browser: z.object({
+    /** idle: not launched yet; up: connected; down: last launch failed or it disconnected. */
+    state: z.enum(['idle', 'up', 'down']),
+    launches: z.number().int().nonnegative(),
+    pid: z.number().int().nullable(),
+  }),
+  memoryRssMb: z.number(),
 });
 export type Health = z.infer<typeof HealthSchema>;
 
@@ -198,6 +283,11 @@ export const api = {
   images: (id: DocId) => `/api/docs/${enc(id)}/images`,
   image: (id: DocId, name: ImageName) => `/api/docs/${enc(id)}/images/${enc(name)}`,
   edit: (id: DocId, name: ImageName) => `/api/docs/${enc(id)}/edits/${enc(name)}`,
+  exports: () => '/api/exports',
+  exportsOf: (docId: DocId) => `/api/exports?docId=${enc(docId)}`,
+  export: (jobId: string) => `/api/exports/${enc(jobId)}`,
+  exportPdf: (jobId: string) => `/api/exports/${enc(jobId)}/pdf`,
+  events: () => '/api/events',
 } as const;
 
 /** If-Match / ETag value for a revision. */

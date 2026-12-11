@@ -46,6 +46,8 @@ const DOMAIN_STATUS: Record<DomainErrorCode, number> = {
   unsupported_media_type: 415,
   media_type_mismatch: 415,
   invalid_image: 415,
+  queue_full: 429,
+  not_ready: 409,
 };
 
 export function installErrorHandling(app: FastifyInstance): void {

@@ -1,5 +1,7 @@
 import type Database from 'better-sqlite3';
-import type { DocRow, EditRow, MetaRepo, NewVersion, VersionKind } from '../ports.js';
+import type { DocRow, EditRow, MetaRepo, NewVersion, VersionKind, VersionRow } from '../ports.js';
+
+const VERSION_COLUMNS = 'id, doc_id, kind, md_sha, manifest_sha, edits_json, created_at';
 
 export class SqliteRepo implements MetaRepo {
   private readonly stmts;
@@ -29,8 +31,8 @@ export class SqliteRepo implements MetaRepo {
       ),
       deleteEdit: db.prepare('DELETE FROM image_edits WHERE doc_id = ? AND image_name = ?'),
       insertVersion: db.prepare(
-        `INSERT INTO versions (id, doc_id, parent_id, kind, label, md_sha, created_at)
-         VALUES (@id, @docId, @parentId, @kind, @label, @mdSha, @createdAt)`,
+        `INSERT INTO versions (id, doc_id, parent_id, kind, label, md_sha, manifest_sha, edits_json, created_at)
+         VALUES (@id, @docId, @parentId, @kind, @label, @mdSha, @manifestSha, @editsJson, @createdAt)`,
       ),
       findVersion: db.prepare<[string, string, string], { id: string }>(
         'SELECT id FROM versions WHERE doc_id = ? AND md_sha = ? AND kind = ? LIMIT 1',
@@ -38,7 +40,19 @@ export class SqliteRepo implements MetaRepo {
       countVersions: db.prepare<[string, string], { n: number }>(
         'SELECT COUNT(*) AS n FROM versions WHERE doc_id = ? AND kind = ?',
       ),
+      findVersionByManifest: db.prepare<[string, string, string], VersionRow>(
+        `SELECT ${VERSION_COLUMNS} FROM versions WHERE doc_id = ? AND manifest_sha = ? AND kind = ?
+         ORDER BY created_at, rowid LIMIT 1`,
+      ),
+      getVersion: db.prepare<[string], VersionRow>(`SELECT ${VERSION_COLUMNS} FROM versions WHERE id = ?`),
     };
+  }
+
+  findVersionByManifest(docId: string, manifestSha: string, kind: VersionKind): VersionRow | undefined {
+    return this.stmts.findVersionByManifest.get(docId, manifestSha, kind);
+  }
+  getVersion(id: string): VersionRow | undefined {
+    return this.stmts.getVersion.get(id);
   }
 
   transaction<T>(fn: () => T): T {
@@ -90,6 +104,8 @@ export class SqliteRepo implements MetaRepo {
       kind: v.kind,
       label: v.label ?? null,
       mdSha: v.mdSha,
+      manifestSha: v.manifestSha ?? null,
+      editsJson: v.editsJson ?? null,
       createdAt: v.createdAt,
     });
   }

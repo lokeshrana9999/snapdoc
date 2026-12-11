@@ -36,6 +36,30 @@ CREATE TABLE IF NOT EXISTS versions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS versions_doc ON versions (doc_id, created_at);
+CREATE INDEX IF NOT EXISTS versions_manifest ON versions (doc_id, manifest_sha);
+CREATE TABLE IF NOT EXISTS export_jobs (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  doc_id TEXT NOT NULL,
+  version_id TEXT NOT NULL,
+  cache_key TEXT NOT NULL,
+  state TEXT NOT NULL,
+  attempt INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL,
+  error TEXT,
+  cached INTEGER NOT NULL DEFAULT 0,
+  pages INTEGER,
+  bytes INTEGER,
+  pdf_sha TEXT,
+  render_ms INTEGER,
+  not_before TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  started_at TEXT,
+  finished_at TEXT
+);
+CREATE INDEX IF NOT EXISTS export_jobs_state ON export_jobs (state, not_before, seq);
+CREATE INDEX IF NOT EXISTS export_jobs_key ON export_jobs (cache_key, state);
+CREATE INDEX IF NOT EXISTS export_jobs_doc ON export_jobs (doc_id, seq);
 `;
 
 export function openDb(file: string): Database.Database {
