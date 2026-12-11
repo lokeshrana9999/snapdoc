@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./konva": "./src/konva.ts"
+    "./konva": "./src/konva.ts",
+    "./node-fonts": "./src/node-fonts.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
