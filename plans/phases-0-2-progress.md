@@ -1,0 +1,43 @@
+# Phases 0-2 progress log
+
+- [opus] batch 0: scaffold, contracts, defineTool, defineBlock, deps installed
+- [U5] 19:05 spikes/ocr installed
+- [U5] 19:05 S4 run 1 (1x): 3/3, recognize 2.8 s; 2x: 2/3 (IBAN lost), 5.2 s
+- [U4] 19:07 spikes/pdf project set up, deps installed
+- [U1] 19:07 src (store, seed, routes, app, index) written; next typecheck + tests
+- [U7] 19:08 drafts, docSync, loadDoc, lifecycle, hook, indicator, tests written; running
+- [U1] 19:09 tests written
+- [U7] 19:09 done: 32 tests green, tsc clean
+- [U4] 19:09 S1 byte diff + date patch + image extract done (A/C differ only in dates; same-browser B also differs in 47 tag-id bytes)
+- [U1] 19:10 tests green (55), tsc clean; smoke test next
+- [U3] 19:10 tools, registry, layer, compose, konva adapter written
+- [U4] 19:10 S1 compositing cost measured (in-page 3840x2160 ~185 ms warm, +170 MB peak); starting S2
+- [U1] 19:11 smoke test ok, done
+- [U2] 19:11 S5 done: shipped config byte-identical on 3 samples (custom table handler needed); RESULT.md pending
+- [U4] 19:13 S2 checker + 40-doc generator written; control (no avoid) shows orphans as expected
+- [U3] 19:13 compositor goldens + tests green (30)
+- [U3] 19:14 parity test green, 0 differing px at scales 1 and 0.37
+- [U7] 19:15 review fixes 1-8 done: 56 tests green, tsc clean
+- [U3] 19:16 S3 spike passed (4/4), RESULT.md written
+- [U1] 19:17 review fixes: src changes done (11 items), writing tests
+- [U2] 19:17 codec + blocks + marks + extensions written; 3 samples byte-identical through PM, schema-valid; fixtures next
+- [U1] 19:20 review fixes done: tests green, tsc clean
+- [U4] 19:20 S2 results: break-after:avoid fixes h2->para at 40/40; h2->250mm figure orphans 40/40 until figure <=249mm (230 with h2+h3+caption)
+- [U2] 19:22 3 samples + 42 fixtures green (byte-identical, fixed point, schema-valid); adding structure/normalise/extensions tests
+- [U4] 19:25 S1 RESULT-S1.md written
+- [U4] 19:26 S2 done, RESULT-S2.md written; S1 + S2 complete (decision: patch dates + renumber node ids; figure cap 230 mm, figcaption inside figure)
+- [U8] 19:31 history/store/view/saver + 33 node tests green; writing assets loader and React UI
+- [U8] 19:41 all components written, tsc check running; next: manual browser check
+- [U3] 19:42 review fixes B1,S1-S6,N1,N2,N7,N8 done; compositor 56 + parity 9 + spike 4 green, tsc clean
+- [U2] 19:43 done except RESULT.md: 5 codec test files (232 tests incl. 3 samples + 44 fixtures), editor browser project (8 tests) green, tsc clean
+- [U2] 19:44 U2 complete: S5 RESULT.md written (byte-identical); test:roundtrip 229 green, test:editor 8 green, tsc clean
+- [U8] 19:47 done: tsc clean, 90 web tests green (34 in annotate), hand-verified in browser; harness removed
+- [U6] 19:48 read all sources, starting shell + editor files
+- [U6] 19:52 all editor/shell files written, running tsc
+- [U6] 19:59 browser checks pass: samples byte-identical, input rules, upload/paste/drop, banners, quick reload; running test/tsc/build
+- [U6] 20:00 done: tsc clean, 95 web tests green, build ok, processes stopped
+- [U8] 21:03 reviewer fixes done: shared per-key write chain, dispose drops pending, keepalive flush on hide, inert+focus return, size check, compose fail placeholder, gesture clamp, nits; tsc clean, web tests 102 pass
+- [U2] 21:06 review fixes S1-S7, N1, N7, N8, N12 done: 259 codec tests, 8 editor tests, tsc clean
+- [U6] 21:09 review fixes started (1-6 + nits)
+- [U6] 21:15 review fixes 1-6 + nits done and re-verified in browser; tsc clean, 108 web tests, build ok
+- [opus] 21:38 hand test on sample 03 via npm start: paste image, 3 mosaic blurs + rect + arrow + text, crop, reload, reopen, move label, reset crop: all persisted; originals and other docs byte-identical

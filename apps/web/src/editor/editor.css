@@ -1,0 +1,421 @@
+/* Prose styles for the editable document. Scoped to .snap-prose (set on the ProseMirror root). */
+
+.snap-prose {
+  outline: none;
+  font-size: 1rem;
+  line-height: 1.72;
+  color: var(--ink);
+  min-height: 60vh;
+  caret-color: var(--accent);
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.snap-prose > :first-child {
+  margin-top: 0;
+}
+
+.snap-prose p {
+  margin: 0 0 1em;
+}
+
+/* Headings: a calm scale, tight tracking on the big ones. */
+.snap-prose h1,
+.snap-prose h2,
+.snap-prose h3,
+.snap-prose h4,
+.snap-prose h5,
+.snap-prose h6 {
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--ink);
+  margin: 1.9em 0 0.55em;
+  scroll-margin-top: 1rem;
+}
+.snap-prose h1 {
+  font-size: 2.05rem;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  margin: 0 0 0.6em;
+}
+.snap-prose h2 {
+  font-size: 1.45rem;
+  letter-spacing: -0.015em;
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+.snap-prose h3 {
+  font-size: 1.14rem;
+  letter-spacing: -0.008em;
+}
+.snap-prose h4 {
+  font-size: 1rem;
+}
+.snap-prose h5,
+.snap-prose h6 {
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.snap-prose strong {
+  font-weight: 650;
+}
+
+.snap-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 0.18em;
+  cursor: text;
+}
+.snap-prose a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Lists */
+.snap-prose ul,
+.snap-prose ol {
+  margin: 0 0 1em;
+  padding-left: 1.55em;
+}
+.snap-prose ul {
+  list-style: disc;
+}
+.snap-prose ul ul {
+  list-style: circle;
+}
+.snap-prose ol {
+  list-style: decimal;
+}
+.snap-prose li {
+  margin: 0.28em 0;
+  padding-left: 0.2em;
+}
+.snap-prose li > p {
+  margin: 0 0 0.4em;
+}
+.snap-prose li > p:last-child {
+  margin-bottom: 0;
+}
+.snap-prose li > ul,
+.snap-prose li > ol {
+  margin: 0.3em 0 0.2em;
+}
+.snap-prose li::marker {
+  color: var(--ink-faint);
+}
+
+/* Task list: a real, clickable checkbox. */
+.snap-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.2em;
+}
+.snap-prose ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+  padding-left: 0;
+}
+.snap-prose ul[data-type='taskList'] > li > label {
+  flex: none;
+  margin-top: 0.42em;
+  user-select: none;
+  display: inline-flex;
+}
+.snap-prose ul[data-type='taskList'] > li > label input[type='checkbox'] {
+  appearance: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 5px;
+  background: var(--paper);
+  cursor: pointer;
+  display: grid;
+  place-content: center;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+.snap-prose ul[data-type='taskList'] > li > label input[type='checkbox']:hover {
+  border-color: var(--accent);
+}
+.snap-prose ul[data-type='taskList'] > li > label input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.snap-prose ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after {
+  content: '';
+  width: 0.3rem;
+  height: 0.6rem;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.snap-prose ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+.snap-prose ul[data-type='taskList'] > li[data-checked='true'] > div {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-strong);
+}
+
+/* Blockquote */
+.snap-prose blockquote {
+  margin: 1.3em 0;
+  padding: 0.15em 0 0.15em 1.1em;
+  border-left: 3px solid var(--line-strong);
+  color: var(--ink-soft);
+}
+.snap-prose blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+.snap-prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 2.2em 0;
+}
+
+/* Inline code and code blocks */
+.snap-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 0.1em 0.34em;
+}
+.snap-prose pre {
+  position: relative;
+  margin: 1.2em 0;
+  padding: 1rem 1.15rem;
+  background: #f6f6f4;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.65;
+  tab-size: 2;
+}
+.snap-prose pre code {
+  font-size: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  white-space: pre;
+}
+.snap-prose pre[data-language]::before {
+  content: attr(data-language);
+  position: absolute;
+  top: 0.4rem;
+  right: 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  color: var(--ink-faint);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Tables */
+.snap-prose .tableWrapper {
+  margin: 1.3em 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.snap-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  margin: 0;
+}
+.snap-prose th,
+.snap-prose td {
+  position: relative;
+  min-width: 5rem;
+  padding: 0.55rem 0.8rem;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  text-align: left;
+}
+.snap-prose th:last-child,
+.snap-prose td:last-child {
+  border-right: 0;
+}
+.snap-prose tr:last-child td {
+  border-bottom: 0;
+}
+.snap-prose th {
+  background: var(--wash);
+  font-weight: 600;
+  color: var(--ink);
+}
+.snap-prose td[align='center'],
+.snap-prose th[align='center'] {
+  text-align: center;
+}
+.snap-prose td[align='right'],
+.snap-prose th[align='right'] {
+  text-align: right;
+}
+.snap-prose th > p,
+.snap-prose td > p {
+  margin: 0;
+}
+.snap-prose .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+
+/* Images */
+.snap-prose .image-node {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+.snap-prose p > .image-node:first-child:nth-last-child(-n + 3) {
+  display: block;
+  width: 100%;
+}
+.snap-prose p:has(> .image-node) {
+  margin: 1.3em 0;
+}
+.image-view {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  border-radius: 10px;
+}
+.image-view .snap-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgb(20 20 20 / 4%);
+  background: var(--paper);
+  cursor: pointer;
+}
+.image-view.is-selected .snap-image {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.image-view .image-edit {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.3rem 0.65rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(27 29 33 / 82%);
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(-2px);
+  transition:
+    opacity 0.14s,
+    transform 0.14s;
+  backdrop-filter: blur(4px);
+}
+.image-view:hover .image-edit,
+.image-view.is-selected .image-edit,
+.image-view .image-edit:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+.image-view .image-edit:hover {
+  background: rgb(27 29 33 / 94%);
+}
+
+/* Upload placeholder, inserted as a widget while the file is on its way. */
+.upload-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.8rem;
+  margin: 0 0.15rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--wash);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  user-select: none;
+}
+.upload-placeholder::before {
+  content: '';
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: snap-spin 0.8s linear infinite;
+}
+
+/* Raw markdown the editor keeps verbatim but does not understand. */
+.raw-view {
+  display: block;
+  position: relative;
+  margin: 1.1em 0;
+  padding: 0.7rem 1rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: repeating-linear-gradient(135deg, #fafaf9, #fafaf9 8px, #f5f5f3 8px, #f5f5f3 16px);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  user-select: none;
+}
+.raw-view .raw-tag {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.raw-inline {
+  display: inline;
+  padding: 0.05em 0.35em;
+  border: 1px dashed var(--line-strong);
+  border-radius: 5px;
+  background: #f5f5f3;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  user-select: none;
+}
+.ProseMirror-selectednode > .raw-view,
+.ProseMirror-selectednode.raw-inline,
+.ProseMirror-selectednode > .raw-inline {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.snap-prose .ProseMirror-gapcursor::after {
+  border-top-color: var(--ink);
+}

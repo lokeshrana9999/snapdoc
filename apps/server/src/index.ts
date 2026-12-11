@@ -1,0 +1,29 @@
+/** Boot: DATA_DIR (default <repo>/data), PORT (default 3000), samples seeded from <repo>/assignment/samples. */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildApp } from './app.js';
+import { resolveDataDir } from './config.js';
+
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+
+const dataDir = resolveDataDir(process.env.DATA_DIR, repoRoot);
+const port = Number(process.env.PORT ?? 3000);
+const host = process.env.HOST ?? '127.0.0.1';
+
+const app = buildApp({
+  dataDir,
+  seedDir: path.join(repoRoot, 'assignment', 'samples'),
+  webDist: path.join(repoRoot, 'apps', 'web', 'dist'),
+  logger: true,
+});
+
+const shutdown = (): void => {
+  void app.close().then(() => process.exit(0));
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+app.listen({ port, host }).catch((err: unknown) => {
+  app.log.error(err);
+  process.exit(1);
+});

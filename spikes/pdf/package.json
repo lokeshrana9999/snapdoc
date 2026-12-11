@@ -1,0 +1,13 @@
+{
+  "name": "snapdoc-spike-pdf",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "S1 + S2 research spikes (throwaway)",
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "marked": "*",
+    "pdfjs-dist": "6.5.438",
+    "playwright": "1.66.0"
+  }
+}
