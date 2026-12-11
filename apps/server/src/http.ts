@@ -39,6 +39,7 @@ const DOMAIN_STATUS: Record<DomainErrorCode, number> = {
   invalid_body: 400,
   invalid_edit_layer: 400,
   source_mismatch: 422,
+  unexportable_edit: 422,
   crop_out_of_bounds: 422,
   payload_too_large: 413,
   image_too_large: 413,

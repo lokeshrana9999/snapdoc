@@ -6,3 +6,4 @@ data/
 *.log
 # extracted copy lives in assignment/samples/
 assignment/markdown-editor-samples.zip
+/apps/server/test/out/

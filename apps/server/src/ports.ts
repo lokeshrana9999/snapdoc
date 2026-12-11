@@ -114,7 +114,8 @@ export interface RenderImage {
   height: number;
   sha256: string;
   layer: EditLayer | null;
-  bytes: () => Promise<Buffer>;
+  /** The renderer aborts the signal when it gives up on the render (deadline). */
+  bytes: (signal?: AbortSignal) => Promise<Buffer>;
 }
 
 export interface RenderOptions {
@@ -129,6 +130,7 @@ export interface RenderedPdf {
 export interface Renderer {
   /** Render a PDF from the supplied content, images and options. */
   renderPdf(input: RenderInput): Promise<RenderedPdf>;
+  close?(): Promise<void>;
 }
 
 export type JobState = 'queued' | 'rendering' | 'done' | 'failed' | 'canceled';

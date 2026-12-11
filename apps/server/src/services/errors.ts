@@ -3,6 +3,7 @@ export type DomainErrorCode =
   | 'invalid_body'
   | 'invalid_edit_layer'
   | 'source_mismatch'
+  | 'unexportable_edit'
   | 'crop_out_of_bounds'
   | 'payload_too_large'
   | 'image_too_large'

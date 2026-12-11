@@ -18,7 +18,9 @@
     "test:roundtrip": "npm run test:roundtrip -w @snapdoc/markdown",
     "test:compositor": "npm run test:compositor -w @snapdoc/annotate",
     "test:parity": "npm run test:parity -w @snapdoc/annotate",
-    "test:server": "npm run test -w @snapdoc/server"
+    "test:server": "npm run test -w @snapdoc/server",
+    "test:pdf": "npm run test:pdf -w @snapdoc/server",
+    "test:pagination": "npm run test:pagination -w @snapdoc/server"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
