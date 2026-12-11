@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync }
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ClaudeCliAdapter,
   ClaudeStreamParser,
@@ -15,6 +15,9 @@ import {
 } from '../src/adapters/ai-claude-cli.js';
 import { liveProcessCount } from '../src/adapters/process-runner.js';
 import { AiError, type AiChunk, type AiRequest } from '../src/ports.js';
+
+// Each test spawns real child processes; leave room above the request timeouts below.
+vi.setConfig({ testTimeout: 45_000 });
 
 const FAKE = fileURLToPath(new URL('./fixtures/ai/fake-claude.mjs', import.meta.url));
 const recordingLines = (name: string) =>
@@ -75,7 +78,9 @@ const request = (over: Partial<AiRequest> = {}): AiRequest => ({
   model: 'haiku',
   system: 'You edit prose.',
   user: 'Open settings and then you should select the security tab.',
-  timeouts: { firstByteMs: 5000, idleMs: 5000, totalMs: 20000 },
+  // Generous: under `npm test` every server test file runs at once and a fake-claude start can
+  // take several seconds on Windows. Tests about timeouts pass their own small values.
+  timeouts: { firstByteMs: 15_000, idleMs: 15_000, totalMs: 30_000 },
   ...over,
 });
 
