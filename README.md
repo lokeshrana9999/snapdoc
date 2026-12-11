@@ -53,7 +53,7 @@ Then, in a document at http://127.0.0.1:3000:
 4. Read the preview (original and a 5-step list), then **Accept**. The paragraph is now a real numbered list.
 5. Edit a step, then press Ctrl+Z (undoes your edit) and Ctrl+Z again (the original paragraph is back).
 
-The ordinary `npm install && npm start` path is unchanged. `npm run verify` and the test suites inject the same recorded fake and never call a real agent.
+The ordinary `npm install && npm start` path is unchanged. `npm run verify` forces `AI_ADAPTER=none`, and only the AI browser suite injects a fake adapter (scripted replies, plus the recorded demo), so the tests never call a real agent.
 
 ## Tests
 
