@@ -5,13 +5,14 @@ Derived from [ambitious-plan.md](ambitious-plan.md) (section numbers below point
 ```
 P0 (must be flawless)                      P1 (ships after freeze)
 ---------------------                      -----------------------
-0 spikes+scaffold                          5 version history
+0 spikes+scaffold                          4.5 inline AI (markdown)
+                                           5 version history
    |                                       6 smart redaction + tools
    +--> 1 markdown editor --+              7 editor craft + Trupeer look
    |                        +--> 3 PDF --> 4 queue + verify
    +--> 2 screenshot editor-+                 | tag p0-complete
                                               v
-                                   5, 6, 7 in parallel --> 8 submit
+                                   4.5 inline AI --> 5, 6, 7 in parallel --> 8 submit
 ```
 
 Rule: no P1 phase starts until tag `p0-complete` exists (target Sun 13:00). Phases 1 and 2 run as two parallel agent tracks joined by `packages/contracts`.
@@ -78,6 +79,20 @@ Goal: async, concurrent, recoverable exports, and one command that proves every 
 - `npm run verify`: round-trip, compositor, parity, pdf, pagination, determinism, load (20 exports while saving), chaos, e2e; prints a pass/fail table per brief line.
 
 Done when: `npm run verify` fully green; tag `p0-complete` pushed.
+
+## Phase 4.5: inline AI in the markdown editor (Sun, ~5.25 h, max 5.75 h, P1)
+
+Goal: selection AI in the markdown editor through the user's signed-in Claude CLI, every change previewed and accepted, one Ctrl+Z per change; core app unchanged without an agent. Detail and decisions: [ai-inline-plan.md](ai-inline-plan.md). Added 2026-12-12; not in the ambitious plan, which had rejected LLM features.
+
+- Cancellation probe and restricted-environment fixture (event shapes and auth already verified, probe P6).
+- Core: `AiPort`, Claude CLI adapter (isolation flags, `apiKeySource: "none"` check, stdin only, `shell: false`), fake adapter, limiter, guard, `/api/ai/status` + `/api/ai/run` (SSE), process cleanup, tests.
+- Toolbar AI button: Rewrite, Shorten, Fix grammar on eligible prose selections; review card outside the editor; validated inline replacement; `closeHistory` undo isolation; stale-run handling.
+- Turn into steps: one whole paragraph becomes a native ordered list; codec round-trip and undo tests.
+- Status chip with sign-in (copy command always; in-app launch only if the 10-minute probe passes).
+- Labelled README demo (`AI_ADAPTER=fake`) and an end-to-end regression check.
+- Below the line: shim path for other agents, Ask, cursor pill and Continue writing, Explain, `/ai`, live smoke suite.
+
+Done when: Turn into steps and the three inline actions pass their e2e on the fake (Accept, Discard, stale run, one-step undo, persistence); `AI_ADAPTER=none` shows no AI UI; `npm run verify` stays green and never calls a real agent; a manual live smoke against the real CLI is recorded.
 
 ## Phase 5: version history (Sun afternoon, ~3 h, P1)
 

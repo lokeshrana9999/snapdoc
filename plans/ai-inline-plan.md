@@ -2,7 +2,7 @@
 
 Written 2026-12-12. Revised after candidate approval and implementation review: Astra (`gpt-6.3-astra`) reviewed the approved plan (`plans/ai-inline/astra_raw.md`, verbatim: section A has 16 findings, section B the deltas), and Claude checked its claims against the repo and the CLI before adopting its refined plan below. Checks: `closeHistory` exists in `prosemirror-history` 1.5.3 and is re-exported by `@tiptap/pm/history`; `Toolbar.tsx` already keeps the selection with `onMouseDown` + `preventDefault`; the plain-text production argv was probed (P6 in `plans/ai-inline/cli-probes.md`). Previous approved version: commit `bceb11c`.
 
-**Status:** Direction approved by the candidate on 2026-12-12 (markdown editor only, slotted between phases 5 and 6, after `p0-complete`). **This refined revision awaits the candidate's approval.** No product code written yet.
+**Status:** Approved by the candidate on 2026-12-12, refined revision included. Built as **phase 4.5**: right after `p0-complete`, before phase 5 (history). No product code written yet.
 
 The candidate's original decisions remain in force. This revision narrows the editing contract, strengthens the release gates and adds one documentation-specific action.
 
@@ -16,7 +16,7 @@ Prior material includes `plans/ai-inline/neon_raw.md` and the Windows CLI probes
 - AI has no save endpoint, document repository access, version creation logic or PDF integration. Accepted edits enter the existing editor save loop.
 - No keys or direct paid API integrations. Claude runs through the user's existing CLI sign-in and may consume their plan allowance. Selected text is sent to Claude.
 - With no working agent, the editor retains its existing behaviour. Only the optional status chip offers setup guidance.
-- Target **5.25 h**, maximum **5.75 h**, after the P0 gate and phase 5. The feature is expendable if the submission schedule tightens.
+- Target **5.25 h**, maximum **5.75 h**, as phase 4.5, after the P0 gate and before phase 5. The feature is expendable if the submission schedule tightens.
 
 The reviewer demo should take approximately 30 seconds in fake mode.
 
@@ -872,7 +872,7 @@ A permanent automated live suite is below the line and requires `SNAPDOC_LIVE_AI
 
 ## 10. Cut list (value per hour)
 
-Gate: `p0-complete` exists and phase 5 has landed. Preserve the approved insertion point before phase 6. Monday's three hours of phase 8 remain protected.
+Gate: `p0-complete` exists. This is phase 4.5 and runs before phase 5. Monday's three hours of phase 8 remain protected.
 
 | Rank | Item | Hours | Cumulative |
 | --- | --- | ---: | ---: |
@@ -906,7 +906,7 @@ The estimates assume existing editor history, codec and test infrastructure are 
 
 ### Shrink rule
 
-If `p0-complete` slips past Sunday 15:00, or phase 5 consumes the available buffer, prioritise the safe inline pipeline, copy-command setup and labelled demo. Omit structural conversion when necessary.
+If `p0-complete` slips past Sunday 15:00, prioritise the safe inline pipeline, copy-command setup and labelled demo. Omit structural conversion when necessary.
 
 If the core pipeline cannot be verified, ship without AI.
 
@@ -933,7 +933,7 @@ Never reduce P0 coverage, the load script, the submission note, the fresh-clone 
 
 | # | Decision |
 | --- | --- |
-| 1 | Markdown editor only. Placement between phase 5 and phase 6, after `p0-complete`, approved 2026-12-12 |
+| 1 | Markdown editor only. Built as phase 4.5: after `p0-complete`, before phase 5 (set 2026-12-12, replacing the earlier slot between phases 5 and 6) |
 | 2 | Independent POST streamed as SSE, separate from `/api/events` |
 | 3 | `haiku` by default, `sonnet` for later long Ask instructions, server-side `AI_MODEL` override |
 | 4 | Two running requests, two queued, `429` beyond capacity |
