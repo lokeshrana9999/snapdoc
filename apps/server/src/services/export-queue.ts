@@ -187,7 +187,7 @@ export class ExportQueue implements JobQueue {
       await files.write(job.cacheKey, pdf.bytes);
       if (this.stopped) return;
       this.publish(store.complete(job.id, {
-        pages: pdf.pages, bytes: pdf.bytes.length, pdfSha: sha256(pdf.bytes), renderMs,
+        pages: pdf.pages, bytes: pdf.bytes.length, pdfSha: pdf.sha256 ?? sha256(pdf.bytes), renderMs,
       }, clock.now().toISOString()));
     } catch (error) {
       // After stop the store may be closed; the job stays rendering and is requeued on next start.

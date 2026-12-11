@@ -252,8 +252,13 @@ export const HealthSchema = z.object({
     concurrency: z.number().int().positive(),
     maxQueued: z.number().int().positive(),
   }),
-  /** Event-loop delay over the last sampling window, in ms. */
+  /** Event-loop delay over the last sampling window (since the previous health call), in ms. */
   eventLoopLagMs: z.object({ p50: z.number(), p99: z.number(), max: z.number() }),
+  /**
+   * Event-loop delay since the last mark, in ms. `GET /api/health?markLag=1` starts a new mark
+   * after reporting the old one; the load suite uses it to measure p99 over its run.
+   */
+  eventLoopLagSinceMarkMs: z.object({ p50: z.number(), p99: z.number(), max: z.number() }),
   browser: z.object({
     /** idle: not launched yet; up: connected; down: last launch failed or it disconnected. */
     state: z.enum(['idle', 'up', 'down']),

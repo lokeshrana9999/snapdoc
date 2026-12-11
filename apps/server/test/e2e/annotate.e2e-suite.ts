@@ -24,6 +24,16 @@ interface Rect {
 }
 const rectsOf = (layer: EditLayer | null): Rect[] => (layer?.items ?? []).filter((i): i is Rect & EditLayer['items'][number] => i.type === 'rect');
 
+/** Poll the stored layer until some rectangle satisfies `ok`. */
+async function waitForRect(load: () => Promise<EditLayer | null>, ok: (rect: Rect) => boolean, timeout = 15_000): Promise<void> {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (rectsOf(await load()).some(ok)) return;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error('the stored edit layer never showed the expected rectangle');
+}
+
 /** Open the image editor from the document and wait for the stage to be ready. */
 async function openImageEditor(page: Page): Promise<Locator> {
   await editor(page).locator(`.image-view[data-image-name="${IMAGE}"] [role="button"]`).first().click();
@@ -32,8 +42,25 @@ async function openImageEditor(page: Page): Promise<Locator> {
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });
   // The tool rail only shows with the loaded editor; the layout has to settle before drawing.
   await dialog.getByRole('button', { name: /^Rectangle/ }).waitFor();
-  await page.waitForTimeout(300);
+  await stageSettled(dialog);
   return dialog;
+}
+
+/** Poll the stage's bounding box until three consecutive reads (50 ms apart) agree: the layout stopped moving. */
+async function stageSettled(dialog: Locator, timeout = 10_000): Promise<void> {
+  const stage = dialog.locator('.konvajs-content').first();
+  const deadline = Date.now() + timeout;
+  let previous = '';
+  let stable = 0;
+  while (Date.now() < deadline) {
+    const box = await stage.boundingBox();
+    const key = box ? `${box.x},${box.y},${box.width},${box.height}` : '';
+    stable = key !== '' && key === previous ? stable + 1 : 0;
+    if (stable >= 2) return;
+    previous = key;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('the image editor stage never stopped moving');
 }
 
 /** Screen points of a drag across the middle of the stage. */
@@ -91,7 +118,8 @@ describe('image editor', () => {
     const middle = { x: (again.from.x + again.to.x) / 2, y: (again.from.y + again.to.y) / 2 };
     await drag(page, middle, { x: middle.x + 80, y: middle.y + 50 });
     await dialog.getByRole('button', { name: /^Delete/ }).waitFor(); // selected after the click
-    await dialog.getByText('Saved', { exact: true }).waitFor();
+    // Wait for the move itself to reach the server (the "Saved" badge is shown from load, so it proves nothing).
+    await waitForRect(() => e2e.getEdit(DOC3, IMAGE), (r) => r.id === drawn[0]!.id && r.box.x > first.x + 20);
     await closeEditor(dialog);
 
     const moved = rectsOf(await e2e.getEdit(DOC3, IMAGE));

@@ -1,23 +1,38 @@
 import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
-import type { Clock, Ids, LagMonitor } from '../ports.js';
+
+type IntervalHistogram = ReturnType<typeof monitorEventLoopDelay>;
+import type { Clock, Ids, LagMonitor, LagStats } from '../ports.js';
 
 export const systemClock: Clock = { now: () => new Date() };
 export const cryptoIds: Ids = { uuid: randomUUID };
 
-/** Event-loop delay from perf_hooks, sampled every 10 ms; each sample() reads and resets the window. */
+const ms = (ns: number) => Math.round((Number.isFinite(ns) ? ns : 0) / 1e4) / 100;
+const stats = (h: IntervalHistogram): LagStats => ({ p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max) });
+
+/**
+ * Event-loop delay from perf_hooks, sampled every 10 ms. Two histograms: a window that each
+ * sample() reads and resets, and a since-mark one for whole-run percentiles.
+ * Values include the OS timer tick (15.6 ms on Windows): an idle process reads about that much.
+ */
 export function nodeLagMonitor(): LagMonitor & { stop(): void } {
-  const histogram = monitorEventLoopDelay({ resolution: 10 });
-  histogram.enable();
-  const ms = (ns: number) => Math.round((Number.isFinite(ns) ? ns : 0) / 1e4) / 100;
+  const window = monitorEventLoopDelay({ resolution: 10 });
+  const run = monitorEventLoopDelay({ resolution: 10 });
+  window.enable();
+  run.enable();
   return {
     sample() {
-      const out = { p50: ms(histogram.percentile(50)), p99: ms(histogram.percentile(99)), max: ms(histogram.max) };
-      histogram.reset();
+      const out = stats(window);
+      window.reset();
       return out;
     },
+    sinceMark: () => stats(run),
+    mark() {
+      run.reset();
+    },
     stop() {
-      histogram.disable();
+      window.disable();
+      run.disable();
     },
   };
 }

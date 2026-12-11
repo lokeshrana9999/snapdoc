@@ -3,7 +3,7 @@
  * and the two-tab conflict.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { caretToEnd, DOC1, DOC2, editor, makePng, openDoc, saved, startE2E, waitForMarkdown, type E2E } from './harness.js';
+import { caretToEnd, DOC1, DOC2, DOC3, editor, makePng, openDoc, saved, startE2E, waitForMarkdown, type E2E } from './harness.js';
 
 let e2e: E2E;
 beforeAll(async () => {
@@ -82,14 +82,16 @@ describe('editor', () => {
   });
 
   it('a second tab with a stale revision gets the conflict banner and can take the other text', async () => {
+    // DOC3 is touched by no other test in this file (test 2 puts an image at the end of DOC2),
+    // and it ends in a list item, so the caret at the end is in text.
     const a = await e2e.newPage();
-    await openDoc(e2e, a, DOC2);
+    await openDoc(e2e, a, DOC3);
     const b = await e2e.newTab(a);
-    await openDoc(e2e, b, DOC2);
+    await openDoc(e2e, b, DOC3);
 
     await caretToEnd(a);
     await a.keyboard.type(' TAB-A-EDIT');
-    await waitForMarkdown(e2e, DOC2, (m) => m.includes('TAB-A-EDIT'));
+    await waitForMarkdown(e2e, DOC3, (m) => m.includes('TAB-A-EDIT'));
     await saved(a);
 
     await caretToEnd(b);
@@ -103,10 +105,11 @@ describe('editor', () => {
 
     await useTheirs.click();
     await banner.waitFor({ state: 'detached' });
-    await editor(b).getByText('TAB-A-EDIT').waitFor();
+    // A task-list item matches on more than one element, so take the first.
+    await editor(b).getByText('TAB-A-EDIT').first().waitFor();
     expect(await editor(b).innerText()).not.toContain('TAB-B-EDIT');
 
-    const stored = (await e2e.getDoc(DOC2)).markdown;
+    const stored = (await e2e.getDoc(DOC3)).markdown;
     expect(stored).toContain('TAB-A-EDIT');
     expect(stored).not.toContain('TAB-B-EDIT');
   });

@@ -2,13 +2,13 @@
  * Shared set-up for the browser suites: the real server (buildApp) on an ephemeral port,
  * serving the BUILT web app, driven by headless Chromium through the playwright library.
  */
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createCanvas } from '@napi-rs/canvas';
 import type { DocDetail, EditLayer } from '@snapdoc/contracts';
-import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { buildApp } from '../../src/app.js';
 
 export const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -34,20 +34,57 @@ export interface E2E {
   close(): Promise<void>;
 }
 
-/** Boot the app on a fresh data dir and launch Chromium. Call from beforeAll. */
-export async function startE2E(): Promise<E2E> {
-  if (!existsSync(path.join(WEB_DIST, 'index.html'))) {
+/** rmSync that survives Windows EBUSY/EPERM from Defender or the indexer touching fresh files. */
+export const removeDir = (dir: string): void => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+
+/** Newest mtime (ms) of any file under `dir`. */
+function newestMtime(dir: string): number {
+  let newest = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    newest = Math.max(newest, entry.isDirectory() ? newestMtime(full) : statSync(full).mtimeMs);
+  }
+  return newest;
+}
+
+/** The suites run against the BUILT web app; refuse to run against a build older than its sources. */
+function assertWebBuildFresh(): void {
+  const index = path.join(WEB_DIST, 'index.html');
+  if (!existsSync(index)) {
     throw new Error(`apps/web/dist/index.html is missing: run "npm run build" (npm run build -w @snapdoc/web) first. Looked in ${WEB_DIST}`);
   }
-  const dataDir = mkdtempSync(path.join(tmpdir(), 'snapdoc-e2e-'));
-  const app = buildApp({ dataDir, seedDir: SEED_DIR, webDist: WEB_DIST, logger: false });
-  await app.listen({ port: 0, host: '127.0.0.1' });
-  const address = app.server.address();
-  if (!address || typeof address === 'string') throw new Error('server did not bind a TCP port');
-  const baseUrl = `http://127.0.0.1:${address.port}`;
-  const browser = await chromium.launch({ headless: true });
-  const contexts: BrowserContext[] = [];
+  const src = path.join(REPO_ROOT, 'apps', 'web', 'src');
+  if (existsSync(src) && newestMtime(src) > statSync(index).mtimeMs) {
+    throw new Error('web build is stale: run npm run build -w @snapdoc/web');
+  }
+}
 
+type App = ReturnType<typeof buildApp>;
+
+/** Boot the app on a fresh data dir and launch Chromium. Call from beforeAll. */
+export async function startE2E(): Promise<E2E> {
+  assertWebBuildFresh();
+  const dataDir = mkdtempSync(path.join(tmpdir(), 'snapdoc-e2e-'));
+  let app: App | undefined;
+  let browser: Browser | undefined;
+  try {
+    app = buildApp({ dataDir, seedDir: SEED_DIR, webDist: WEB_DIST, logger: false });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const address = app.server.address();
+    if (!address || typeof address === 'string') throw new Error('server did not bind a TCP port');
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    browser = await chromium.launch({ headless: true });
+    return makeE2E(baseUrl, dataDir, app, browser);
+  } catch (error) {
+    // No handle was returned, so afterAll cannot clean up: do it here and keep the original error.
+    await browser?.close().catch(() => undefined);
+    await app?.close().catch(() => undefined);
+    removeDir(dataDir);
+    throw error;
+  }
+}
+
+function makeE2E(baseUrl: string, dataDir: string, app: App, browser: Browser): E2E {
   const getJson = async <T>(url: string): Promise<T | null> => {
     const res = await fetch(`${baseUrl}${url}`, { cache: 'no-store' });
     if (res.status === 404) return null;
@@ -61,7 +98,6 @@ export async function startE2E(): Promise<E2E> {
     browser,
     async newPage() {
       const context = await browser.newContext({ viewport: VIEWPORT, acceptDownloads: true });
-      contexts.push(context);
       context.setDefaultTimeout(20_000);
       const page = await context.newPage();
       watchErrors(page);
@@ -79,9 +115,11 @@ export async function startE2E(): Promise<E2E> {
     },
     getEdit: (id, name) => getJson<EditLayer>(`/api/docs/${id}/edits/${name}`),
     async close() {
-      await browser.close().catch(() => undefined);
-      await app.close().catch(() => undefined);
-      rmSync(dataDir, { recursive: true, force: true });
+      const errors: unknown[] = [];
+      await browser.close().catch((e: unknown) => errors.push(e));
+      await app.close().catch((e: unknown) => errors.push(e));
+      removeDir(dataDir);
+      if (errors.length > 0) throw errors[0];
     },
   };
 }

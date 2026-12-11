@@ -141,7 +141,9 @@ export async function startServer(dataDir: string, env: Record<string, string> =
   const log: WriteStream = createWriteStream(logFile);
   const child = fork(SERVER_ENTRY, [], {
     cwd: REPO_ROOT,
-    execArgv: ['--import', 'tsx'],
+    // SNAPDOC_PROOF_PROFILE_DIR=<dir> writes a CPU profile of the server (for lag investigations).
+    execArgv: ['--import', 'tsx', ...(process.env.SNAPDOC_PROOF_PROFILE_DIR
+      ? ['--cpu-prof', `--cpu-prof-dir=${process.env.SNAPDOC_PROOF_PROFILE_DIR}`] : [])],
     silent: true,
     env: { ...process.env, DATA_DIR: dataDir, PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'production', ...env },
   });

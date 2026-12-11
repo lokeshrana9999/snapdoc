@@ -15,6 +15,7 @@ const app = buildApp({
   seedDir: path.join(repoRoot, 'assignment', 'samples'),
   webDist: path.join(repoRoot, 'apps', 'web', 'dist'),
   logger: true,
+  warmRenderer: process.env.SNAPDOC_WARM_RENDERER !== '0',
 });
 
 const shutdown = (): void => {

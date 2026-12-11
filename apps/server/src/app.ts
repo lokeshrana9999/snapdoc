@@ -7,7 +7,7 @@ import { FsDocFiles } from './adapters/fs-doc-files.js';
 import { FsExportFiles } from './adapters/fs-export-files.js';
 import { FsImageFiles } from './adapters/fs-image-files.js';
 import { MemoryEventStream } from './adapters/memory-event-stream.js';
-import { PlaywrightRenderer } from './adapters/playwright-renderer.js';
+import { WorkerRenderer } from './adapters/worker-renderer.js';
 import { SqliteJobStore } from './adapters/sqlite-job-store.js';
 import { SqliteRepo } from './adapters/sqlite-repo.js';
 import { cryptoIds, nodeLagMonitor, systemClock } from './adapters/system.js';
@@ -22,7 +22,7 @@ import { imageRoutes } from './routes/images.js';
 import { reconcileDocs } from './services/docs.js';
 import { versionRenderInput } from './services/export.js';
 import { ExportQueue, type ExportQueueOptions } from './services/export-queue.js';
-import { openDb } from './store/db.js';
+import { openDb, openJobsDb } from './store/db.js';
 
 export interface BuildAppOptions {
   dataDir: string;
@@ -36,6 +36,8 @@ export interface BuildAppOptions {
   renderer?: Renderer;
   /** Queue tuning; concurrency defaults to EXPORT_CONCURRENCY or 3. */
   queue?: ExportQueueOptions;
+  /** Start Chromium and the print pipeline at boot instead of on the first export. Default off. */
+  warmRenderer?: boolean;
 }
 
 /** JSON bodies carry markdown (up to 5M chars, up to 4 bytes each in UTF-8, plus escapes). */
@@ -54,10 +56,11 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
   installErrorHandling(app);
 
   const db = openDb(path.join(opts.dataDir, 'app.db'));
+  const jobsDb = openJobsDb(path.join(opts.dataDir, 'app.db'));
   const docsDir = path.join(opts.dataDir, 'docs');
   const queueOptions: ExportQueueOptions = { concurrency: envConcurrency(), ...opts.queue };
   const timeoutMs = queueOptions.timeoutMs ?? 60_000;
-  const renderer = opts.renderer ?? new PlaywrightRenderer({ deadlineMs: timeoutMs });
+  const renderer = opts.renderer ?? new WorkerRenderer({ deadlineMs: timeoutMs, warm: opts.warmRenderer });
   const base: Deps = {
     repo: new SqliteRepo(db),
     docs: new FsDocFiles(docsDir),
@@ -70,7 +73,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
   const exportFiles = new FsExportFiles(path.join(opts.dataDir, 'exports'));
   const lag = nodeLagMonitor();
   const queue = new ExportQueue({
-    store: new SqliteJobStore(db),
+    store: new SqliteJobStore(jobsDb),
     files: exportFiles,
     events,
     renderer,
@@ -91,6 +94,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
       await settled;
     } finally {
       lag.stop();
+      jobsDb.close();
       db.close();
     }
   });

@@ -71,3 +71,15 @@ export function openDb(file: string): Database.Database {
   db.exec(SCHEMA);
   return db;
 }
+
+/**
+ * A second connection to the same file for export job state, with synchronous = NORMAL (the
+ * pragma is per connection). In WAL mode that survives a process crash and skips the fsync per
+ * commit, which on a disk busy with Chromium output can stall the event loop for hundreds of ms.
+ * A power cut can lose the newest job rows: at worst a job re-renders. Documents keep FULL.
+ */
+export function openJobsDb(file: string): Database.Database {
+  const db = openDb(file);
+  db.pragma('synchronous = NORMAL');
+  return db;
+}

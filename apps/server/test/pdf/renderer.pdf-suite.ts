@@ -5,12 +5,14 @@ import type { Browser } from 'playwright';
 import { afterAll, expect, it } from 'vitest';
 import type { EditLayer } from '@snapdoc/contracts';
 import { PlaywrightRenderer, RenderTimeoutError } from '../../src/adapters/playwright-renderer.js';
+import { WorkerRenderer } from '../../src/adapters/worker-renderer.js';
 import type { RenderImage, RenderInput } from '../../src/ports.js';
 import { sha } from '../helpers.js';
 import { embeddedImages } from './check.js';
 
 const renderers: PlaywrightRenderer[] = [];
-afterAll(async () => { await Promise.all(renderers.map((renderer) => renderer.close())); });
+const workers: WorkerRenderer[] = [];
+afterAll(async () => { await Promise.all([...renderers, ...workers].map((renderer) => renderer.close())); });
 
 function renderer(deadlineMs?: number): PlaywrightRenderer {
   const created = new PlaywrightRenderer({ deadlineMs });
@@ -74,6 +76,16 @@ it.each([
   // The browser survives: the next render works and also leaves no context behind.
   expect((await created.renderPdf(input('after.png', null))).pages).toBe(1);
   expect(await openContexts(created)).toBe(0);
+});
+
+it.each([
+  ['in-process', () => renderer()],
+  ['worker-thread', () => { const created = new WorkerRenderer(); workers.push(created); return created; }],
+] as const)('refuses an image whose bytes no longer match its sha256 (%s renderer)', async (_label, make) => {
+  const swapped = Buffer.concat([white, Buffer.from('swapped')]);
+  const error = await make().renderPdf(input('swapped.png', null, async () => Buffer.from(swapped)))
+    .then(() => undefined, (rejection: unknown) => rejection);
+  expect(String((error as Error | undefined)?.message)).toContain('Image "swapped.png" changed during export');
 });
 
 function flattened(pdf: Buffer): Buffer {

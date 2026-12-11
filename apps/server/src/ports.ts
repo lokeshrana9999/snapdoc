@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime } from '@snapdoc/contracts';
 
 export interface DocRow {
@@ -105,6 +106,8 @@ export interface ImageFiles {
   writeIfAbsent(docId: string, name: string, bytes: Buffer): boolean;
   /** Read the bytes of an original previously resolved by find. */
   read(docId: string, name: string): Buffer;
+  /** Same as read, without blocking the event loop. */
+  readAsync(docId: string, name: string): Promise<Buffer>;
 }
 
 export interface Clock {
@@ -132,8 +135,22 @@ export interface RenderImage {
   height: number;
   sha256: string;
   layer: EditLayer | null;
-  /** The renderer aborts the signal when it gives up on the render (deadline). */
+  /**
+   * The original's bytes. Not verified: a Renderer must check them against `sha256` (use
+   * verifiedBytes) so a file swapped after the export was requested never reaches a PDF.
+   * The renderer aborts the signal when it gives up on the render (deadline). Each call returns
+   * a fresh Buffer the caller owns (a renderer may transfer it to another thread).
+   */
   bytes: (signal?: AbortSignal) => Promise<Buffer>;
+}
+
+/** An image's bytes, rejecting with a readable error if they no longer match its sha256. */
+export async function verifiedBytes(image: Pick<RenderImage, 'name' | 'sha256' | 'bytes'>, signal?: AbortSignal): Promise<Buffer> {
+  const bytes = await image.bytes(signal);
+  if (createHash('sha256').update(bytes).digest('hex') !== image.sha256) {
+    throw new Error(`Image "${image.name}" changed during export`);
+  }
+  return bytes;
 }
 
 export interface RenderOptions {
@@ -143,6 +160,8 @@ export interface RenderOptions {
 export interface RenderedPdf {
   bytes: Buffer;
   pages: number;
+  /** sha256 of bytes, when the renderer already computed it (off the event loop). */
+  sha256?: string;
 }
 
 export interface BrowserStatus {
@@ -278,7 +297,17 @@ export interface JobQueue {
 /** Event-loop delay of this process. */
 export interface LagMonitor {
   /** p50, p99 and max in ms over the window since the previous call. */
-  sample(): { p50: number; p99: number; max: number };
+  sample(): LagStats;
+  /** Stats since the last mark (or since start), without resetting them. */
+  sinceMark(): LagStats;
+  /** Start a new since-mark measurement (eg at the start of a load run). */
+  mark(): void;
+}
+
+export interface LagStats {
+  p50: number;
+  p99: number;
+  max: number;
 }
 
 export interface Deps {

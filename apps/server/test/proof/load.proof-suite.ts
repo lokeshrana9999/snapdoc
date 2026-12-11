@@ -43,7 +43,20 @@ it('20 forced exports finish cleanly while the editor keeps saving', async () =>
 
   const original = (await api.get<DocDetail>(`/api/docs/${DOC1}`)).body;
 
+  // 0. Idle baseline. A timer cannot fire sooner than the OS tick (15.6 ms on Windows by default),
+  // so an idle server already reads that much "lag"; the budget applies to the delay above it.
+  // Wait for the boot warm-up (Chromium + print pipeline, in the renderer worker) to finish first.
+  await waitFor('renderer warm-up', async () => ((await api.health()).body.browser.state === 'up' ? true : undefined), 60_000, 250);
+  // 'up' is reported once Chromium runs; give the rest of the warm-up (bundle, highlighter) a moment.
+  await sleep(1_000);
+  // Same statistic as the run measurement: since-mark p99 over ~1.5 s of idle.
+  await api.get<Health>('/api/health?markLag=1');
+  await sleep(1_500);
+  const lagBaseline = (await api.health()).body.eventLoopLagSinceMarkMs.p99;
+
   // 1. Accept every export first: all versions are committed before any save happens.
+  // The run's lag measurement starts here, so it covers the POST burst too.
+  await api.get<Health>('/api/health?markLag=1');
   const t0 = performance.now();
   const accepted = await Promise.all(Array.from({ length: EXPORTS }, (_, i) => api.startExport(DOCS[i % DOCS.length]!, true)));
   expect(new Set(accepted.map((job) => job.id)).size, 'forced exports are never deduplicated').toBe(EXPORTS);
@@ -89,6 +102,7 @@ it('20 forced exports finish cleanly while the editor keeps saving', async () =>
     await Promise.all([sampler, saver]);
   }
   const wallMs = performance.now() - t0;
+  const runLag = (await api.health()).body.eventLoopLagSinceMarkMs;
 
   // 4. Every job done, one hash per document, the file served matches the recorded hash.
   const failed = jobs.filter((job) => job.state !== 'done');
@@ -109,9 +123,15 @@ it('20 forced exports finish cleanly while the editor keeps saving', async () =>
   // 5. Measurements. Everything is collected before any assertion, so a failure still prints the table.
   const saveMs = saves.map((save) => save.ms);
   const saveP95 = percentile(saveMs, 95);
-  const samples = health.slice(1); // the first sample covers boot
+  const samples = health.slice(1); // the first sample's window began before the burst
   const lagP99Max = Math.max(...samples.map(({ health: h }) => h.eventLoopLagMs.p99));
+  // Plan section 6 budget: p99 of the event-loop delay over the whole run, above the idle tick.
+  const lagOverIdle = round(runLag.p99 - lagBaseline, 2);
   const lagMax = Math.max(...samples.map(({ health: h }) => h.eventLoopLagMs.max));
+  // Stall guard: the run p99 is one sample per timer firing, so a few long stalls barely move it.
+  // Also require that almost every 250 ms window stays within the budget.
+  const windowsOver = samples.filter(({ health: h }) => h.eventLoopLagMs.p99 - lagBaseline >= LAG_P99_BUDGET_MS).length;
+  const windowsOverShare = round(windowsOver / Math.max(1, samples.length), 3);
   const peakRunning = Math.max(...health.map(({ health: h }) => h.queue.running));
   const concurrency = health[0]!.health.queue.concurrency;
   const peakQueued = Math.max(...health.map(({ health: h }) => h.queue.queued));
@@ -126,7 +146,10 @@ it('20 forced exports finish cleanly while the editor keeps saving', async () =>
     wallTimeS: round(wallMs / 1000),
     renderMs: { p50: round(percentile(renderMs, 50), 0), p95: round(percentile(renderMs, 95), 0) },
     saves: { count: saves.length, p50Ms: round(percentile(saveMs, 50)), p95Ms: round(saveP95), maxMs: round(Math.max(...saveMs)) },
-    eventLoopLagMs: { p99Max: lagP99Max, max: lagMax, worstSamples: worstLag },
+    eventLoopLagMs: {
+      idleBaselineP99: lagBaseline, run: runLag, runP99OverIdle: lagOverIdle,
+      worstWindowP99: lagP99Max, max: lagMax, windowsOverBudget: windowsOver, windows: samples.length, worstSamples: worstLag,
+    },
     concurrency: { cap: concurrency, peakRunning, peakQueued },
     peakRssMb,
     browser: { pids: browserPids, launches },
@@ -144,7 +167,9 @@ it('20 forced exports finish cleanly while the editor keeps saving', async () =>
     `| total wall time | ${summary.wallTimeS} s |`,
     `| render ms p50 / p95 | ${summary.renderMs.p50} / ${summary.renderMs.p95} |`,
     `| saves (${summary.saves.count}) p50 / p95 / max ms | ${summary.saves.p50Ms} / ${summary.saves.p95Ms} / ${summary.saves.maxMs} |`,
-    `| event-loop lag p99 max / max ms | ${lagP99Max} / ${lagMax} |`,
+    `| event-loop lag over the run p50 / p99 / max ms (raw) | ${runLag.p50} / ${runLag.p99} / ${runLag.max} |`,
+    `| idle baseline p99 / run p99 over idle | ${lagBaseline} / ${lagOverIdle} ms (budget ${LAG_P99_BUDGET_MS}) |`,
+    `| worst 250 ms window p99 (raw) / windows over budget | ${lagP99Max} / ${windowsOver} of ${samples.length} |`,
     `| peak running / cap / peak queued | ${peakRunning} / ${concurrency} / ${peakQueued} |`,
     `| peak RSS | ${peakRssMb} MB |`,
     `| summary JSON | ${summaryFile} |`,
@@ -164,9 +189,9 @@ it('20 forced exports finish cleanly while the editor keeps saving', async () =>
   expect(saveP95, `save p95 ${round(saveP95)} ms`).toBeLessThan(100);
   expect(lastStored, 'the last save is what is stored').toBe(lastSaved);
   expect(samples.length).toBeGreaterThan(5);
-  // monitorEventLoopDelay reports delay including its 10 ms timer resolution: an idle server reads about 10.
-  // Soft, so a miss still reports the other assertions below it.
-  expect.soft(lagP99Max, `event-loop lag p99 (max over samples) ${lagP99Max} ms; worst: ${worstLag.join(' | ')}`).toBeLessThan(LAG_P99_BUDGET_MS);
+  // Budget on the delay above the idle baseline (timer tick). Soft, so a miss still reports the assertions below.
+  expect.soft(lagOverIdle, `run event-loop lag p99 ${runLag.p99} ms raw, ${lagOverIdle} ms over the idle ${lagBaseline} ms; worst windows: ${worstLag.join(' | ')}`).toBeLessThan(LAG_P99_BUDGET_MS);
+  expect.soft(windowsOverShare, `${windowsOver} of ${samples.length} 250 ms windows over the budget`).toBeLessThanOrEqual(0.1);
   expect(peakRunning, 'running jobs never exceed the cap').toBeLessThanOrEqual(concurrency);
   expect(peakRunning, 'the queue actually ran jobs in parallel').toBeGreaterThanOrEqual(2);
   expect(browserPids.length, 'a Chromium browser pid was reported').toBeGreaterThanOrEqual(1);

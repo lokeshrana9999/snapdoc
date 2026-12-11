@@ -22,6 +22,9 @@ interface Factory {
   make: () => Harness;
 }
 
+/** rmSync that survives Windows EBUSY/EPERM from Defender or the indexer holding fresh WAL files. */
+const removeDir = (dir: string): void => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+
 const factories: Factory[] = [
   { name: 'MemoryJobStore', make: () => ({ store: new MemoryJobStore(), close: () => undefined }) },
   {
@@ -33,7 +36,7 @@ const factories: Factory[] = [
         store: new SqliteJobStore(db),
         close: () => {
           db.close();
-          rmSync(dir, { recursive: true, force: true });
+          removeDir(dir);
         },
       };
     },
@@ -77,6 +80,14 @@ describe.each(factories)('JobStore contract: $name', ({ make }) => {
       store.insert(newJob('j1', { createdAt: t(3) }));
       expect(store.claimNext(t(3))?.id).toBe('j1');
     });
+
+    it('rejects a duplicate id and leaves the first job untouched', () => {
+      const first = store.insert(newJob('j1', { cacheKey: 'first' }));
+      expect(() => store.insert(newJob('j1', { cacheKey: 'second' }))).toThrow();
+      expect(() => store.insertCached(newJob('j1', { cacheKey: 'third' }), result(), t(1))).toThrow();
+      expect(store.get('j1')).toEqual(first);
+      expect(store.recent(10)).toHaveLength(1);
+    });
   });
 
   describe('insertCached', () => {
@@ -87,6 +98,12 @@ describe.each(factories)('JobStore contract: $name', ({ make }) => {
         pages: 4, bytes: 1234, pdfSha: 'a'.repeat(64), renderMs: null, createdAt: t(1), finishedAt: t(2),
       });
       expect(store.get('c1')).toEqual(job);
+    });
+
+    it('never carries a render time, even when the result has one (a cache hit did not render)', () => {
+      const job = store.insertCached(newJob('c1'), result({ renderMs: 250 }), t(1));
+      expect(job.renderMs).toBeNull();
+      expect(store.get('c1')?.renderMs).toBeNull();
     });
 
     it('is never claimed and not counted as active', () => {
@@ -132,6 +149,13 @@ describe.each(factories)('JobStore contract: $name', ({ make }) => {
       store.insert(newJob('t1', { createdAt: t(9) }));
       store.insert(newJob('t2', { createdAt: t(9) }));
       expect(store.recent(2).map((j) => j.id)).toEqual(['t2', 't1']);
+    });
+
+    it('orders by insertion, not by createdAt: a later insert with an earlier createdAt (clock step back) is newest', () => {
+      store.insert(newJob('late', { docId: 'doc-a', createdAt: t(0) }));
+      expect(store.recent(10).map((j) => j.id)).toEqual(['late', 'j4', 'j3', 'j2', 'j1']);
+      expect(store.recent(1).map((j) => j.id)).toEqual(['late']);
+      expect(store.recent(10, 'doc-a').map((j) => j.id)).toEqual(['late', 'j3', 'j1']);
     });
 
     it('includes jobs in every state', () => {
@@ -277,6 +301,13 @@ describe.each(factories)('JobStore contract: $name', ({ make }) => {
       expect(store.claimNext(t(7))?.id).toBe('j2');
     });
 
+    it('claims in insertion order even when a later insert carries an earlier createdAt', () => {
+      store.insert(newJob('j1', { createdAt: t(5) }));
+      store.insert(newJob('late', { createdAt: t(1) }));
+      expect(store.claimNext(t(10))?.id).toBe('j1');
+      expect(store.claimNext(t(10))?.id).toBe('late');
+    });
+
     it('never hands the same job to two claims', () => {
       store.insert(newJob('j1'));
       const first = store.claimNext(t(1));
@@ -407,7 +438,32 @@ describe('SqliteJobStore persistence', () => {
   afterEach(() => {
     db?.close();
     db = undefined;
-    rmSync(dir, { recursive: true, force: true });
+    removeDir(dir);
+  });
+
+  it('two connections on one file never claim the same job', () => {
+    const file = path.join(dir, 'app.db');
+    db = openDb(file);
+    const other = openDb(file);
+    try {
+      const a = new SqliteJobStore(db);
+      const b = new SqliteJobStore(other);
+      for (let i = 1; i <= 12; i++) a.insert(newJob(`j${i}`, { createdAt: t(i) }));
+      const claimed: string[] = [];
+      // Alternate between the connections: each must see the other's claims, so state lives in the file.
+      for (let i = 0; i < 20; i++) {
+        const job = (i % 2 === 0 ? a : b).claimNext(t(100));
+        if (job) claimed.push(job.id);
+      }
+      expect(claimed).toHaveLength(12);
+      expect(new Set(claimed).size).toBe(12);
+      expect(claimed).toEqual(Array.from({ length: 12 }, (_, i) => `j${i + 1}`));
+      expect(a.counts()).toEqual({ queued: 0, rendering: 12 });
+      expect(b.counts()).toEqual({ queued: 0, rendering: 12 });
+      expect(a.get('j1')).toMatchObject({ state: 'rendering', attempt: 1 });
+    } finally {
+      other.close();
+    }
   });
 
   it('keeps every job field, order and the retry time across close and reopen', () => {

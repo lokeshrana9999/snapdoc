@@ -19,9 +19,22 @@ interface ResolvedImage {
   layerSha: string | null;
 }
 
+/** Image names per markdown text: parsing is the costly part of a commit, and the same text is exported repeatedly. */
+const imageNamesByText = new Map<string, readonly string[]>();
+function printImageNames(markdown: string): readonly string[] {
+  const key = sha256(markdown);
+  let names = imageNamesByText.get(key);
+  if (!names) {
+    names = referencedPrintImages(markdown);
+    if (imageNamesByText.size >= 64) imageNamesByText.delete(imageNamesByText.keys().next().value!);
+    imageNamesByText.set(key, names);
+  }
+  return names;
+}
+
 /** Every image the print path draws, with its validated edit layer. Throws a DomainError when one cannot export. */
 function resolveImages(deps: Deps, docId: string, markdown: string): ResolvedImage[] {
-  return referencedPrintImages(markdown).map((name) => {
+  return printImageNames(markdown).map((name) => {
     const { info, mime } = requireImage(deps, docId, name);
     const edit = deps.repo.getEdit(docId, name);
     const stored = edit && deps.repo.getBlob(edit.layer_sha);
@@ -53,11 +66,9 @@ function renderImage(deps: Deps, docId: string, image: ResolvedImage): RenderIma
   const { layerSha: _layerSha, ...rest } = image;
   return {
     ...rest,
-    bytes: async () => {
-      const bytes = deps.images.read(docId, image.name);
-      if (sha256(bytes) !== image.sha256) throw new Error(`Image "${image.name}" changed during export`);
-      return bytes;
-    },
+    // Async read, no hashing here: renderers check bytes against image.sha256 (verifiedBytes in
+    // ports.ts), off the event loop when the renderer runs in a worker.
+    bytes: () => deps.images.readAsync(docId, image.name),
   };
 }
 

@@ -12,7 +12,7 @@ import { FsDocFiles } from '../src/adapters/fs-doc-files.js';
 import { FsImageFiles } from '../src/adapters/fs-image-files.js';
 import { SqliteRepo } from '../src/adapters/sqlite-repo.js';
 import { cryptoIds } from '../src/adapters/system.js';
-import type { Clock, Deps } from '../src/ports.js';
+import { verifiedBytes, type Clock, type Deps } from '../src/ports.js';
 import { getDoc, saveDoc } from '../src/services/docs.js';
 import { deleteEdit, saveEdit } from '../src/services/edits.js';
 import { DomainError } from '../src/services/errors.js';
@@ -46,8 +46,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  db.close();
-  rmSync(dir, { recursive: true, force: true });
+  // beforeEach may have failed before db (or even dir) was set: do not mask its error.
+  db?.close();
+  if (dir) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 const imageFile = (name: string): string => path.join(dir, 'docs', DOC3, 'images', name);
@@ -344,15 +345,17 @@ describe('versionRenderInput', () => {
     );
   });
 
-  it('fails the image bytes if the file changes between building the input and reading it', async () => {
+  it('bytes() reads the current file; verifiedBytes rejects if it changed between building the input and reading it', async () => {
     const { versionId } = commitExportVersion(deps, DOC3);
     const input = versionRenderInput(deps, versionId);
     writeFileSync(imageFile(NAME), TINY_PNG);
     const image = input.images.find((i) => i.name === NAME)!;
-    await expect(image.bytes()).rejects.toThrowError(`Image "${NAME}" changed during export`);
-    // The untouched images still read fine.
+    // bytes() no longer hashes: it serves whatever is on disk now.
+    expect((await image.bytes()).equals(TINY_PNG)).toBe(true);
+    await expect(verifiedBytes(image)).rejects.toThrowError(`Image "${NAME}" changed during export`);
+    // The untouched images still verify.
     const untouched = input.images.find((i) => i.name === OTHER)!;
-    expect((await untouched.bytes()).equals(sampleImage(DOC3, OTHER))).toBe(true);
+    expect((await verifiedBytes(untouched)).equals(sampleImage(DOC3, OTHER))).toBe(true);
   });
 
   it('throws for an unknown version id', () => {

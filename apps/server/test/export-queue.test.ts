@@ -7,7 +7,7 @@ import { cryptoIds, systemClock } from '../src/adapters/system.js';
 import type { Job, RenderInput } from '../src/ports.js';
 import { DomainError } from '../src/services/errors.js';
 import { ExportQueue, readableError, type ExportQueueOptions } from '../src/services/export-queue.js';
-import { FakeRenderer, MemoryEventStream, MemoryExportFiles, MemoryJobStore } from './fakes/index.js';
+import { FakeRenderer, keyFor, MemoryEventStream, MemoryExportFiles, MemoryJobStore } from './fakes/index.js';
 
 const INPUT: RenderInput = {
   docId: 'doc-a',
@@ -60,11 +60,17 @@ afterEach(async () => {
 });
 
 let keySeq = 0;
+// Cache keys are sha256 hex like the real ones (FsExportFiles rejects anything else, and so does the fake).
 const request = (over: Partial<{ cacheKey: string; force: boolean; docId: string }> = {}) => ({
-  docId: 'doc-a', versionId: 'ver-1', cacheKey: `key-${keySeq++}`, force: false, ...over,
+  docId: 'doc-a', versionId: 'ver-1', cacheKey: keyFor(`key-${keySeq++}`), force: false, ...over,
 });
 
-const waitFor = <T>(fn: () => T, timeout = 5000): Promise<T> => vi.waitFor(fn, { timeout, interval: 5 });
+// Below vitest's 5 s test timeout, so a stuck wait fails with its own expectation diff, not "Test timed out".
+const waitFor = <T>(fn: () => T, timeout = 3000): Promise<T> => vi.waitFor(fn, { timeout, interval: 5 });
+
+/** Wait until the renderer has been entered `n` times. The count only grows, so it cannot be missed. */
+const waitRenders = (rig: Rig, n: number): Promise<void> =>
+  waitFor(() => expect(rig.renderer.calls.length).toBeGreaterThanOrEqual(n)).then(() => undefined);
 
 const waitState = (rig: Rig, jobId: string, state: Job['state']): Promise<Job> =>
   waitFor(() => {
@@ -157,15 +163,19 @@ describe('ExportQueue start and stats', () => {
 
 describe('ExportQueue dedupe and cache', () => {
   it('returns the same job for the same cache key while it is queued or rendering', async () => {
-    const rig = makeRig({}, { renderer: new FakeRenderer(60) });
-    const key = 'same-key';
+    const renderer = new FakeRenderer();
+    const release = renderer.hold();
+    const rig = makeRig({}, { renderer });
+    const key = keyFor('same-key');
     const first = await rig.queue.enqueue(request({ cacheKey: key }));
     const whileQueued = await rig.queue.enqueue(request({ cacheKey: key }));
     expect(whileQueued.id).toBe(first.id);
     rig.queue.start();
-    await waitState(rig, first.id, 'rendering');
+    await waitRenders(rig, 1);
+    expect(rig.store.get(first.id)?.state).toBe('rendering');
     const whileRendering = await rig.queue.enqueue(request({ cacheKey: key }));
     expect(whileRendering.id).toBe(first.id);
+    release();
     await waitState(rig, first.id, 'done');
     expect(rig.store.recent(10).filter((j) => j.cacheKey === key)).toHaveLength(1);
     expect(rig.renderer.calls).toHaveLength(1);
@@ -173,15 +183,15 @@ describe('ExportQueue dedupe and cache', () => {
 
   it('does not dedupe different cache keys', async () => {
     const rig = makeRig();
-    const a = await rig.queue.enqueue(request({ cacheKey: 'k-a' }));
-    const b = await rig.queue.enqueue(request({ cacheKey: 'k-b' }));
+    const a = await rig.queue.enqueue(request({ cacheKey: keyFor('k-a') }));
+    const b = await rig.queue.enqueue(request({ cacheKey: keyFor('k-b') }));
     expect(a.id).not.toBe(b.id);
   });
 
   it('answers a repeat request from the cache: a new done job, cached, no render, result copied', async () => {
     const rig = makeRig();
     rig.queue.start();
-    const key = 'cached-key';
+    const key = keyFor('cached-key');
     const first = await rig.queue.enqueue(request({ cacheKey: key }));
     const done = await waitState(rig, first.id, 'done');
     expect(rig.renderer.calls).toHaveLength(1);
@@ -207,23 +217,24 @@ describe('ExportQueue dedupe and cache', () => {
   it('renders again when the cached PDF file is gone', async () => {
     const rig = makeRig();
     rig.queue.start();
-    const first = await rig.queue.enqueue(request({ cacheKey: 'gone' }));
+    const key = keyFor('gone');
+    const first = await rig.queue.enqueue(request({ cacheKey: key }));
     await waitState(rig, first.id, 'done');
-    rig.files.files.delete('gone');
-    const second = await rig.queue.enqueue(request({ cacheKey: 'gone' }));
+    rig.files.files.delete(key);
+    const second = await rig.queue.enqueue(request({ cacheKey: key }));
     expect(second.cached).toBe(false);
     await waitState(rig, second.id, 'done');
     expect(rig.renderer.calls).toHaveLength(2);
-    expect(rig.files.files.has('gone')).toBe(true);
+    expect(rig.files.files.has(key)).toBe(true);
   });
 
   it('does not treat a failed job as a cache entry', async () => {
     const rig = makeRig({ maxAttempts: 1 });
     rig.renderer.plan.push('fail');
     rig.queue.start();
-    const first = await rig.queue.enqueue(request({ cacheKey: 'flaky' }));
+    const first = await rig.queue.enqueue(request({ cacheKey: keyFor('flaky') }));
     await waitState(rig, first.id, 'failed');
-    const second = await rig.queue.enqueue(request({ cacheKey: 'flaky' }));
+    const second = await rig.queue.enqueue(request({ cacheKey: keyFor('flaky') }));
     expect(second.id).not.toBe(first.id);
     expect(second.cached).toBe(false);
     await waitState(rig, second.id, 'done');
@@ -231,8 +242,8 @@ describe('ExportQueue dedupe and cache', () => {
 
   it('force skips the in-flight dedupe', async () => {
     const rig = makeRig({}, { renderer: new FakeRenderer(40) });
-    const first = await rig.queue.enqueue(request({ cacheKey: 'f' }));
-    const forced = await rig.queue.enqueue(request({ cacheKey: 'f', force: true }));
+    const first = await rig.queue.enqueue(request({ cacheKey: keyFor('f') }));
+    const forced = await rig.queue.enqueue(request({ cacheKey: keyFor('f'), force: true }));
     expect(forced.id).not.toBe(first.id);
     rig.queue.start();
     await waitState(rig, first.id, 'done');
@@ -243,14 +254,16 @@ describe('ExportQueue dedupe and cache', () => {
   it('force skips the cache and renders again', async () => {
     const rig = makeRig();
     rig.queue.start();
-    const first = await rig.queue.enqueue(request({ cacheKey: 'f2' }));
+    const first = await rig.queue.enqueue(request({ cacheKey: keyFor('f2') }));
     await waitState(rig, first.id, 'done');
-    const forced = await rig.queue.enqueue(request({ cacheKey: 'f2', force: true }));
+    const forced = await rig.queue.enqueue(request({ cacheKey: keyFor('f2'), force: true }));
+    expect(forced.id).not.toBe(first.id);
     expect(forced.cached).toBe(false);
-    expect(forced.state).toBe('queued');
+    // Not a cache hit: it is a fresh job (the enqueue snapshot is pre-pump, so check the live row).
+    expect(rig.store.get(forced.id)?.cached).toBe(false);
     const done = await waitState(rig, forced.id, 'done');
     expect(done.cached).toBe(false);
-    expect(done.renderMs).not.toBeNull();
+    expect(done.attempt).toBe(1);
     expect(rig.renderer.calls).toHaveLength(2);
     expect(rig.files.writes).toBe(2);
   });
@@ -269,10 +282,11 @@ describe('ExportQueue limits', () => {
 
   it('still dedupes onto an existing job when the queue is full', async () => {
     const rig = makeRig({ maxQueued: 1 });
-    const first = await rig.queue.enqueue(request({ cacheKey: 'dup' }));
-    await expect(rig.queue.enqueue(request({ cacheKey: 'other' }))).rejects.toMatchObject({ code: 'queue_full' });
-    expect((await rig.queue.enqueue(request({ cacheKey: 'dup' }))).id).toBe(first.id);
-    await expect(rig.queue.enqueue(request({ cacheKey: 'dup', force: true }))).rejects.toMatchObject({ code: 'queue_full' });
+    const dup = keyFor('dup');
+    const first = await rig.queue.enqueue(request({ cacheKey: dup }));
+    await expect(rig.queue.enqueue(request({ cacheKey: keyFor('other') }))).rejects.toMatchObject({ code: 'queue_full' });
+    expect((await rig.queue.enqueue(request({ cacheKey: dup }))).id).toBe(first.id);
+    await expect(rig.queue.enqueue(request({ cacheKey: dup, force: true }))).rejects.toMatchObject({ code: 'queue_full' });
   });
 
   it('accepts new jobs again once the queue drains', async () => {
@@ -286,13 +300,18 @@ describe('ExportQueue limits', () => {
   });
 
   it('does not count rendering jobs against maxQueued', async () => {
-    const rig = makeRig({ maxQueued: 1, concurrency: 1 }, { renderer: new FakeRenderer(80) });
+    const renderer = new FakeRenderer();
+    const release = renderer.hold();
+    const rig = makeRig({ maxQueued: 1, concurrency: 1 }, { renderer });
     rig.queue.start();
     const running = await rig.queue.enqueue(request());
-    await waitState(rig, running.id, 'rendering');
+    await waitRenders(rig, 1);
+    expect(rig.store.get(running.id)?.state).toBe('rendering');
     const waiting = await rig.queue.enqueue(request());
-    expect(waiting.state).toBe('queued');
+    // The only slot is held by the first job, so the second really waits (live row, not the enqueue snapshot).
+    expect(rig.store.get(waiting.id)?.state).toBe('queued');
     await expect(rig.queue.enqueue(request())).rejects.toMatchObject({ code: 'queue_full' });
+    release();
   });
 });
 
@@ -413,30 +432,32 @@ describe('ExportQueue retries', () => {
       loadInput: async (versionId) => ({ ...INPUT, markdown: `loaded for ${versionId}` }),
     });
     rig.queue.start();
-    const job = await rig.queue.enqueue(request({ cacheKey: 'async' }));
+    const job = await rig.queue.enqueue(request({ cacheKey: keyFor('async') }));
     await waitState(rig, job.id, 'done');
     expect(rig.renderer.calls[0]?.markdown).toBe('loaded for ver-1');
   });
 
-  it('writes the PDF under the cache key and records its size and hash', async () => {
-    const rig = makeRig();
+  it('writes the PDF under the cache key and records its size, hash and render time', async () => {
+    const rig = makeRig({}, { renderer: new FakeRenderer(30) });
     rig.queue.start();
-    const job = await rig.queue.enqueue(request({ cacheKey: 'file-key' }));
+    const key = keyFor('file-key');
+    const job = await rig.queue.enqueue(request({ cacheKey: key }));
     const done = await waitState(rig, job.id, 'done');
-    const bytes = rig.files.files.get('file-key');
+    const bytes = rig.files.files.get(key);
     expect(bytes).toBeDefined();
     expect(done.bytes).toBe(bytes!.length);
     expect(done.pages).toBe(1);
     const { createHash } = await import('node:crypto');
     expect(done.pdfSha).toBe(createHash('sha256').update(bytes!).digest('hex'));
-    expect(done.renderMs).toBeGreaterThanOrEqual(0);
+    // The fake render takes 30 ms; allow timer slack but prove the time is measured, not defaulted to 0.
+    expect(done.renderMs).toBeGreaterThanOrEqual(20);
   });
 });
 
 describe('ExportQueue restart and stop', () => {
   it('renders a job that a dead process left rendering, once started', async () => {
     const store = new MemoryJobStore();
-    store.insert({ id: 'orphan', docId: 'doc-a', versionId: 'ver-1', cacheKey: 'orphan-key', maxAttempts: 3, createdAt: new Date().toISOString() });
+    store.insert({ id: 'orphan', docId: 'doc-a', versionId: 'ver-1', cacheKey: keyFor('orphan-key'), maxAttempts: 3, createdAt: new Date().toISOString() });
     expect(store.claimNext(new Date().toISOString())?.state).toBe('rendering');
     const rig = makeRig({}, { store });
     expect(store.get('orphan')?.state).toBe('rendering');
@@ -451,7 +472,7 @@ describe('ExportQueue restart and stop', () => {
   it('does not count a requeued orphan against the queued limit before start', async () => {
     const store = new MemoryJobStore();
     const now = new Date().toISOString();
-    store.insert({ id: 'o1', docId: 'doc-a', versionId: 'v', cacheKey: 'o1', maxAttempts: 3, createdAt: now });
+    store.insert({ id: 'o1', docId: 'doc-a', versionId: 'v', cacheKey: keyFor('o1'), maxAttempts: 3, createdAt: now });
     store.claimNext(now);
     const rig = makeRig({ maxQueued: 1 }, { store });
     // Still rendering in the store, so a fresh job fits.
@@ -459,14 +480,18 @@ describe('ExportQueue restart and stop', () => {
   });
 
   it('stop() resolves, and a job whose render finishes afterwards leaves the store untouched', async () => {
-    const rig = makeRig({}, { renderer: new FakeRenderer(80) });
+    const renderer = new FakeRenderer(5);
+    const release = renderer.hold();
+    const rig = makeRig({}, { renderer });
     rig.queue.start();
-    const job = await rig.queue.enqueue(request({ cacheKey: 'stopping' }));
-    await waitState(rig, job.id, 'rendering');
+    const job = await rig.queue.enqueue(request({ cacheKey: keyFor('stopping') }));
+    await waitRenders(rig, 1);
     const before = rig.store.get(job.id);
+    expect(before?.state).toBe('rendering');
     const eventsBefore = rig.events.history.length;
     await expect(rig.queue.stop()).resolves.toBeUndefined();
     // Let the abandoned render run to its end; nothing it does may reach the store or the stream.
+    release();
     await waitFor(() => expect(rig.renderer.active).toBe(0));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(rig.store.get(job.id)).toEqual(before);
@@ -480,7 +505,7 @@ describe('ExportQueue restart and stop', () => {
     rig.renderer.plan.push('hang');
     rig.queue.start();
     const job = await rig.queue.enqueue(request());
-    await waitFor(() => expect(rig.renderer.calls).toHaveLength(1));
+    await waitRenders(rig, 1);
     const started = Date.now();
     await rig.queue.stop();
     expect(Date.now() - started).toBeLessThan(1000);
@@ -488,12 +513,16 @@ describe('ExportQueue restart and stop', () => {
   });
 
   it('a failing attempt that settles after stop() does not retry or fail the job either', async () => {
-    const rig = makeRig({}, { renderer: new FakeRenderer(60) });
+    const renderer = new FakeRenderer(5);
+    const release = renderer.hold();
+    const rig = makeRig({}, { renderer });
     rig.renderer.plan.push('fail');
     rig.queue.start();
     const job = await rig.queue.enqueue(request());
-    await waitState(rig, job.id, 'rendering');
+    await waitRenders(rig, 1);
+    expect(rig.store.get(job.id)?.state).toBe('rendering');
     await rig.queue.stop();
+    release();
     await waitFor(() => expect(rig.renderer.active).toBe(0));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(rig.store.get(job.id)).toMatchObject({ state: 'rendering', error: null, attempt: 1 });
@@ -503,24 +532,31 @@ describe('ExportQueue restart and stop', () => {
   it('the interrupted job is picked up by the next queue on the same store', async () => {
     const store = new MemoryJobStore();
     const files = new MemoryExportFiles();
-    const first = makeRig({}, { store, files, renderer: new FakeRenderer(60) });
+    const renderer = new FakeRenderer(5);
+    renderer.hold(); // never released: the first process "dies" mid-render
+    const first = makeRig({}, { store, files, renderer });
     first.queue.start();
-    const job = await first.queue.enqueue(request({ cacheKey: 'resume' }));
-    await waitState(first, job.id, 'rendering');
+    const key = keyFor('resume');
+    const job = await first.queue.enqueue(request({ cacheKey: key }));
+    await waitRenders(first, 1);
+    expect(store.get(job.id)?.state).toBe('rendering');
     await first.queue.stop();
     const second = makeRig({}, { store, files });
     second.queue.start();
     const done = await waitState(second, job.id, 'done');
     expect(done.attempt).toBe(2);
-    expect(files.files.has('resume')).toBe(true);
+    expect(files.files.has(key)).toBe(true);
   });
 
   it('stop() does not start queued jobs and rejects new enqueues', async () => {
-    const rig = makeRig({ concurrency: 1 }, { renderer: new FakeRenderer(40) });
+    const renderer = new FakeRenderer(5);
+    renderer.hold();
+    const rig = makeRig({ concurrency: 1 }, { renderer });
     rig.queue.start();
     const running = await rig.queue.enqueue(request());
     const waiting = await rig.queue.enqueue(request());
-    await waitState(rig, running.id, 'rendering');
+    await waitRenders(rig, 1);
+    expect(rig.store.get(running.id)?.state).toBe('rendering');
     await rig.queue.stop();
     expect(rig.store.get(waiting.id)?.state).toBe('queued');
     expect(rig.renderer.calls).toHaveLength(1);
@@ -532,16 +568,32 @@ describe('ExportQueue restart and stop', () => {
     await expect(rig.queue.stop()).resolves.toBeUndefined();
   });
 
-  it('stop() cancels a pending retry wake-up', async () => {
-    const rig = makeRig({ backoffMs: () => 100 });
-    rig.renderer.plan.push('fail');
-    rig.queue.start();
-    const job = await rig.queue.enqueue(request());
-    await waitFor(() => expect(rig.store.get(job.id)).toMatchObject({ state: 'queued', attempt: 1 }));
-    await rig.queue.stop();
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(rig.store.get(job.id)).toMatchObject({ state: 'queued', attempt: 1 });
-    expect(rig.renderer.calls).toHaveLength(1);
+  it('stop() clears the pending retry wake-up timer', async () => {
+    // pump() returns early once stopped, so a leftover timer is invisible in the store; pin the
+    // clearTimeout call itself. The wake-up is the only timer with a delay near the backoff.
+    const backoff = 777;
+    const realSetTimeout = globalThis.setTimeout;
+    const wakeUps: unknown[] = [];
+    const setSpy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...args: unknown[]) => {
+      const handle = realSetTimeout(fn, ms, ...args);
+      if (typeof ms === 'number' && ms > 500 && ms <= backoff) wakeUps.push(handle);
+      return handle;
+    }) as typeof setTimeout);
+    const clearSpy = vi.spyOn(globalThis, 'clearTimeout');
+    try {
+      const rig = makeRig({ backoffMs: () => backoff });
+      rig.renderer.plan.push('fail');
+      rig.queue.start();
+      const job = await rig.queue.enqueue(request());
+      await waitFor(() => expect(wakeUps).toHaveLength(1));
+      expect(rig.store.get(job.id)).toMatchObject({ state: 'queued', attempt: 1 });
+      await rig.queue.stop();
+      expect(clearSpy.mock.calls.map(([handle]) => handle)).toContain(wakeUps[0]);
+      expect(rig.renderer.calls).toHaveLength(1);
+    } finally {
+      setSpy.mockRestore();
+      clearSpy.mockRestore();
+    }
   });
 });
 

@@ -3,6 +3,7 @@
  * the core (ExportQueue, services) can be tested without SQLite, the file system or Chromium.
  * MemoryEventStream lives in src/adapters because production uses it too.
  */
+import { createHash } from 'node:crypto';
 import type {
   BrowserStatus, EnqueueInput, ExportFiles, Job, JobQueue, JobResult, JobStore, NewJob, QueueStats,
   RenderInput, RenderedPdf, Renderer,
@@ -28,6 +29,8 @@ export class MemoryJobStore implements JobStore {
   }
 
   private add(job: NewJob, extra: Partial<Job>): Job {
+    // SQLite has a UNIQUE primary key on id; a silent overwrite here would hide a queue bug.
+    if (this.rows.has(job.id)) throw new Error(`UNIQUE constraint failed: export_jobs.id (${job.id})`);
     const row: Row = {
       ...job, state: 'queued', attempt: 0, error: null, cached: false, pages: null, bytes: null, pdfSha: null,
       startedAt: null, finishedAt: null, renderMs: null, ...extra, notBefore: job.createdAt, seq: this.seq++,
@@ -41,7 +44,8 @@ export class MemoryJobStore implements JobStore {
   }
 
   insertCached(job: NewJob, result: JobResult, finishedAt: string): Job {
-    return this.add(job, { state: 'done', cached: true, ...result, finishedAt });
+    // The SQLite adapter has no render_ms in its insert: a cached job never carries a render time.
+    return this.add(job, { state: 'done', cached: true, ...result, renderMs: null, finishedAt });
   }
 
   get(jobId: string): Job | undefined {
@@ -119,20 +123,35 @@ export class MemoryJobStore implements JobStore {
   }
 }
 
+/** The key shape FsExportFiles enforces (a sha256 hex digest). */
+const EXPORT_KEY = /^[a-f0-9]{64}$/;
+
+/** Like FsExportFiles: write and read reject a key that is not 64 hex characters; has answers false for it. */
 export class MemoryExportFiles implements ExportFiles {
   readonly files = new Map<string, Buffer>();
   writes = 0;
+
+  private key(cacheKey: string): string {
+    if (!EXPORT_KEY.test(cacheKey)) throw new Error(`Invalid export cache key "${cacheKey}"`);
+    return cacheKey;
+  }
+
   async has(cacheKey: string): Promise<boolean> {
-    return this.files.has(cacheKey);
+    return EXPORT_KEY.test(cacheKey) && this.files.has(cacheKey);
   }
   async write(cacheKey: string, bytes: Buffer): Promise<void> {
+    const key = this.key(cacheKey);
     this.writes++;
-    this.files.set(cacheKey, Buffer.from(bytes));
+    this.files.set(key, Buffer.from(bytes));
   }
   async read(cacheKey: string): Promise<Buffer | undefined> {
-    return this.files.get(cacheKey);
+    const found = this.files.get(this.key(cacheKey));
+    return found && Buffer.from(found);
   }
 }
+
+/** A deterministic, valid export cache key for a label (what the real code derives with sha256). */
+export const keyFor = (label: string): string => createHash('sha256').update(label).digest('hex');
 
 export type FakeBehaviour = 'ok' | 'fail' | 'hang';
 
@@ -140,6 +159,8 @@ export type FakeBehaviour = 'ok' | 'fail' | 'hang';
  * A renderer whose calls the test controls. By default every render resolves after `delayMs`
  * with a PDF whose bytes depend only on the input (so equal inputs give equal bytes).
  * `plan` sets the behaviour of the next calls in order; afterwards `ok`.
+ * `hold()` makes renders that START while it is held wait for the returned release function, so a
+ * test can observe a job in the rendering state for as long as it needs, without polling a short window.
  */
 export class FakeRenderer implements Renderer {
   readonly version = 'fake-1';
@@ -148,15 +169,29 @@ export class FakeRenderer implements Renderer {
   active = 0;
   peakActive = 0;
   closed = false;
+  private gate: Promise<void> | undefined;
   constructor(public delayMs = 5) {}
+
+  /** Renders that start from now on wait until the returned function is called (idempotent). */
+  hold(): () => void {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    this.gate = gate;
+    return () => {
+      if (this.gate === gate) this.gate = undefined;
+      release();
+    };
+  }
 
   async renderPdf(input: RenderInput): Promise<RenderedPdf> {
     this.calls.push(input);
     const behaviour = this.plan.shift() ?? 'ok';
+    const gate = this.gate;
     this.active++;
     this.peakActive = Math.max(this.peakActive, this.active);
     try {
       if (behaviour === 'hang') await new Promise<never>(() => undefined);
+      if (gate) await gate;
       await new Promise((resolve) => setTimeout(resolve, this.delayMs));
       if (behaviour === 'fail') throw new Error('Target page, context or browser has been closed\nBrowser logs: ...');
       return { bytes: Buffer.from(`%PDF-fake ${input.docId} ${input.createdAt} ${input.markdown.length}`), pages: 1 };
