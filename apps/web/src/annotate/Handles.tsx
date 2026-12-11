@@ -1,0 +1,105 @@
+/**
+ * Selection chrome, drawn in the overlay layer above the items: a Transformer for 'box'
+ * tools, two endpoint circles for 'line' tools, a dashed outline for 'point' tools.
+ * Rendered inside <Stage>, where React context does not reach, so everything arrives as props.
+ */
+import type { RefObject } from 'react';
+import { Circle, Rect, Transformer } from 'react-konva';
+import type Konva from 'konva';
+import { getTool, type DrawEnv } from '@snapdoc/annotate';
+import { getShapeItem, setShapeItem } from '@snapdoc/annotate/konva';
+import type { EditItem, Pt } from '@snapdoc/contracts';
+import type { EditorStore } from './store';
+import type { ShapeMap } from './useItemShapes';
+
+export const ACCENT = '#2563eb';
+const MIN_BOX_PX = 6;
+
+interface Props {
+  store: EditorStore;
+  shapes: RefObject<ShapeMap>;
+  transformerRef: RefObject<Konva.Transformer | null>;
+  /** The selected item, or null when handles should be hidden. */
+  item: EditItem | null;
+  env: DrawEnv;
+  scale: number;
+  /** True while a drag is in flight: endpoint circles and outlines would lag behind. */
+  moving: boolean;
+}
+
+export function Handles({ store, shapes, transformerRef, item, env, scale, moving }: Props) {
+  const tool = item ? getTool(item.type) : undefined;
+
+  const endpoint = (which: 0 | 1, pos: Pt, commit: boolean) => {
+    if (!item || !tool?.getPoints || !tool.setPoints) return;
+    const apply = (it: EditItem): EditItem => {
+      const [a, b] = tool.getPoints!(it);
+      return which === 0 ? tool.setPoints!(it, pos, b) : tool.setPoints!(it, a, pos);
+    };
+    if (commit) {
+      store.getState().updateItem(item.id, apply);
+    } else {
+      const shape = shapes.current.get(item.id);
+      if (shape) setShapeItem(shape, apply(getShapeItem(shape)));
+    }
+  };
+
+  const line = item && tool?.handles === 'line' && !moving ? tool.getPoints?.(item) : undefined;
+  const box = item && tool?.handles === 'point' && !moving ? tool.bounds(item, env) : undefined;
+
+  return (
+    <>
+      <Transformer
+        ref={transformerRef}
+        rotateEnabled={false}
+        keepRatio={false}
+        flipEnabled={false}
+        ignoreStroke
+        borderStroke={ACCENT}
+        anchorStroke={ACCENT}
+        anchorFill="#fff"
+        anchorSize={9}
+        anchorCornerRadius={2}
+        boundBoxFunc={(oldBox, newBox) =>
+          newBox.width < MIN_BOX_PX || newBox.height < MIN_BOX_PX ? oldBox : newBox
+        }
+      />
+      {box && (
+        <Rect
+          x={box.x}
+          y={box.y}
+          width={box.w}
+          height={box.h}
+          stroke={ACCENT}
+          strokeWidth={1.5 / scale}
+          dash={[5 / scale, 4 / scale]}
+          listening={false}
+        />
+      )}
+      {line &&
+        ([0, 1] as const).map((which) => (
+          <Circle
+            key={`${item?.id}:${which}`}
+            x={line[which].x}
+            y={line[which].y}
+            radius={6 / scale}
+            fill="#fff"
+            stroke={ACCENT}
+            strokeWidth={2 / scale}
+            hitStrokeWidth={8 / scale}
+            draggable
+            onDragMove={(e) => endpoint(which, e.target.position(), false)}
+            onDragEnd={(e) => endpoint(which, e.target.position(), true)}
+            onMouseEnter={(e) => {
+              const c = e.target.getStage()?.container();
+              if (c) c.style.cursor = 'crosshair';
+            }}
+            onMouseLeave={(e) => {
+              const c = e.target.getStage()?.container();
+              if (c) c.style.cursor = '';
+            }}
+          />
+        ))}
+    </>
+  );
+}

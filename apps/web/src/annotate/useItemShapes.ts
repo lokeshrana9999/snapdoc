@@ -1,0 +1,109 @@
+/**
+ * Keeps the Konva shapes of the content layer in step with the layer's items.
+ *
+ * Shapes come only from createItemShape() (their pixels are the tool's own draw()). Items
+ * are immutable, so "changed" is an identity check; unknown or invalid items have no shape
+ * and stay untouched in the store. A drag or transform is folded back into the item with
+ * commitTransform() when it ends: one history entry per gesture.
+ */
+import { useLayoutEffect, useRef, type RefObject } from 'react';
+import type Konva from 'konva';
+import {
+  commitTransform,
+  createBaseShape,
+  createItemShape,
+  getShapeItem,
+  setShapeItem,
+} from '@snapdoc/annotate/konva';
+import type { EditItem } from '@snapdoc/contracts';
+import type { EditorStore } from './store';
+import { SELECT } from './store';
+import type { ImageAssets } from './useImageAssets';
+
+export type ShapeMap = Map<string, Konva.Shape>;
+
+function wire(shape: Konva.Shape, store: EditorStore, setMoving: (moving: boolean) => void): void {
+  const commit = () => {
+    const next = commitTransform(shape);
+    store.getState().updateItem(shape.id(), () => next);
+    setMoving(false);
+  };
+  shape.on('dragstart transformstart', () => setMoving(true));
+  shape.on('dragend transformend', commit);
+  shape.on('dblclick dbltap', () => {
+    const st = store.getState();
+    if (st.tool === SELECT && (getShapeItem(shape) as EditItem).type === 'text') st.startTextEdit(shape.id());
+  });
+  shape.on('mouseenter', () => {
+    const container = shape.getStage()?.container();
+    if (container && store.getState().tool === SELECT) container.style.cursor = 'move';
+  });
+  shape.on('mouseleave', () => {
+    const container = shape.getStage()?.container();
+    if (container) container.style.cursor = '';
+  });
+}
+
+export function useItemShapes(
+  layerRef: RefObject<Konva.Layer | null>,
+  assets: ImageAssets,
+  store: EditorStore,
+  items: readonly EditItem[],
+  editingId: string | null,
+  setMoving: (moving: boolean) => void,
+): RefObject<ShapeMap> {
+  const shapes = useRef<ShapeMap>(new Map());
+
+  // The original image, always at the bottom and never listening.
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    const base = createBaseShape(assets.image, assets.info.width, assets.info.height);
+    layer.add(base);
+    base.moveToBottom();
+    layer.batchDraw();
+    return () => {
+      base.destroy();
+    };
+  }, [layerRef, assets]);
+
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    const map = shapes.current;
+    const alive = new Set<string>();
+    for (const item of items) {
+      let shape = map.get(item.id);
+      if (shape) {
+        if (getShapeItem(shape) !== item) setShapeItem(shape, item);
+      } else {
+        const created = createItemShape(item, assets.env);
+        if (!created) continue; // unknown type or failing schema: kept in the layer, not drawn
+        shape = created;
+        wire(shape, store, setMoving);
+        layer.add(shape);
+        map.set(item.id, shape);
+      }
+      shape.moveToTop(); // array order is z-order
+      shape.visible(item.id !== editingId); // the textarea stands in while editing
+      alive.add(item.id);
+    }
+    for (const [id, shape] of map) {
+      if (!alive.has(id)) {
+        shape.destroy();
+        map.delete(id);
+      }
+    }
+    layer.batchDraw();
+  }, [layerRef, assets.env, items, editingId, store, setMoving]);
+
+  useLayoutEffect(() => {
+    const map = shapes.current;
+    return () => {
+      for (const shape of map.values()) shape.destroy();
+      map.clear();
+    };
+  }, [assets.env]);
+
+  return shapes;
+}
