@@ -1,6 +1,7 @@
 /** Error type, error handler and path-parameter validation shared by the routes. */
 import type { FastifyError, FastifyInstance } from 'fastify';
 import { DocIdSchema, ImageNameSchema, type ApiError, type DocId, type ImageName } from '@snapdoc/contracts';
+import { DomainError, type DomainErrorCode } from './services/errors.js';
 
 export class HttpError extends Error {
   constructor(
@@ -33,13 +34,28 @@ const FASTIFY_CODES: Record<string, { status: number; code: string }> = {
   FST_ERR_CTP_EMPTY_BODY: { status: 400, code: 'empty_body' },
 };
 
+const DOMAIN_STATUS: Record<DomainErrorCode, number> = {
+  not_found: 404,
+  invalid_body: 400,
+  invalid_edit_layer: 400,
+  source_mismatch: 422,
+  crop_out_of_bounds: 422,
+  payload_too_large: 413,
+  image_too_large: 413,
+  unsupported_media_type: 415,
+  media_type_mismatch: 415,
+  invalid_image: 415,
+};
+
 export function installErrorHandling(app: FastifyInstance): void {
-  app.setErrorHandler((err: FastifyError | HttpError, req, reply) => {
+  app.setErrorHandler((err: FastifyError | HttpError | DomainError, req, reply) => {
     let status = 500;
     let code = 'internal';
     let message = 'Internal server error';
     if (err instanceof HttpError) {
       ({ status, code, message } = { status: err.status, code: err.code, message: err.message });
+    } else if (err instanceof DomainError) {
+      ({ status, code, message } = { status: DOMAIN_STATUS[err.code], code: err.code, message: err.message });
     } else {
       const mapped = err.code ? FASTIFY_CODES[err.code] : undefined;
       if (mapped) {

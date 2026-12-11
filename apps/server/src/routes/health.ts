@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { api, type Health } from '@snapdoc/contracts';
-import { listLiveDocs, type AppContext } from '../context.js';
+import type { Deps } from '../ports.js';
+import { listLiveDocs } from '../services/docs.js';
 
-export function healthRoutes(app: FastifyInstance, ctx: AppContext): void {
+export function healthRoutes(app: FastifyInstance, deps: Deps): void {
   app.get(api.health(), async (): Promise<Health> => ({
     ok: true,
     uptimeS: process.uptime(),
-    docs: listLiveDocs(ctx).length,
+    docs: listLiveDocs(deps).length,
   }));
 }
