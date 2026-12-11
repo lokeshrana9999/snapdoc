@@ -1,4 +1,5 @@
-import type { EditLayer, ImageInfo, ImageMime } from '@snapdoc/contracts';
+import { createHash } from 'node:crypto';
+import type { EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime } from '@snapdoc/contracts';
 
 export interface DocRow {
   id: string;
@@ -18,6 +19,20 @@ export interface NewVersion {
   label?: string | null;
   mdSha: string;
   createdAt: string;
+  /** sha256 of the canonical version manifest (export versions). */
+  manifestSha?: string | null;
+  /** JSON of the manifest's image list (export versions). */
+  editsJson?: string | null;
+}
+
+export interface VersionRow {
+  id: string;
+  doc_id: string;
+  kind: VersionKind;
+  md_sha: string | null;
+  manifest_sha: string | null;
+  edits_json: string | null;
+  created_at: string;
 }
 
 export interface EditRow {
@@ -52,6 +67,10 @@ export interface MetaRepo {
   insertVersion(version: NewVersion): void;
   /** Find a version id by document, markdown hash and kind. */
   findVersion(docId: string, mdSha: string, kind: VersionKind): string | undefined;
+  /** Find a document's version by manifest hash and kind. */
+  findVersionByManifest(docId: string, manifestSha: string, kind: VersionKind): VersionRow | undefined;
+  /** Look up a version by id. */
+  getVersion(id: string): VersionRow | undefined;
   /** Count a document's versions of the given kind. */
   countVersions(docId: string, kind: VersionKind): number;
   /** Run a synchronous operation in a repository transaction and return its result. */
@@ -87,6 +106,8 @@ export interface ImageFiles {
   writeIfAbsent(docId: string, name: string, bytes: Buffer): boolean;
   /** Read the bytes of an original previously resolved by find. */
   read(docId: string, name: string): Buffer;
+  /** Same as read, without blocking the event loop. */
+  readAsync(docId: string, name: string): Promise<Buffer>;
 }
 
 export interface Clock {
@@ -114,8 +135,22 @@ export interface RenderImage {
   height: number;
   sha256: string;
   layer: EditLayer | null;
-  /** The renderer aborts the signal when it gives up on the render (deadline). */
+  /**
+   * The original's bytes. Not verified: a Renderer must check them against `sha256` (use
+   * verifiedBytes) so a file swapped after the export was requested never reaches a PDF.
+   * The renderer aborts the signal when it gives up on the render (deadline). Each call returns
+   * a fresh Buffer the caller owns (a renderer may transfer it to another thread).
+   */
   bytes: (signal?: AbortSignal) => Promise<Buffer>;
+}
+
+/** An image's bytes, rejecting with a readable error if they no longer match its sha256. */
+export async function verifiedBytes(image: Pick<RenderImage, 'name' | 'sha256' | 'bytes'>, signal?: AbortSignal): Promise<Buffer> {
+  const bytes = await image.bytes(signal);
+  if (createHash('sha256').update(bytes).digest('hex') !== image.sha256) {
+    throw new Error(`Image "${image.name}" changed during export`);
+  }
+  return bytes;
 }
 
 export interface RenderOptions {
@@ -125,47 +160,154 @@ export interface RenderOptions {
 export interface RenderedPdf {
   bytes: Buffer;
   pages: number;
+  /** sha256 of bytes, when the renderer already computed it (off the event loop). */
+  sha256?: string;
+}
+
+export interface BrowserStatus {
+  /** idle: not launched yet; up: connected; down: last launch failed or it disconnected. */
+  state: 'idle' | 'up' | 'down';
+  launches: number;
+  pid: number | null;
 }
 
 export interface Renderer {
   /** Render a PDF from the supplied content, images and options. */
   renderPdf(input: RenderInput): Promise<RenderedPdf>;
   close?(): Promise<void>;
+  /** Browser process state for /api/health. */
+  status?(): BrowserStatus;
+  /** Changes whenever output bytes could change (engine, post-step); part of the cache key. */
+  readonly version?: string;
 }
 
-export type JobState = 'queued' | 'rendering' | 'done' | 'failed' | 'canceled';
+// ---------------------------------------------------------------------------
+// Export jobs (phase 4)
+// ---------------------------------------------------------------------------
 
+export type Job = ExportJob;
+export type JobState = ExportJobState;
+
+/** A job as first persisted, before any attempt. */
 export interface NewJob {
+  id: string;
   docId: string;
   versionId: string;
   cacheKey: string;
+  maxAttempts: number;
+  createdAt: string;
 }
 
-export interface Job extends NewJob {
-  id: string;
-  state: JobState;
+export interface JobResult {
+  pages: number;
+  bytes: number;
+  pdfSha: string;
+  /** Render wall time; null for a cache hit. */
+  renderMs: number | null;
 }
 
 export interface JobStore {
-  /** Persist a new job. */
-  insert(job: Job): void;
-  /** Look up a persisted job by id. */
+  /** Persist a new queued job (attempt 0, runnable now). */
+  insert(job: NewJob): Job;
+  /** Persist a job that finished from the cache without rendering (state done, cached true). */
+  insertCached(job: NewJob, result: JobResult, finishedAt: string): Job;
+  /** Look up a job by id. */
   get(jobId: string): Job | undefined;
-  /** Atomically mark the next queued job as rendering and return it, if present. */
-  claimNextQueued(): Job | undefined;
-  /** Set the persisted state of a job. */
-  update(jobId: string, state: JobState): void;
-  /** Reset interrupted rendering jobs to queued during startup. */
-  requeueRendering(): void;
+  /** The newest inserted jobs first, optionally for one document. */
+  recent(limit: number, docId?: string): Job[];
+  /** The oldest queued or rendering job for this cache key, if any (dedupe). */
+  findActive(cacheKey: string): Job | undefined;
+  /** The newest done job for this cache key, if any (its result describes the cached PDF). */
+  lastDone(cacheKey: string): Job | undefined;
+  /** Count queued and rendering jobs. */
+  counts(): { queued: number; rendering: number };
+  /**
+   * Atomically take the oldest queued job whose retry time has come (notBefore <= now),
+   * mark it rendering, increment its attempt, set startedAt = now, and return it.
+   */
+  claimNext(now: string): Job | undefined;
+  /** Put a failed attempt back in the queue, runnable from notBefore. Records the error. */
+  retry(jobId: string, error: string, notBefore: string): Job;
+  /** Finish a job successfully; clears the error. */
+  complete(jobId: string, result: JobResult, finishedAt: string): Job;
+  /** Fail a job for good. */
+  fail(jobId: string, error: string, finishedAt: string): Job;
+  /** Startup: every rendering job (its process died) goes back to queued, runnable now. Returns how many. */
+  requeueRendering(now?: string): number;
+  /** Earliest notBefore among queued jobs, if any; the queue sets a timer for it. */
+  nextRunnableAt(): string | undefined;
+}
+
+/** Finished PDFs, addressed by cache key. */
+export interface ExportFiles {
+  /** Whether a finished PDF exists for the key. */
+  has(cacheKey: string): Promise<boolean>;
+  /** Atomically write the PDF for the key (temp file + rename). */
+  write(cacheKey: string, bytes: Buffer): Promise<void>;
+  /** Read the PDF for the key, or undefined if absent. */
+  read(cacheKey: string): Promise<Buffer | undefined>;
+}
+
+export interface ExportEvent {
+  type: 'job';
+  job: Job;
+}
+
+/** Fan-out of job changes to every listener (the SSE transport is one). */
+export interface EventStream {
+  /** Deliver an event to every current listener; a throwing listener does not affect the others. */
+  publish(event: ExportEvent): void;
+  /** Add a listener; returns a function that removes it. */
+  subscribe(listener: (event: ExportEvent) => void): () => void;
+}
+
+export interface QueueStats {
+  queued: number;
+  running: number;
+  concurrency: number;
+  maxQueued: number;
+}
+
+export interface EnqueueInput {
+  docId: string;
+  versionId: string;
+  cacheKey: string;
+  /** Skip the cache and the in-flight dedupe. */
+  force: boolean;
 }
 
 export interface JobQueue {
-  /** Enqueue an export or return the existing job for the cache key. */
-  enqueue(input: NewJob): Job;
+  /**
+   * Queue a render of a committed version. Returns the existing job for the same cache key when
+   * one is queued or rendering (unless forced), a done job at once on a cache hit, and throws
+   * DomainError('queue_full') when the queued limit is reached.
+   */
+  enqueue(input: EnqueueInput): Promise<Job>;
   /** Look up a job by id. */
   get(jobId: string): Job | undefined;
-  /** Listen for job changes and return a function that removes the listener. */
-  subscribe(listener: (job: Job) => void): () => void;
+  /** The newest jobs first, optionally for one document. */
+  recent(limit: number, docId?: string): Job[];
+  stats(): QueueStats;
+  /** Requeue interrupted jobs and start working. Call once after construction. */
+  start(): void;
+  /** Stop taking jobs and wait for running attempts to settle; they stay rendering for the next boot. */
+  stop(): Promise<void>;
+}
+
+/** Event-loop delay of this process. */
+export interface LagMonitor {
+  /** p50, p99 and max in ms over the window since the previous call. */
+  sample(): LagStats;
+  /** Stats since the last mark (or since start), without resetting them. */
+  sinceMark(): LagStats;
+  /** Start a new since-mark measurement (eg at the start of a load run). */
+  mark(): void;
+}
+
+export interface LagStats {
+  p50: number;
+  p99: number;
+  max: number;
 }
 
 export interface Deps {
@@ -175,4 +317,14 @@ export interface Deps {
   clock: Clock;
   ids: Ids;
   renderer?: Renderer;
+}
+
+/** What the export, events and health routes need on top of Deps. */
+export interface AppDeps extends Deps {
+  queue: JobQueue;
+  events: EventStream;
+  exportFiles: ExportFiles;
+  lag: LagMonitor;
+  /** Renderer.version, or 'unknown'; part of every cache key. */
+  rendererVersion: string;
 }

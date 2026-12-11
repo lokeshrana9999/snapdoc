@@ -9,7 +9,10 @@ export type DomainErrorCode =
   | 'image_too_large'
   | 'unsupported_media_type'
   | 'media_type_mismatch'
-  | 'invalid_image';
+  | 'invalid_image'
+  | 'queue_full'
+  | 'not_ready'
+  | 'gone';
 
 export class DomainError extends Error {
   constructor(readonly code: DomainErrorCode, message: string) {

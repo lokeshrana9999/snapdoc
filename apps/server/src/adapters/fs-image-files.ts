@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ImageNameSchema, srcFromImageName } from '@snapdoc/contracts';
 import { sha256 } from '../hash.js';
@@ -66,5 +67,9 @@ export class FsImageFiles implements ImageFiles {
 
   read(docId: string, name: string): Buffer {
     return readFileSync(path.join(docPaths(this.docsDir, docId).imagesDir, name));
+  }
+
+  readAsync(docId: string, name: string): Promise<Buffer> {
+    return readFile(path.join(docPaths(this.docsDir, docId).imagesDir, name));
   }
 }

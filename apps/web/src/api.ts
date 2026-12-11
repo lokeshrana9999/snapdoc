@@ -9,6 +9,8 @@ import {
   DocSummarySchema,
   EditLayerSchema,
   etagForRev,
+  ExportAcceptedSchema,
+  ExportJobSchema,
   ImageInfoSchema,
   SaveConflictSchema,
   SaveDocResponseSchema,
@@ -17,6 +19,8 @@ import {
   type DocId,
   type DocSummary,
   type EditLayer,
+  type ExportAccepted,
+  type ExportJob,
   type ImageInfo,
   type ImageName,
   type SaveConflict,
@@ -126,4 +130,28 @@ export function putEdit(
 export async function deleteEdit(id: DocId, name: ImageName): Promise<void> {
   const res = await fetch(api.edit(id, name), { method: 'DELETE' });
   if (!res.ok && res.status !== 404) await fail(res);
+}
+
+// --- Exports (async PDF jobs) ------------------------------------------------------------
+
+/**
+ * Queue a PDF export of the document as saved on the server. 202 with the new job; throws
+ * ApiError on failure (404 unknown doc, 422 `unexportable_edit`, 429 `queue_full`).
+ */
+export function requestExport(docId: DocId, opts: { force?: boolean } = {}): Promise<ExportAccepted> {
+  return fetch(api.exports(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ docId, ...(opts.force ? { force: true } : {}) }),
+  }).then((r) => json(r, ExportAcceptedSchema));
+}
+
+/** The document's export jobs, newest first. */
+export function listExports(docId: DocId): Promise<ExportJob[]> {
+  return fetch(api.exportsOf(docId), { cache: 'no-store' }).then((r) => json(r, z.array(ExportJobSchema)));
+}
+
+/** URL of a finished job's PDF. */
+export function exportPdfUrl(jobId: string): string {
+  return api.exportPdf(jobId);
 }

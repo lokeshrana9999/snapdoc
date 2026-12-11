@@ -1,7 +1,8 @@
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { toPrintHtml } from '@snapdoc/markdown/print';
-import type { RenderImage, RenderInput, RenderedPdf, Renderer } from '../ports.js';
+import { verifiedBytes, type BrowserStatus, type RenderImage, type RenderInput, type RenderedPdf, type Renderer } from '../ports.js';
 import type { flatten } from '../pdf/composite.js';
 import { printFonts } from '../pdf/fonts.js';
 import { postprocessPdf } from '../pdf/postprocess.js';
@@ -119,7 +120,13 @@ async function flattenEdits(
 }
 
 async function print(context: BrowserContext, input: RenderInput, signal: AbortSignal): Promise<RenderedPdf> {
-  const images = await flattenEdits(context, input.images, signal);
+  // Read and verify every original first: a changed file fails the render with a readable error
+  // instead of becoming a broken image inside the page.
+  const verified = await Promise.all(input.images.map(async (image) => {
+    const bytes = await verifiedBytes(image, signal);
+    return { ...image, bytes: async () => bytes };
+  }));
+  const images = await flattenEdits(context, verified, signal);
   const html = await toPrintHtml(input.markdown, {
     title: deriveTitle(input.markdown, input.docId),
     imageUrl: (name) => images.has(imagePath(name)) ? ORIGIN + imagePath(name) : undefined,
@@ -144,29 +151,78 @@ async function print(context: BrowserContext, input: RenderInput, signal: AbortS
   return { bytes: postprocessPdf(pdf, input.createdAt), pages };
 }
 
+/** The browser process id, from CDP (Playwright's Browser does not expose it); null if unavailable. */
+async function browserPid(browser: Browser): Promise<number | null> {
+  try {
+    const session = await browser.newBrowserCDPSession();
+    try {
+      const info = await session.send('SystemInfo.getProcessInfo') as { processInfo: { type: string; id: number }[] };
+      return info.processInfo.find((p) => p.type === 'browser')?.id ?? null;
+    } finally {
+      await session.detach().catch(() => undefined);
+    }
+  } catch {
+    return null;
+  }
+}
+
 export interface PlaywrightRendererOptions {
   /** Upper bound for one render, browser launch included. Default 60 s. */
   deadlineMs?: number;
 }
 
+/** Bump when the print HTML, CSS or PDF post-step changes output bytes. */
+const PRINT_PIPELINE_VERSION = 1;
+const PLAYWRIGHT_VERSION = (createRequire(import.meta.url)('playwright/package.json') as { version: string }).version;
+/** Part of every export cache key: a new engine or pipeline never serves an old PDF. */
+export const PLAYWRIGHT_RENDERER_VERSION = `playwright-${PLAYWRIGHT_VERSION}+print-${PRINT_PIPELINE_VERSION}`;
+
 export class PlaywrightRenderer implements Renderer {
+  readonly version = PLAYWRIGHT_RENDERER_VERSION;
+
+  /** Pay the one-time costs before the first export: browser launch, compositor bundle, highlighter. */
+  async warm(): Promise<void> {
+    await this.launch();
+    await compositorBundle();
+    await toPrintHtml('# Warm\n\n```js\nconst warm = 1;\n```\n', {
+      title: 'warm', imageUrl: () => undefined, fontCssUrl: ORIGIN + FONT_CSS,
+    });
+  }
   private browser?: Promise<Browser>;
   private readonly deadlineMs: number;
+  private launches = 0;
+  private state: BrowserStatus['state'] = 'idle';
+  private pid: number | null = null;
 
   constructor(options: PlaywrightRendererOptions = {}) {
     this.deadlineMs = options.deadlineMs ?? DEFAULT_RENDER_DEADLINE_MS;
   }
 
+  /** One shared Chromium; launched on first use and again after it disconnects (crash or kill). */
   private launch(): Promise<Browser> {
     if (!this.browser) {
+      this.launches++;
       const pending = import('playwright').then(({ chromium }) => chromium.launch());
       this.browser = pending;
       const forget = () => {
-        if (this.browser === pending) this.browser = undefined;
+        if (this.browser === pending) {
+          this.browser = undefined;
+          this.state = 'down';
+          this.pid = null;
+        }
       };
-      void pending.then((browser) => browser.once('disconnected', forget), forget);
+      void pending.then(async (browser) => {
+        this.state = 'up';
+        browser.once('disconnected', forget);
+        const pid = await browserPid(browser);
+        if (this.browser === pending) this.pid = pid;
+      }, forget);
     }
     return this.browser;
+  }
+
+  status(): BrowserStatus {
+    return { state: this.state, launches: this.launches, pid: this.pid };
   }
 
   async renderPdf(input: RenderInput): Promise<RenderedPdf> {

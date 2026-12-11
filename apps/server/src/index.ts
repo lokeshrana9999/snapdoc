@@ -15,6 +15,7 @@ const app = buildApp({
   seedDir: path.join(repoRoot, 'assignment', 'samples'),
   webDist: path.join(repoRoot, 'apps', 'web', 'dist'),
   logger: true,
+  warmRenderer: process.env.SNAPDOC_WARM_RENDERER !== '0',
 });
 
 const shutdown = (): void => {
@@ -22,6 +23,14 @@ const shutdown = (): void => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// Started with an IPC channel (child_process.fork, eg by the load suite): a 'shutdown' message or
+// a closed channel stops gracefully, closing Chromium too. Windows has no catchable SIGTERM for children.
+if (process.send) {
+  process.on('message', (message) => {
+    if (message === 'shutdown') shutdown();
+  });
+  process.on('disconnect', shutdown);
+}
 
 app.listen({ port, host }).catch((err: unknown) => {
   app.log.error(err);

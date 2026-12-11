@@ -41,6 +41,8 @@ export interface SessionControls {
   session: Session;
   /** The editor registers how to flush or drop its pending edits. */
   setPending(controls: PendingEdits | null): void;
+  /** Hand edits typed but not yet serialised to the sync (call before sync.flush()). */
+  flushPending(): void;
   retry(): void;
   restoreStaleDraft(): void;
   discardStaleDraft(): void;
@@ -116,6 +118,7 @@ export function useDocSession(docId: DocId | null): SessionControls {
   const setPending = useCallback((controls: PendingEdits | null) => {
     pending.current = controls;
   }, []);
+  const flushPending = useCallback(() => attempt(() => pending.current?.flush()), []);
   const retry = useCallback(() => setAttempts((n) => n + 1), []);
 
   const restoreStaleDraft = useCallback(() => {
@@ -157,5 +160,5 @@ export function useDocSession(docId: DocId | null): SessionControls {
     });
   }, [session, patchReady]);
 
-  return { session, setPending, retry, restoreStaleDraft, discardStaleDraft, keepMine, acceptTheirs };
+  return { session, setPending, flushPending, retry, restoreStaleDraft, discardStaleDraft, keepMine, acceptTheirs };
 }
