@@ -24,8 +24,10 @@ export const UploadPlaceholders = Extension.create({
         state: {
           init: () => DecorationSet.empty,
           apply(tr, previous) {
-            let set = previous.map(tr.mapping, tr.doc);
             const meta = tr.getMeta(key) as Meta | undefined;
+            // Nothing to move and nothing asked for: the same set, so ProseMirror redraws nothing.
+            if (!meta && !tr.docChanged) return previous;
+            let set = tr.docChanged ? previous.map(tr.mapping, tr.doc) : previous;
             if (meta && 'add' in meta) {
               const el = document.createElement('span');
               el.className = 'upload-placeholder';

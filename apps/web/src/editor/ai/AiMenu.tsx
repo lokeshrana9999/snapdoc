@@ -7,6 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import type { Editor } from '@tiptap/core';
+import type { EditorState } from '@tiptap/pm/state';
 import type { AiFeature } from '@snapdoc/contracts';
 import { useEditorState } from '@tiptap/react';
 import type { BtnProps } from '../Toolbar';
@@ -37,16 +38,6 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
   const root = useRef<HTMLSpanElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const focusFirst = useRef(false);
-
-  const reasons = useEditorState({
-    editor,
-    selector: ({ editor: e }): Reasons => ({
-      rewrite: ineligibleReason(e.state, 'rewrite'),
-      shorten: ineligibleReason(e.state, 'shorten'),
-      fix_grammar: ineligibleReason(e.state, 'fix_grammar'),
-      steps: ineligibleReason(e.state, 'steps'),
-    }),
-  });
 
   const close = useCallback((refocus: boolean) => {
     focusFirst.current = false;
@@ -105,8 +96,8 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
     };
   }, [open, close]);
 
+  // The items re-check eligibility before calling this, so it only closes the menu and hands over.
   const run = (feature: AiFeature) => {
-    if (reasons[feature]) return;
     setOpen(false);
     editor.view.focus();
     onRun(feature);
@@ -154,33 +145,58 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
           className="ai-menu snap-pop fixed z-50"
           style={{ left: pos.left, top: pos.top }}
         >
-          {ITEMS.map(({ feature, label }) => {
-            const reason = reasons[feature];
-            return (
-              <button
-                key={feature}
-                type="button"
-                role="menuitem"
-                data-testid={`ai-action-${feature}`}
-                // aria-disabled, not `disabled`: the item stays reachable by keyboard so its reason is too.
-                aria-disabled={reason !== null ? true : undefined}
-                title={reason ?? undefined}
-                aria-description={reason ?? undefined}
-                // Keep the editor selection while clicking, as the toolbar buttons do.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => run(feature)}
-                className="ai-menu__item"
-              >
-                <Icon name="ai" />
-                <span>
-                  {label}
-                  {reason && <span className="ai-menu__reason">{reason}</span>}
-                </span>
-              </button>
-            );
-          })}
+          <AiMenuItems editor={editor} onRun={run} />
         </div>
       )}
     </span>
+  );
+}
+
+/** Why each action cannot run on the current selection (null: it can). */
+export function eligibilityReasons(state: EditorState): Reasons {
+  return {
+    rewrite: ineligibleReason(state, 'rewrite'),
+    shorten: ineligibleReason(state, 'shorten'),
+    fix_grammar: ineligibleReason(state, 'fix_grammar'),
+    steps: ineligibleReason(state, 'steps'),
+  };
+}
+
+/**
+ * The menu's rows. Mounted only while the menu is open, so the eligibility checks (and the
+ * editor-state subscription that drives them) cost nothing the rest of the time.
+ */
+function AiMenuItems({ editor, onRun }: { editor: Editor; onRun(feature: AiFeature): void }) {
+  const reasons = useEditorState({ editor, selector: ({ editor: e }) => eligibilityReasons(e.state) });
+  return (
+    <>
+      {ITEMS.map(({ feature, label }) => {
+        const reason = reasons[feature];
+        return (
+          <button
+            key={feature}
+            type="button"
+            role="menuitem"
+            data-testid={`ai-action-${feature}`}
+            // aria-disabled, not `disabled`: the item stays reachable by keyboard so its reason is too.
+            aria-disabled={reason !== null ? true : undefined}
+            title={reason ?? undefined}
+            aria-description={reason ?? undefined}
+            // Keep the editor selection while clicking, as the toolbar buttons do.
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              if (!reason) onRun(feature);
+            }}
+            className="ai-menu__item"
+          >
+            <Icon name="ai" />
+            <span>
+              {label}
+              {reason && <span className="ai-menu__reason">{reason}</span>}
+            </span>
+          </button>
+        );
+      })}
+    </>
   );
 }

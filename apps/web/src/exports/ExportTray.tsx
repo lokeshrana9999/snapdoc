@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, memo } from 'react';
 import type { DocId, ExportJob, ExportJobState } from '@snapdoc/contracts';
 import { exportPdfUrl } from '../api';
 import { Icon, type IconName } from '../shell/Icon';
@@ -122,7 +122,7 @@ function useQueueAnnouncement(jobs: readonly ExportJob[], title: string): string
  * document is open (so tests and screen readers can find it); the panel is collapsed until the user
  * opens it or requests an export. The editor behind it stays fully usable: nothing here is modal.
  */
-export function ExportTray({ docId, exporter, title }: { docId: DocId | null; exporter: Exporter; title?: string }) {
+function ExportTrayView({ docId, exporter, title }: { docId: DocId | null; exporter: Exporter; title?: string }) {
   perfRender('ExportTray');
   const jobsById = useExportStore((s) => s.jobs);
   const open = useExportStore((s) => s.open);
@@ -179,3 +179,6 @@ export function ExportTray({ docId, exporter, title }: { docId: DocId | null; ex
     </aside>
   );
 }
+
+/** Memoised: the shell re-renders for its own state; the tray only for its props and the job store. */
+export const ExportTray = memo(ExportTrayView);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DocId } from '@snapdoc/contracts';
 import { listExports } from '../api';
 import { useToast } from '../shell/Toast';
@@ -88,5 +88,7 @@ export function useExporter(docId: DocId | null, sync: DocSync | null, flushPend
     [docId, sync, flushPending, busy, announce],
   );
 
-  return { run, busy, disabled: !docId };
+  // Stable while nothing changed, so the tray and button (memoised) skip the shell's renders.
+  const disabled = !docId;
+  return useMemo(() => ({ run, busy, disabled }), [run, busy, disabled]);
 }

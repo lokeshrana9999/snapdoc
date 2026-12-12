@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import type { DocId, DocSummary } from '@snapdoc/contracts';
 import { HeaderMenu } from './HeaderMenu';
 
@@ -12,7 +13,7 @@ export interface SidebarProps {
  * Document list, as a header popover: a "Documents" button opens a quiet list of plain links (the
  * hash route does the navigation). The `nav` is rendered while the popover is open.
  */
-export function Sidebar({ docs, error, activeId, onRetry }: SidebarProps) {
+export const Sidebar = memo(function Sidebar({ docs, error, activeId, onRetry }: SidebarProps) {
   return (
     <HeaderMenu label="Documents" icon="file" buttonTestId="documents-button" panelTestId="documents-popover">
       {(close) => (
@@ -39,4 +40,4 @@ export function Sidebar({ docs, error, activeId, onRetry }: SidebarProps) {
       )}
     </HeaderMenu>
   );
-}
+});

@@ -48,6 +48,7 @@ const SUITES: Suite[] = [
   { id: 'product-docs', command: 'npm run build && npm run test:product-docs', what: 'the in-product docs round-trip, seed into the list, open in the editor without errors, and export to PDFs that meet the print rules' },
   { id: 'maintenance', command: 'npm run build && npm run test:maintenance', what: 'screenshot swap keeps marks; opaque privacy masks flatten (browser)' },
   { id: 'demo', command: 'npm run build && npm run test:demo', what: 'the section 9 demo script end to end (browser)' },
+  { id: 'perf', command: 'npm run build && npm run test:perf:budgets', what: 'perf budgets: no Shell/Editor render or list GET per save, no outline remount or heading walk while typing and moving the caret, keystroke and pan frame limits, outline thumbnails are the redacted composite (browser)' },
 ];
 
 /** Every requirement line of the brief and the suites that prove it. */
@@ -76,6 +77,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'Extensible: a new annotation tool is one file plus one index line', suites: ['extend', 'parity'] },
   { line: 'Craft: slash menu, outline, PDF bookmarks and "Page X of Y"; the demo script runs end to end', suites: ['unit', 'pdf', 'demo'] },
   { line: 'Phase 7.5: swap a screenshot and keep its marks; opaque privacy masks; frozen export metadata and bookmarks', suites: ['maintenance', 'paper', 'unit'] },
+  { line: 'Responsive: typing, saving, caret moves and the slash menu do no render or scan they do not need; budgets fail CI on a regression', suites: ['perf'] },
   { line: 'snapdoc documents itself: product tour, architecture, decisions and code overview ship as seeded docs', suites: ['product-docs'] },
   { line: 'Phase 7.5: Trace design across the app; reduced motion, keyboard-only, 1440/390 layout and 60 Hz frame times', suites: ['motion', 'e2e', 'flow-editor'] },
 ];

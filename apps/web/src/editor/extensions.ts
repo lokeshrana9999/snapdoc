@@ -5,19 +5,17 @@
  * upload placeholders).
  */
 import { Extension, type AnyExtension, type Node } from '@tiptap/core';
-import { Plugin } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ReactNodeViewRenderer, type ReactNodeViewProps } from '@tiptap/react';
 import type { ComponentType } from 'react';
 import { extensions as codecExtensions } from '@snapdoc/markdown';
 import { AiSuggestion } from './ai/suggestion';
+import { createCodeLanguagePlugin } from './codeLanguage';
 import { ImageView } from './ImageView';
 import { UploadPlaceholders } from './imageInsert';
 import { promptLink } from './link';
 import { FlowBlockView } from './FlowView';
 import { FlowPlaceholder } from './flow/insert';
 import { RawBlockView, RawInlineView } from './RawView';
-import { perfCount } from '../perf';
 
 /**
  * Events inside a flow block's interactive parts (canvas, toolbar, Source, review) belong to the
@@ -54,24 +52,8 @@ function withView(ext: AnyExtension): AnyExtension {
 const CodeLanguageLabel = Extension.create({
   name: 'codeLanguageLabel',
   addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        props: {
-          decorations: ({ doc }) => {
-            perfCount('decorations:codeLanguage');
-            const decorations: Decoration[] = [];
-            doc.descendants((node, pos) => {
-              const language: unknown = node.attrs.language;
-              if (node.type.name === 'codeBlock' && typeof language === 'string' && language) {
-                decorations.push(Decoration.node(pos, pos + node.nodeSize, { 'data-language': language }));
-              }
-              return node.type.name === 'doc' || !node.isLeaf;
-            });
-            return DecorationSet.create(doc, decorations);
-          },
-        },
-      }),
-    ];
+    // Plugin state (see codeLanguage.ts): no document walk on selection or metadata transactions.
+    return [createCodeLanguagePlugin()];
   },
 });
 

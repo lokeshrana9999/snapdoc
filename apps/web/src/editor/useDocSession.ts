@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocId, RestoreResponse } from '@snapdoc/contracts';
 import { publishEdit } from '../annotate/editVersion';
-import { createDocSync, discardDraft, getDraft, installLifecycle, loadDocWithDraft, type Draft, type DocSync } from '../sync';
+import { createDocSync, discardDraft, getDraft, installLifecycle, loadDocWithDraft, type Draft, type DocSync, type SavedDoc } from '../sync';
 
 /** Markdown to put in the editor. A new `n` remounts the editor with it; it never counts as an edit. */
 export interface EditorLoad {
@@ -67,10 +67,17 @@ function attempt(step: () => void): void {
   }
 }
 
-export function useDocSession(docId: DocId | null): SessionControls {
+/**
+ * `onSaved` hears every acknowledged save of any document this hook has opened, with that document's
+ * id (a document left a moment ago still delivers its last save). Read through a ref: a new
+ * function never restarts the session.
+ */
+export function useDocSession(docId: DocId | null, onSaved?: (docId: DocId, saved: SavedDoc) => void): SessionControls {
   const [session, setSession] = useState<Session>({ status: 'idle' });
   const [attempts, setAttempts] = useState(0);
   const pending = useRef<PendingEdits | null>(null);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
 
   useEffect(() => {
     if (!docId) {
@@ -88,6 +95,7 @@ export function useDocSession(docId: DocId | null): SessionControls {
           docId,
           initial: loaded.doc,
           initialDraft: loaded.source === 'draft' ? loaded.markdown : undefined,
+          onSaved: (saved) => onSavedRef.current?.(docId, saved),
           onConflict: () => setSession((s) => (s.status === 'ready' && s.sync === sync ? { ...s, conflict: true } : s)),
         });
         // Serialise pending edits before the lifecycle flush reads the sync state.

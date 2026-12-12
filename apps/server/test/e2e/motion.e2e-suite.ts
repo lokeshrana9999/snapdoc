@@ -551,7 +551,8 @@ describe('stills', () => {
       // The outline rail's step thumbnails carry the step's screenshot (lazy images: wait until
       // each one has decoded real pixels, so the still never shows empty boxes).
       const thumbs = page.locator('img.snap-ol-thumb');
-      expect(await thumbs.count(), 'one thumbnail per step with a screenshot').toBeGreaterThanOrEqual(3);
+      // Thumbnails appear once the step's image plan resolves (a composite when it has edits).
+      await expect.poll(() => thumbs.count(), { message: 'one thumbnail per step with a screenshot', timeout: 15_000 }).toBeGreaterThanOrEqual(3);
       await expect
         .poll(() => thumbs.evaluateAll((imgs) => imgs.map((i) => {
           const img = i as HTMLImageElement;

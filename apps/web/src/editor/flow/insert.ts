@@ -42,7 +42,8 @@ export function createFlowPlaceholderPlugin(): Plugin<DecorationSet> {
           const pos = Math.max(0, Math.min(meta.add, tr.doc.content.size));
           return DecorationSet.create(tr.doc, [Decoration.widget(pos, placeholderDom, { key: 'flow-placeholder', side: 1, ignoreSelection: true })]);
         }
-        return previous.map(tr.mapping, tr.doc);
+        // Nothing to move: the same set, so unrelated transactions remap and redraw nothing.
+        return tr.docChanged ? previous.map(tr.mapping, tr.doc) : previous;
       },
     },
     props: { decorations: (state) => flowPlaceholderKey.getState(state) },

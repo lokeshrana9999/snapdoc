@@ -167,7 +167,7 @@
 /* The 21 px step number: never truncated (only the text beside it is). #eff2f0 is the prototype's quiet fill. */
 .t-num.snap-ol-num { flex: none; width: 21px; height: 21px; font-size: 11px; background: #eff2f0; color: inherit; transition: background-color var(--t-release) var(--t-ease), color var(--t-release) var(--t-ease); }
 .snap-ol-item[aria-current='location'] .snap-ol-num { background: var(--t-action); color: #fff; }
-.snap-ol-thumb { display: block; width: 106px; max-width: 100%; margin: 7px 0 0 29px; border: 1px solid var(--t-rule); border-radius: 7px; background: var(--t-canvas); }
+.snap-ol-thumb { display: block; width: 106px; max-width: 100%; height: auto; margin: 7px 0 0 29px; border: 1px solid var(--t-rule); border-radius: 7px; background: var(--t-canvas); }
 .snap-ol-item[aria-current='location'] .snap-ol-thumb { outline: 1.5px solid var(--t-action); outline-offset: 2px; }
 .snap-menu .snap-ol-item { padding: 8px 10px; border-radius: var(--t-btn-r); }
 .snap-menu .snap-ol-item:hover { background: var(--t-hover); }

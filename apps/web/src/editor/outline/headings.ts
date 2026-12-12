@@ -52,13 +52,32 @@ export function activeLine(scrollerHeight: number): number {
 
 /**
  * The entry whose section contains `y`: the last heading whose top is at or above `y`.
- * `tops` are the headings' top offsets in the same order as the entries; -1 before the first.
+ * `tops` are the headings' top offsets in the same order as the entries, ascending (see
+ * `ascending`); -1 before the first. Binary search: O(log n) per scroll frame.
  */
-export function activeIndex(tops: number[], y: number): number {
-  let active = -1;
-  for (let i = 0; i < tops.length; i++) {
-    if (tops[i]! <= y) active = i;
-    else break;
+export function activeIndex(tops: readonly number[], y: number): number {
+  let lo = 0;
+  let hi = tops.length; // first index whose top is below y's line (tops[i] > y), or length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (tops[mid]! <= y) lo = mid + 1;
+    else hi = mid;
   }
-  return active;
+  return lo - 1;
+}
+
+/**
+ * Make measured tops safe to binary-search: a heading with no DOM (NaN) counts as infinitely far
+ * down, and nothing may sit above the heading before it. The result matches what the old linear
+ * scan did, which stopped at the first heading below the line.
+ */
+export function ascending(tops: readonly number[]): number[] {
+  const out = new Array<number>(tops.length);
+  let floor = -Infinity;
+  for (let i = 0; i < tops.length; i++) {
+    const t = Number.isNaN(tops[i]!) ? Infinity : tops[i]!;
+    floor = Math.max(floor, t);
+    out[i] = floor;
+  }
+  return out;
 }
