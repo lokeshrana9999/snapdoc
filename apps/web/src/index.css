@@ -1,42 +1,77 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens. Everything in the shell and the prose reads from these.
- * Colours and radii read from the computed styles of https://www.trupeer.ai on 2026-12-12
- * (Playwright, read-only): warm near-black ink rgb(28,26,22), body copy rgb(89,85,78), muted
- * rgb(138,133,126), cream surfaces #fbf5ef / #fffbf2, the sage primary button #4c5d44 with its
- * pale green #dae9c4 / #e3efd2, rules rgb(237,237,237) and rgb(194,189,180), radii 6 / 8 / 12 px.
- * Type: the site sets display text in Kalice (a licensed serif) and buttons in Inter; snapdoc keeps
- * Inter everywhere (bundled, and the PDF's font) and uses a system serif for the document title only.
+ * Trace design tokens (plans/astra/design-system.md). Everything in the shell, prose, menus,
+ * review, history, export tray and annotator reads from these. The older names (--accent,
+ * --ink-soft, --line-strong...) stay as aliases so every existing rule picks up Trace at once.
  */
 :root {
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --font-display: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --font-display: var(--font-sans);
 
-  --ink: #1c1a16;
-  --ink-soft: #59554e;
-  --ink-faint: #8a857e;
-  --paper: #ffffff;
-  --canvas: #fbf5ef;
-  --cream: #fffbf2;
-  --line: #ecebe8;
-  --line-strong: #c2bdb4;
-  --wash: #f4f1ed;
-  --accent: #4c5d44;
+  /* Material */
+  --t-ink: #202f32;          /* headings */
+  --t-ink-2: #394949;        /* reading text */
+  --t-quiet: #637373;        /* metadata on white */
+  --t-action: #086c5e;       /* commit, selected step */
+  --t-action-hover: #07594e;
+  --t-action-tint: #e6f4ef;
+  --t-proposal: #6551bf;     /* AI, selected graph node */
+  --t-proposal-tint: #f2efff;
+  --t-caution: #946120;      /* decisions, candidate fields */
+  --t-caution-tint: #fff9ef;
+  --t-paper: #ffffff;
+  --t-surround: #e9efed;     /* preview surround */
+  --t-canvas: #fafbf9;
+  --t-rule: #dfe6e3;         /* hairline between contexts */
+  --t-rule-strong: #cedad6;  /* input borders */
+  --t-hover: #edf2ef;
+  --t-danger: #b03a32;
+  --t-danger-tint: #ffebe7;
+  --t-focus: #6551bf;
+
+  /* Shape */
+  --t-btn-h: 36px;
+  --t-btn-r: 9px;
+  --t-capture-r: 12px;
+  --t-card-r: 15px;
+  --t-touch: 44px;
+  --t-header-h: 66px;
+  --t-shadow: 0 12px 38px #1734360e, 0 2px 6px #1734360a;
+  --t-shadow-lift: 0 18px 48px #17343618, 0 3px 8px #1734360f;
+
+  /* Motion: entrances use one curve; decoration animates transform and opacity only. */
+  --t-ease: cubic-bezier(0.2, 0.75, 0.22, 1);
+  --t-press: 110ms;
+  --t-release: 180ms;
+  --t-rise: 270ms;
+  --t-rise-px: 6px;
+
+  /* Legacy aliases, now Trace values. */
+  --ink: var(--t-ink);
+  --ink-soft: var(--t-ink-2);
+  --ink-faint: var(--t-quiet);
+  --paper: var(--t-paper);
+  --canvas: var(--t-canvas);
+  --cream: var(--t-canvas);
+  --line: var(--t-rule);
+  --line-strong: var(--t-rule-strong);
+  --wash: var(--t-hover);
+  --accent: var(--t-action);
   --accent-ink: #ffffff;
-  --accent-soft: #e3efd2;
-  --accent-pale: #dae9c4;
-  --danger: #b03a32;
+  --accent-soft: var(--t-action-tint);
+  --accent-pale: #cfe9e0;
+  --danger: var(--t-danger);
 
   --r-sm: 6px;
-  --r: 8px;
+  --r: 9px;
   --r-lg: 12px;
-  --shadow-pop: 0 1px 2px rgb(28 26 22 / 0.06), 0 8px 24px rgb(28 26 22 / 0.12);
+  --shadow-pop: var(--t-shadow);
 
   font-family: var(--font-sans);
-  color: var(--ink);
-  background: var(--canvas);
+  color: var(--t-ink);
+  background: var(--t-canvas);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -56,22 +91,95 @@ button {
   font: inherit;
 }
 
+/* One focus treatment everywhere: 2 px violet ring, 3 px offset. */
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 2px solid var(--t-focus);
+  outline-offset: 3px;
 }
 
 ::selection {
   background: var(--accent-pale);
 }
 
+/* Type scale */
+.t-title { font-size: 32px; line-height: 40px; letter-spacing: -1.35px; font-weight: 700; color: var(--t-ink); }
+.t-step { font-size: 20px; line-height: 27px; letter-spacing: -0.65px; font-weight: 600; color: var(--t-ink); }
+.t-body { font-size: 15px; line-height: 26px; color: var(--t-ink-2); }
+.t-control { font-size: 13px; font-weight: 500; }
+.t-meta { font-size: 12px; font-weight: 400; color: var(--t-quiet); }
+
+/*
+ * Buttons: 36 px on desktop, 9 px corners, 13 px medium; >= 44 px on touch.
+ * Press 110 ms to scale .98, release 180 ms. Variants: primary (commit), soft (action tint),
+ * ai (proposal), line (outlined), quiet (text only, the default), danger.
+ */
+.t-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: var(--t-btn-h);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--t-btn-r);
+  background: transparent;
+  color: var(--t-ink);
+  font: 500 13px/1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color var(--t-release) var(--t-ease), color var(--t-release) var(--t-ease), transform var(--t-release) var(--t-ease);
+}
+.t-btn:hover:not(:disabled), .t-btn[aria-pressed='true'], .t-btn[aria-expanded='true'] { background: var(--t-hover); color: var(--t-action); }
+.t-btn:active:not(:disabled) { transform: scale(0.98); transition-duration: var(--t-press); }
+.t-btn:disabled { opacity: 0.5; cursor: default; }
+.t-btn svg { flex: none; }
+.t-primary, .snap-primary { background: var(--t-action); color: #fff; border-color: var(--t-action); box-shadow: 0 2px 3px #10453516; }
+.t-primary:hover:not(:disabled), .snap-primary:hover:not(:disabled) { background: var(--t-action-hover); color: #fff; }
+.t-soft { background: var(--t-action-tint); color: var(--t-action); }
+.t-ai { background: var(--t-proposal-tint); color: var(--t-proposal); }
+.t-ai:hover:not(:disabled) { background: #e7e1ff; color: var(--t-proposal); }
+.t-line { background: var(--t-paper); border-color: var(--t-rule); }
+.t-danger { background: var(--t-danger-tint); color: var(--t-danger); }
+.t-danger:hover:not(:disabled) { background: #ffd9d2; color: var(--t-danger); }
+.t-icon { width: var(--t-btn-h); padding: 0; }
+@media (pointer: coarse) {
+  .t-btn { min-height: var(--t-touch); }
+  .t-icon { width: var(--t-touch); }
+}
+
+/* Inputs */
+.t-input {
+  min-width: 0;
+  height: var(--t-btn-h);
+  padding: 0 10px;
+  border: 1px solid var(--t-rule-strong);
+  border-radius: 8px;
+  background: var(--t-paper);
+  color: var(--t-ink);
+  font: 400 13px var(--font-sans);
+}
+
+/* Surfaces */
+.t-card { background: var(--t-paper); border: 1px solid var(--t-rule); border-radius: var(--t-card-r); box-shadow: var(--t-shadow); }
+.t-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; font: 500 12px var(--font-sans); }
+.t-chip--action { background: var(--t-action-tint); color: var(--t-action); }
+.t-chip--proposal { background: var(--t-proposal-tint); color: var(--t-proposal); }
+.t-chip--caution { background: var(--t-caution-tint); color: var(--t-caution); }
+.t-chip--danger { background: var(--t-danger-tint); color: var(--t-danger); }
+/* The numbered step: outline, beside the instruction, on the screenshot, in the map, on paper. */
+.t-num { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--t-action); color: #fff; font: 600 13px var(--font-sans); }
+
+/* Entrance: opacity and a 6 px rise over 270 ms. Popovers, trays, steps. */
+.t-rise { animation: snap-rise var(--t-rise) var(--t-ease); }
+
 /* A floating panel (slash menu, popovers). */
 .snap-pop {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  box-shadow: var(--shadow-pop);
-  animation: snap-rise 0.12s ease-out;
+  background: var(--t-paper);
+  border: 1px solid var(--t-rule);
+  border-radius: 12px;
+  box-shadow: var(--t-shadow);
+  animation: snap-rise var(--t-rise) var(--t-ease);
 }
 
 .snap-kbd {
@@ -86,16 +194,6 @@ button {
   text-align: center;
   color: var(--ink-soft);
   background: var(--paper);
-}
-
-/* Primary action: the site's sage button. */
-.snap-primary {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
-}
-.snap-primary:hover:not(:disabled) {
-  background: #3f4e38;
 }
 
 @keyframes snap-spin {
@@ -123,3 +221,8 @@ button {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* The snapdoc mark */
+.t-logo { display: inline-block; position: relative; width: 26px; height: 26px; transform: skew(-14deg); flex: none; }
+.t-logo > span { position: absolute; width: 19px; height: 12px; border-radius: 7px 1px; background: #0c7767; top: 1px; left: 1px; }
+.t-logo > span + span { top: 14px; left: 6px; background: #43b59a; }

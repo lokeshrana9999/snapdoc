@@ -24,6 +24,7 @@
     "test:pagination": "npm run test:pagination -w @snapdoc/server",
     "test:flow-pdf": "npm run test:flow-pdf -w @snapdoc/server",
     "test:flow-editor": "npm run test:flow-editor -w @snapdoc/server",
+    "test:motion": "npm run test:motion -w @snapdoc/server",
     "test:determinism": "npm run test:determinism -w @snapdoc/server",
     "test:load": "npm run test:load -w @snapdoc/server",
     "test:chaos": "npm run test:chaos -w @snapdoc/server",
