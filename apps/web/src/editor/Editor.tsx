@@ -33,12 +33,14 @@ export interface EditorProps {
   onEditImage(name: ImageName, alt: string): void;
   /** No typing while true (a version restore is replacing the text). */
   readOnly?: boolean;
+  /** The header element the Outline button is portalled into under 1000 px. */
+  outlineSlot?: HTMLElement | null;
 }
 
 const toDoc = (markdown: string): JSONContent => markdownToPM(markdown) as JSONContent;
 
 /** The single editable surface for one open document. */
-export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false }: EditorProps) {
+export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false, outlineSlot }: EditorProps) {
   const toast = useToast();
   const emitter = useRef<Emitter | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
@@ -158,19 +160,19 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
 
   return (
     <EditorEnvContext.Provider value={env}>
-      <div className="shrink-0 border-b px-6 py-1.5" style={{ borderColor: 'var(--line)', background: 'var(--paper)' }}>
-        <div className="mx-auto max-w-[840px]">
+      <div className="snap-toolbar-row">
+        <div className="snap-column">
           {editor && <Toolbar editor={editor} onPickImages={(files) => insertImages(files)} ai={aiToolbar} />}
         </div>
       </div>
-      <div className="flex min-h-0 flex-1">
-        <div ref={scrollRef} onKeyDownCapture={onEscape} className="relative min-h-0 flex-1 overflow-y-auto" style={{ background: 'var(--paper)' }}>
-          <div className="mx-auto w-full max-w-[760px] px-8 pb-40 pt-12">
+      <div className="snap-editor-area">
+        <div ref={scrollRef} onKeyDownCapture={onEscape} className="snap-scroller">
+          <div className="snap-manuscript">
             <EditorContent editor={editor} />
           </div>
           <AiCard editor={editor} review={review} scrollRef={scrollRef} />
         </div>
-        {editor && <Outline editor={editor} scrollRef={scrollRef} />}
+        {editor && <Outline editor={editor} scrollRef={scrollRef} slot={outlineSlot ?? null} />}
       </div>
       {editor && <SlashMenu editor={editor} ctx={slashCtx} />}
       {editor && <FlowInsertHost editor={editor} />}

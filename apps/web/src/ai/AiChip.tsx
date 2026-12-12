@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { AiStatus } from '@snapdoc/contracts';
+import { Icon } from '../shell/Icon';
+import { usePanelTop } from '../shell/HeaderMenu';
 import { useAiStatus } from './useAiStatus';
 
 const SIGN_IN_COMMAND = 'claude auth login';
@@ -7,8 +9,9 @@ const INSTALL_COMMAND = 'npm install -g @anthropic-ai/claude-code';
 const DATA_USE = 'Selected text is sent to Claude through your local Claude CLI. Snapdoc stores no keys.';
 const DEMO_HOWTO = 'Paste it into the document, select the whole paragraph, then AI → Turn into steps.';
 
-const DOT_GREEN = '#2f9e44';
-const DOT_AMBER = '#f08c00';
+// The chip's tests need literal hex strings; these are the --t-action and --t-caution values.
+const DOT_GREEN = '#086c5e';
+const DOT_AMBER = '#946120';
 
 type Tone = 'muted' | 'ready' | 'demo' | 'warn' | 'off';
 
@@ -39,12 +42,13 @@ export function chipView(status: AiStatus | null): ChipView | null {
   }
 }
 
-const TONE_STYLE: Record<Tone, { color: string; background: string; borderColor: string }> = {
-  muted: { color: 'var(--ink-faint)', background: 'transparent', borderColor: 'transparent' },
-  ready: { color: 'var(--ink)', background: 'var(--paper)', borderColor: 'var(--line-strong)' },
-  demo: { color: 'var(--accent)', background: 'var(--accent-soft)', borderColor: 'var(--accent-soft)' },
-  warn: { color: 'var(--ink)', background: 'var(--paper)', borderColor: 'var(--line-strong)' },
-  off: { color: 'var(--ink-faint)', background: 'transparent', borderColor: 'var(--line)' },
+/** Proposal colours while AI can be used (or demoed); quiet while it is checking or off. */
+const TONE_CLASS: Record<Tone, string> = {
+  muted: 't-btn',
+  ready: 't-btn t-ai',
+  demo: 't-btn t-ai',
+  warn: 't-btn t-ai',
+  off: 't-btn t-line',
 };
 
 function CopyButton({ text, label, testId }: { text: string; label: string; testId?: string }) {
@@ -62,20 +66,19 @@ function CopyButton({ text, label, testId }: { text: string; label: string; test
     timer.current = setTimeout(() => setState('idle'), 1800);
   }, [text]);
   return (
-    <button type="button" data-testid={testId} onClick={() => void copy()} className={BUTTON_CLASS} style={BUTTON_STYLE}>
+    <button type="button" data-testid={testId} onClick={() => void copy()} className={BUTTON_CLASS}>
       {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : label}
     </button>
   );
 }
 
-const BUTTON_CLASS = 'rounded-md border px-2.5 py-1 text-xs font-medium disabled:opacity-50';
-const BUTTON_STYLE = { borderColor: 'var(--line-strong)', color: 'var(--ink)', background: 'var(--paper)' } as const;
+const BUTTON_CLASS = 't-btn t-line';
 
 function Code({ children }: { children: ReactNode }) {
   return (
     <code
       className="block overflow-x-auto rounded-md border px-2 py-1.5 text-xs"
-      style={{ borderColor: 'var(--line)', background: 'var(--wash)', color: 'var(--ink)', fontFamily: 'var(--font-mono)' }}
+      style={{ borderColor: 'var(--t-rule)', background: 'var(--t-hover)', color: 'var(--t-ink)', fontFamily: 'var(--font-mono)' }}
     >
       {children}
     </code>
@@ -92,7 +95,7 @@ function Muted({ children }: { children: ReactNode }) {
 
 function CheckAgain({ onClick, busy, label = 'Check again' }: { onClick: () => void; busy: boolean; label?: string }) {
   return (
-    <button type="button" data-testid="ai-chip-refresh" onClick={onClick} disabled={busy} className={BUTTON_CLASS} style={BUTTON_STYLE}>
+    <button type="button" data-testid="ai-chip-refresh" onClick={onClick} disabled={busy} className={BUTTON_CLASS}>
       {busy ? 'Checking…' : label}
     </button>
   );
@@ -189,6 +192,7 @@ export function AiChip() {
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
   const view = chipView(status);
+  const top = usePanelTop(open, wrapper);
 
   useEffect(() => {
     if (!open) return;
@@ -215,7 +219,6 @@ export function AiChip() {
   }, [view === null]);
 
   if (view === null) return null;
-  const tone = TONE_STYLE[view.tone];
 
   return (
     <div ref={wrapper} onKeyDown={onKeyDown} className="relative shrink-0">
@@ -229,11 +232,11 @@ export function AiChip() {
         aria-controls={open ? panelId : undefined}
         aria-label={`AI status: ${view.name}`}
         onClick={() => setOpen((o) => !o)}
-        className={`inline-flex items-center gap-1.5 border px-2.5 py-1 text-xs font-medium ${view.tone === 'demo' ? 'rounded-full' : 'rounded-md'}`}
-        style={tone}
+        className={`${TONE_CLASS[view.tone]} snap-ai`}
       >
+        <Icon name="ai" />
         {view.dot ? <span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: view.dot }} /> : null}
-        {view.label}
+        <span className="snap-ai-label">{view.label}</span>
       </button>
       {open ? (
         <div
@@ -241,8 +244,8 @@ export function AiChip() {
           role="dialog"
           aria-label="AI status"
           data-testid="ai-chip-popover"
-          className="absolute right-0 top-full z-40 mt-2 flex w-72 flex-col gap-2 rounded-md border p-3 shadow-lg"
-          style={{ borderColor: 'var(--line-strong)', background: 'var(--paper)', animation: 'snap-rise 0.18s ease-out' }}
+          className="snap-pop snap-menu snap-menu--right flex flex-col gap-2"
+          style={top === null ? { visibility: 'hidden', padding: 12 } : { top, padding: 12 }}
         >
           <PopoverBody status={status} refresh={() => void refresh()} refreshing={refreshing} />
         </div>

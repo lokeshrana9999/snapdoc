@@ -7,9 +7,10 @@ import { AiMenu } from './ai/AiMenu';
 import { ACCEPTED_IMAGE_TYPES, imageFilesOf } from './imageInsert';
 import { promptLink } from './link';
 
+/** A toolbar glyph in the Trace icon style (17 px, 1.75 stroke). */
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {children}
     </svg>
   );
@@ -41,15 +42,15 @@ function Btn({ label, active, disabled, onClick, children, testId, popup, expand
       // Keep the editor selection: a toolbar click must not blur the document.
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
-      className="grid h-8 min-w-7 shrink-0 place-content-center rounded-md px-1.5 text-[13px] font-semibold transition-colors hover:bg-black/5 disabled:opacity-35"
-      style={active ? { background: 'var(--accent-soft)', color: 'var(--accent)' } : { color: 'var(--ink-soft)' }}
+      // Quiet Trace buttons; the AI entry takes the proposal colours. Pressed state comes from aria-pressed.
+      className={`t-btn shrink-0${testId === 'ai-button' ? ' t-ai' : ''}`}
     >
       {children}
     </button>
   );
 }
 
-const Sep = () => <span className="mx-1 h-5 w-px" style={{ background: 'var(--line)' }} aria-hidden />;
+const Sep = () => <span className="snap-tb-sep" aria-hidden />;
 
 export interface ToolbarProps {
   editor: Editor;
@@ -83,7 +84,7 @@ export function Toolbar({ editor, onPickImages, ai }: ToolbarProps) {
   const run = () => editor.chain().focus();
 
   return (
-    <div role="toolbar" aria-label="Formatting" className="flex items-center gap-0.5 overflow-x-auto">
+    <div role="toolbar" aria-label="Formatting" className="snap-tb">
       <Btn label="Bold (Ctrl+B)" active={s.bold} onClick={() => run().toggleBold().run()}>B</Btn>
       <Btn label="Italic (Ctrl+I)" active={s.italic} onClick={() => run().toggleItalic().run()}><span className="italic">I</span></Btn>
       <Btn label="Strikethrough" active={s.strike} onClick={() => run().toggleStrike().run()}><span className="line-through">S</span></Btn>

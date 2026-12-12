@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Icon } from './Icon';
 
 type Tone = 'info' | 'error';
 interface ToastItem {
@@ -36,22 +37,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={api}>
       {children}
-      <div className="pointer-events-none fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+      <div className="snap-toasts" aria-live="polite">
         {items.map((t) => (
-          <div
-            key={t.id}
-            role={t.tone === 'error' ? 'alert' : 'status'}
-            className="pointer-events-auto flex max-w-md items-start gap-3 rounded-lg border px-4 py-2.5 text-sm shadow-lg"
-            style={{
-              animation: 'snap-rise 0.18s ease-out',
-              background: t.tone === 'error' ? '#fff5f5' : '#1c1a16',
-              color: t.tone === 'error' ? 'var(--danger)' : '#fff',
-              borderColor: t.tone === 'error' ? '#ffc9c9' : '#1c1a16',
-            }}
-          >
-            <span className="flex-1 leading-snug">{t.message}</span>
-            <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="-mr-1 rounded px-1 opacity-60 hover:opacity-100">
-              &times;
+          <div key={t.id} role={t.tone === 'error' ? 'alert' : 'status'} className={`snap-toast snap-toast--${t.tone} t-rise`}>
+            <Icon name={t.tone === 'error' ? 'alert' : 'check'} />
+            <span className="snap-toast-text">{t.message}</span>
+            <button type="button" onClick={() => dismiss(t.id)} aria-label="Dismiss" className="t-btn t-icon">
+              <Icon name="close" size={14} />
             </button>
           </div>
         ))}

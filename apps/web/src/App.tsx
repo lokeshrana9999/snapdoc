@@ -11,7 +11,9 @@ import { useDocSession } from './editor/useDocSession';
 import { ExportButton, ExportTray, useExporter } from './exports';
 // Loaded on first open: the preview pulls in the print renderer (and Shiki for code blocks).
 const HistoryDrawer = lazy(() => import('./history').then((m) => ({ default: m.HistoryDrawer })));
+import './shell/shell.css';
 import { Banner } from './shell/Banner';
+import { Icon } from './shell/Icon';
 import { Sidebar } from './shell/Sidebar';
 import { ToastProvider, useToast } from './shell/Toast';
 import { TopBar } from './shell/TopBar';
@@ -52,6 +54,8 @@ function Shell() {
   const { session } = controls;
   const [editing, setEditing] = useState<{ name: ImageName; alt: string } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  /** The header slot the editor's Outline button is portalled into when the window is 1000 px or narrower. */
+  const [outlineSlot, setOutlineSlot] = useState<HTMLElement | null>(null);
   /** The last restore, offered for Undo until dismissed or the document changes. */
   const [restored, setRestored] = useState<{ undoVersionId: string; when: string } | null>(null);
   const [undoing, setUndoing] = useState(false);
@@ -141,21 +145,20 @@ function Shell() {
   const editImage = useCallback((name: ImageName, alt: string) => setEditing({ name, alt }), []);
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />
-      <main className="flex min-w-0 flex-1 flex-col">
-        <TopBar title={title} sync={ready?.sync ?? null}>
-          <button
-            type="button"
-            disabled={!ready}
-            onClick={() => setHistoryOpen(true)}
-            className="rounded-md border px-3 py-1 text-xs font-medium disabled:opacity-50"
-            style={{ borderColor: 'var(--line-strong)', color: 'var(--ink)', background: 'var(--paper)' }}
-          >
-            History
-          </button>
-          <ExportButton exporter={exporter} />
-        </TopBar>
+    <div className="snap-shell">
+      <TopBar
+        title={title}
+        sync={ready?.sync ?? null}
+        documents={<Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />}
+        outlineSlotRef={setOutlineSlot}
+      >
+        <button type="button" aria-label="History" disabled={!ready} onClick={() => setHistoryOpen(true)} className="t-btn snap-collapse">
+          <Icon name="clock" />
+          <span className="snap-lbl">History</span>
+        </button>
+        <ExportButton exporter={exporter} />
+      </TopBar>
+      <main className="snap-main">
         {ready && restored && (
           <Banner
             tone="info"
@@ -198,18 +201,19 @@ function Shell() {
             setPending={controls.setPending}
             onEditImage={editImage}
             readOnly={restoring}
+            outlineSlot={outlineSlot}
           />
         )}
-        {session.status === 'loading' && <p className="p-10 text-sm" style={{ color: 'var(--ink-faint)' }}>Opening document...</p>}
+        {session.status === 'loading' && <p className="snap-message">Opening document...</p>}
         {session.status === 'error' && (
-          <div className="p-10 text-sm" style={{ color: 'var(--danger)' }}>
-            Could not open this document: {session.message}{' '}
-            <button type="button" className="underline" onClick={controls.retry}>
+          <div className="snap-message snap-message--error">
+            <Icon name="alert" /> Could not open this document: {session.message}{' '}
+            <button type="button" onClick={controls.retry}>
               Try again
             </button>
           </div>
         )}
-        {!activeId && !error && docs?.length === 0 && <p className="p-10 text-sm" style={{ color: 'var(--ink-faint)' }}>No documents yet.</p>}
+        {!activeId && !error && docs?.length === 0 && <p className="snap-message">No documents yet.</p>}
       </main>
       {ready && <ExportTray docId={ready.docId} exporter={exporter} />}
       {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />}
