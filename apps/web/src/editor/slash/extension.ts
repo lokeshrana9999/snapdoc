@@ -5,7 +5,7 @@
  */
 import { Extension } from '@tiptap/core';
 import { Plugin, type EditorState, type Transaction } from '@tiptap/pm/state';
-import { filterCommands, runSlashCommand, type SlashCommand, type SlashContext } from './commands';
+import { filterCommands, runSlashCommand, slashCommands, type SlashCommand, type SlashContext } from './commands';
 import { applySlash, canOpenAt, slashKey, type SlashMeta, type SlashState } from './state';
 
 type Dispatch = (tr: Transaction) => void;
@@ -28,7 +28,7 @@ export function createSlashPlugin(run: (command: SlashCommand, range: { from: nu
       handleKeyDown(view, event) {
         const s = slashKey.getState(view.state);
         if (!s || event.isComposing) return false;
-        const items = filterCommands(s.query);
+        const items = filterCommands(s.query, slashCommands, { state: view.state, from: s.from, to: view.state.selection.head });
         const dispatch = view.dispatch.bind(view);
         switch (event.key) {
           case 'ArrowDown':
@@ -66,7 +66,7 @@ export const SlashCommands = Extension.create<SlashOptions>({
   // Before list and code keymaps: while the menu is open, Enter picks a row.
   priority: 1000,
   addOptions() {
-    return { pickImage: () => undefined };
+    return { pickImage: () => undefined, openFlow: () => undefined };
   },
   addProseMirrorPlugins() {
     const { editor, options } = this;

@@ -1,9 +1,12 @@
 /**
  * The inline AI use case, in two phases so the route can still answer with a plain JSON error:
  *
- *   1. `await runAi(deps, input, signal)`: checks the selection length, that the provider is
- *      available and takes a limiter slot. Throws DomainError (payload_too_large, ai_unavailable,
- *      busy) or AiError('canceled') when the signal aborted while queued. Nothing has been written yet.
+ *   1. `await runAi(deps, input, signal)`: checks the selection length (a flow request: validates
+ *      the current graph and caps the envelope), that the provider is available and takes a limiter
+ *      slot. Throws DomainError (invalid_body, payload_too_large, ai_unavailable, busy) or
+ *      AiError('canceled') when the signal aborted while queued. Nothing has been written yet.
+ *      Selection actions and process-map requests (`flowGenerate`, `flowChange`) share everything
+ *      after that: availability, limiter, abort, timeouts, SSE events and `AiPort.stream`.
  *   2. `run.events`: the stream. One `meta`, a `delta` per text chunk, then exactly one `result`
  *      or `error`. An abort (client gone, shutdown) ends the stream silently. The slot is released
  *      only after the adapter's iterator is closed, which may take a while after the terminal event
@@ -15,14 +18,20 @@
  * `run.expired` aborts when the total deadline passes, even while the consumer is not pulling
  * (a stalled client): the consumer should then stop and close the iterator so the slot is freed.
  *
- * One metadata record is logged per run, never the text.
+ * One metadata record is logged per run, never the text. A flow run's `inChars` is the envelope
+ * length (instruction plus graph JSON); neither is logged.
  */
 import {
-  AI_INPUT_CAP, AI_MAX_OUTPUT_CHARS, type AiEvent, type AiRunRequest, type AiStatus,
+  AI_FLOW_ENVELOPE_CAP, AI_INPUT_CAP, AI_MAX_OUTPUT_CHARS, isFlowRequest, type AiEvent, type AiFlowRequest,
+  type AiRunRequest, type AiSelectionRequest, type AiStatus,
 } from '@snapdoc/contracts';
+import { toLogical, validate } from '@snapdoc/flow';
 import { AiError, type AiChunk, type AiPort, type AiTimeouts, type Clock, type Ids } from '../ports.js';
 import type { AiLimiter } from './ai-limiter.js';
-import { buildUserMessage, FEATURE_PROMPTS, PROMPT_VERSION, validateOutput } from './ai-prompts.js';
+import {
+  buildUserMessage, flowEnvelope, flowUserMessage, promptFor, PROMPT_VERSION, validateFlowOutput, validateOutput,
+  type OutputCheck,
+} from './ai-prompts.js';
 import { DomainError } from './errors.js';
 
 export const DEFAULT_AI_TIMEOUTS: AiTimeouts = { firstByteMs: 20_000, idleMs: 25_000, totalMs: 60_000 };
@@ -55,6 +64,35 @@ export interface AiRunDeps {
   timeouts?: Partial<AiTimeouts>;
   /** Longest wait for an adapter to close its iterator once the run is over. Default 5 s. */
   closeWaitMs?: number;
+  /** Cap on a flow request's envelope, in UTF-16 units. Default AI_FLOW_ENVELOPE_CAP (a lower value is for tests). */
+  flowEnvelopeCap?: number;
+}
+
+/** What differs between a selection action and a flow request; everything else is shared. */
+interface Prepared {
+  user: string;
+  check(raw: string): OutputCheck;
+}
+
+function prepareSelection(input: AiSelectionRequest): Prepared {
+  const cap = AI_INPUT_CAP[input.feature];
+  if (input.selection.length > cap) {
+    throw new DomainError('payload_too_large', `Selection is longer than ${cap} characters`);
+  }
+  return { user: buildUserMessage(input.feature, input.selection), check: (raw) => validateOutput(input.feature, raw) };
+}
+
+function prepareFlow(input: AiFlowRequest, cap: number, measured: (inChars: number) => void): Prepared {
+  let logical;
+  if (input.feature === 'flowChange') {
+    const current = validate(input.graph);
+    if (!current.ok) throw new DomainError('invalid_body', `The current map is not valid: ${current.errors[0] ?? 'unknown error'}`);
+    logical = toLogical(current.graph); // coordinates stay on the client
+  }
+  const envelope = flowEnvelope(input, logical);
+  measured(envelope.length);
+  if (envelope.length > cap) throw new DomainError('payload_too_large', `The request is longer than ${cap} characters`);
+  return { user: flowUserMessage(envelope), check: validateFlowOutput };
 }
 
 export interface AiRun {
@@ -69,10 +107,12 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
   const { port, limiter } = deps;
   const runId = deps.ids.uuid();
   const t0 = deps.clock.now().getTime();
-  const prompt = FEATURE_PROMPTS[input.feature];
+  const prompt = promptFor(input.feature);
   const model = deps.model ?? prompt.model;
   const timeouts: AiTimeouts = { ...DEFAULT_AI_TIMEOUTS, ...deps.timeouts };
 
+  let inChars = isFlowRequest(input) ? 0 : input.selection.length;
+  let prepared: Prepared;
   let logged = false;
   const finish = (status: string, outChars = 0): void => {
     if (logged) return;
@@ -85,17 +125,17 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
       promptVersion: PROMPT_VERSION,
       status,
       ms: deps.clock.now().getTime() - t0,
-      inChars: input.selection.length,
+      inChars,
       outChars,
     });
   };
 
   let release: () => void;
   try {
-    const cap = AI_INPUT_CAP[input.feature];
-    if (input.selection.length > cap) {
-      throw new DomainError('payload_too_large', `Selection is longer than ${cap} characters`);
-    }
+    // Flow requests branch first: they have no selection to check.
+    prepared = isFlowRequest(input)
+      ? prepareFlow(input, deps.flowEnvelopeCap ?? AI_FLOW_ENVELOPE_CAP, (n) => { inChars = n; })
+      : prepareSelection(input);
     if (!(await port.status()).available) {
       throw new DomainError('ai_unavailable', 'AI is not available');
     }
@@ -150,7 +190,7 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
         feature: input.feature,
         model,
         system: prompt.system,
-        user: buildUserMessage(input.feature, input.selection),
+        user: prepared.user,
         timeouts,
       }, stop.signal)[Symbol.asyncIterator]();
 
@@ -180,7 +220,7 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
           continue;
         }
         gotResult = true;
-        const checked = validateOutput(input.feature, value.text);
+        const checked = prepared.check(value.text);
         if (!checked.ok) {
           status = 'bad_output';
           yield { type: 'error', code: 'bad_output' };

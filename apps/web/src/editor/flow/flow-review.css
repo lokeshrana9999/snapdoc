@@ -1,0 +1,159 @@
+/*
+ * Process-map AI review. Proposal tint (#F2EFFF with #6551BF) frames the layer so it reads as
+ * provisional; every state is also said in words and counts, never by colour alone. Nothing here
+ * animates layout (entrance fades live in motion.ts, and nothing moves under reduced motion).
+ */
+.flow-review {
+  box-sizing: border-box;
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0.7rem 0.85rem 0.8rem;
+  border: 1.5px solid #6551bf;
+  border-radius: 8px;
+  background: #f2efff;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  user-select: none;
+}
+
+.flow-review-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+  margin-bottom: 0.45rem;
+}
+
+.flow-review-badge {
+  padding: 0.1rem 0.5rem;
+  border: 1.5px solid #6551bf;
+  border-radius: 999px;
+  background: #fff;
+  color: #6551bf;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.flow-review-counts {
+  flex: 1 1 8rem;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.flow-review-figure {
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid #d9d3f2;
+  border-radius: 6px;
+  background: var(--paper);
+}
+.flow-review-figure svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* Label widths are measured with kerning off; the browser must lay text out the same way. */
+.flow-review-figure text {
+  font-kerning: none;
+  font-feature-settings: "kern" 0;
+}
+
+.flow-review-summary {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.flow-review-message,
+.flow-review-running {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.6rem;
+  margin: 0 0 0.1rem;
+  overflow-wrap: anywhere;
+}
+.flow-review-message {
+  font-weight: 600;
+}
+.flow-review-detail {
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.flow-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+.flow-review-meta {
+  margin-left: auto;
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+}
+
+.flow-review button {
+  min-height: 2rem;
+  padding: 0.3rem 0.85rem;
+  border: 1.5px solid #6551bf;
+  border-radius: 6px;
+  background: #fff;
+  color: #4a3a96;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.flow-review button:hover:not(:disabled) {
+  background: #ebe6ff;
+}
+.flow-review button:disabled {
+  border-color: #cdc7e6;
+  color: #7c7790;
+  cursor: default;
+}
+.flow-review .flow-review-primary {
+  background: #6551bf;
+  color: #fff;
+}
+.flow-review .flow-review-primary:hover:not(:disabled) {
+  background: #5644a8;
+}
+.flow-review .flow-review-primary:disabled {
+  background: #cdc7e6;
+  color: #fff;
+}
+.flow-review .flow-review-toggle {
+  margin-left: auto;
+  min-height: 1.75rem;
+  padding: 0.15rem 0.7rem;
+}
+.flow-review .flow-review-toggle[aria-pressed='true']:not(:disabled) {
+  background: #ebe6ff;
+}
+
+/* Shared focus treatment (motion.ts FOCUS_CLASS): 2 px violet ring, 3 px offset. */
+.flow-review .flow-focus:focus-visible {
+  outline: 2px solid #6551bf;
+  outline-offset: 3px;
+}
+
+@media (max-width: 480px) {
+  .flow-review {
+    padding: 0.6rem 0.6rem 0.7rem;
+  }
+  .flow-review-meta {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}

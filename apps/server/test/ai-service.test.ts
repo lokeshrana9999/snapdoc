@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AI_MAX_OUTPUT_CHARS, type AiEvent, type AiRunRequest, type AiStatus } from '@snapdoc/contracts';
+import {
+  AI_MAX_OUTPUT_CHARS, type AiEvent, type AiRunRequest, type AiSelectionRequest, type AiStatus,
+} from '@snapdoc/contracts';
 import { cryptoIds, systemClock } from '../src/adapters/system.js';
 import { AiError, type AiChunk, type AiPort, type AiRequest } from '../src/ports.js';
 import { AiStatusService, runAi, type AiRun, type AiRunDeps, type AiRunLog } from '../src/services/ai.js';
@@ -80,7 +82,7 @@ async function collect(run: AiRun): Promise<AiEvent[]> {
 }
 
 const live = (): AbortSignal => new AbortController().signal;
-const input = (over: Partial<AiRunRequest> = {}): AiRunRequest => ({ feature: 'rewrite', selection: 'Some selected text.', ...over });
+const input = (over: Partial<AiSelectionRequest> = {}): AiRunRequest => ({ feature: 'rewrite', selection: 'Some selected text.', ...over });
 const codes = (events: AiEvent[]): string[] => events.map((e) => (e.type === 'error' ? `error:${e.code}` : e.type));
 
 describe('runAi phase 1 (before any stream)', () => {

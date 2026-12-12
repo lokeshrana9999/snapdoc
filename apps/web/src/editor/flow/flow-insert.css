@@ -1,0 +1,144 @@
+/* The `/flow` chooser and the line marker it leaves in the document. Tokens come from index.css. */
+
+/* Marks the emptied line until a map is inserted or the chooser is cancelled. */
+.flow-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r);
+  background: var(--wash);
+  color: var(--ink-soft);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  user-select: none;
+}
+
+.flow-insert-anchor {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-insert {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--paper);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+}
+
+.flow-insert-title {
+  margin: 0 0 0.6rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+
+.flow-insert-choices,
+.flow-insert-actions,
+.flow-insert-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.flow-insert-actions {
+  margin-top: 0.6rem;
+}
+.flow-insert-foot {
+  justify-content: flex-end;
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--line);
+}
+
+.flow-insert-btn {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.flow-insert-btn:hover:not(:disabled) {
+  background: var(--wash);
+}
+.flow-insert-btn[aria-expanded='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.flow-insert-btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.flow-insert-btn.is-primary:hover:not(:disabled) {
+  background: #3f4e38;
+}
+.flow-insert-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* One focus treatment for every flow control (2 px ring, 3 px offset). */
+.flow-insert .flow-focus:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.flow-insert-panel {
+  margin-top: 0.75rem;
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--cream);
+}
+
+.flow-insert-count {
+  margin: 0;
+  font-weight: 600;
+}
+.flow-insert-note {
+  margin: 0.35rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+.flow-insert-steps {
+  margin: 0.5rem 0 0;
+  padding-left: 1.3rem;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  max-height: 11rem;
+  overflow-y: auto;
+}
+
+.flow-insert-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.flow-insert-error {
+  margin: 0.6rem 0 0;
+  color: var(--danger);
+  font-size: 0.8125rem;
+}

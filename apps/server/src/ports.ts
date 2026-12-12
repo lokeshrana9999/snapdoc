@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type {
-  AiErrorCode, AiFeature, AiProvider, AiStatus, Box, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime, VersionKind,
+  AiAnyFeature, AiErrorCode, AiProvider, AiStatus, Box, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime, VersionKind,
 } from '@snapdoc/contracts';
 
 export type { VersionKind } from '@snapdoc/contracts';
@@ -349,7 +349,7 @@ export interface LagStats {
 
 export interface AiRequest {
   runId: string;
-  feature: AiFeature;
+  feature: AiAnyFeature;
   /** Model alias, eg "haiku" (server-controlled; AI_MODEL overrides). */
   model: string;
   /** Static, server-owned system instruction for the feature. Never contains user text. */

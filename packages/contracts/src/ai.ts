@@ -38,11 +38,54 @@ export const AI_STEP_MAX_CHARS = 1_000;
 /** An answer the model uses to say "nothing to change" (the client shows "No changes suggested"). */
 export const AI_NO_CHANGE = '<<NO_CHANGE>>';
 
-export const AiRunRequestSchema = z.strictObject({
+/** A selection action (rewrite, shorten, fix grammar, steps): unchanged since phase 4.5. */
+export const AiSelectionRequestSchema = z.strictObject({
   feature: AiFeatureSchema,
   selection: z.string().min(1),
 });
+export type AiSelectionRequest = z.infer<typeof AiSelectionRequestSchema>;
+
+/**
+ * Process maps (phase 7.5b). `flowGenerate` builds a new map from an instruction; `flowChange`
+ * edits the current map. The answer (`result.text`) is a logical graph as JSON, no coordinates:
+ * `{"nodes":[{"id","kind","label"}],"edges":[{"from","to","label"?}]}`. The client validates it
+ * again, keeps surviving ids' cells and places new nodes (@snapdoc/flow `parseLogical`, `placeLogical`).
+ */
+export const AiFlowFeatureSchema = z.enum(['flowGenerate', 'flowChange']);
+export type AiFlowFeature = z.infer<typeof AiFlowFeatureSchema>;
+export type AiAnyFeature = AiFeature | AiFlowFeature;
+
+export const AI_FLOW_INSTRUCTION_MAX = 500;
+/**
+ * Cap on the whole flow envelope the agent receives (instruction + current graph JSON), in
+ * UTF-16 code units: the 8 KiB diagram plus the instruction, well under AI_MAX_OUTPUT_CHARS.
+ */
+export const AI_FLOW_ENVELOPE_CAP = 10_000;
+
+const instruction = z.string().trim().min(1).max(AI_FLOW_INSTRUCTION_MAX);
+
+export const AiFlowGenerateRequestSchema = z.strictObject({
+  feature: z.literal('flowGenerate'),
+  instruction,
+});
+/**
+ * `graph` is the current saved diagram (a version-1 `snapdoc-flow` object). The schema only
+ * checks it is an object; the server validates it with @snapdoc/flow `validate` (400 when not).
+ */
+export const AiFlowChangeRequestSchema = z.strictObject({
+  feature: z.literal('flowChange'),
+  instruction,
+  graph: z.record(z.string(), z.unknown()),
+});
+export type AiFlowGenerateRequest = z.infer<typeof AiFlowGenerateRequestSchema>;
+export type AiFlowChangeRequest = z.infer<typeof AiFlowChangeRequestSchema>;
+export type AiFlowRequest = AiFlowGenerateRequest | AiFlowChangeRequest;
+
+export const AiRunRequestSchema = z.union([AiSelectionRequestSchema, AiFlowGenerateRequestSchema, AiFlowChangeRequestSchema]);
 export type AiRunRequest = z.infer<typeof AiRunRequestSchema>;
+
+export const isFlowRequest = (req: AiRunRequest): req is AiFlowRequest =>
+  req.feature === 'flowGenerate' || req.feature === 'flowChange';
 
 export const AiProviderSchema = z.enum(['claude-cli', 'fake', 'none']);
 export type AiProvider = z.infer<typeof AiProviderSchema>;

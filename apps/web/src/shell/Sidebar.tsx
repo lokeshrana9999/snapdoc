@@ -10,7 +10,7 @@ export interface SidebarProps {
 /** Document list. Plain links: the hash route does the navigation. */
 export function Sidebar({ docs, error, activeId, onRetry }: SidebarProps) {
   return (
-    <nav aria-label="Documents" className="flex h-full w-64 shrink-0 flex-col border-r" style={{ borderColor: 'var(--line)', background: 'var(--canvas)' }}>
+    <nav aria-label="Documents" className="flex max-h-[28vh] w-full shrink-0 flex-col overflow-y-auto border-b md:h-full md:max-h-none md:w-64 md:border-b-0 md:border-r" style={{ borderColor: 'var(--line)', background: 'var(--canvas)' }}>
       <div className="flex h-12 items-center gap-2 px-5">
         <span className="grid h-6 w-6 place-content-center rounded-md text-[13px] font-bold" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }} aria-hidden>
           s

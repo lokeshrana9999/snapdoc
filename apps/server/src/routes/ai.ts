@@ -7,7 +7,11 @@ import { runAi, type AiRunDeps, type AiStatusService } from '../services/ai.js';
 import { DomainError } from '../services/errors.js';
 import { aiGuard } from './ai-guard.js';
 
-/** Largest POST /api/ai/run body: 12k characters of selection fit in this even when every one is escaped. */
+/**
+ * Largest POST /api/ai/run body: 12k characters of selection fit in this even when every one is
+ * escaped. A flow body (instruction up to 500 characters plus a diagram of at most a few KiB)
+ * fits too; a larger one is answered 413 by the body limit before any parsing.
+ */
 export const AI_BODY_LIMIT = 96 * 1024;
 
 export interface AiRouteDeps extends AiRunDeps {
@@ -87,7 +91,12 @@ export function aiRoutes(app: FastifyInstance, deps: AiRouteDeps): void {
   app.post<{ Body: unknown }>(api.ai.run(), { bodyLimit: AI_BODY_LIMIT, onRequest: aiGuard }, async (req, reply) => {
     const parsed = AiRunRequestSchema.safeParse(req.body);
     if (!parsed.success) {
-      throw new HttpError(400, 'invalid_body', 'Body must be {"feature": "rewrite"|"shorten"|"fix_grammar"|"steps", "selection": string}');
+      throw new HttpError(
+        400,
+        'invalid_body',
+        'Body must be {"feature": "rewrite"|"shorten"|"fix_grammar"|"steps", "selection": string}, '
+        + '{"feature": "flowGenerate", "instruction": string} or {"feature": "flowChange", "instruction": string, "graph": object}',
+      );
     }
 
     // Created before phase 1 so a client that leaves while queued frees its place.
