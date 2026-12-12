@@ -58,7 +58,7 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashContext }
               aria-selected={active}
               data-index={i}
               data-command={item.id}
-              className="flex cursor-pointer items-center gap-3 rounded-[var(--radius-sm)] px-2 py-1.5"
+              className="flex cursor-pointer items-center gap-3 rounded-[var(--r-sm)] px-2 py-1.5"
               style={active ? { background: 'var(--accent-soft)' } : undefined}
               onMouseEnter={() => {
                 if (!active) editor.view.dispatch(editor.state.tr.setMeta(slashKey, { index: i } satisfies SlashMeta));
@@ -66,7 +66,7 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashContext }
               onClick={() => choose(i)}
             >
               <span
-                className="grid h-8 w-8 shrink-0 place-content-center rounded-[var(--radius-sm)] border text-[12px] font-semibold"
+                className="grid h-8 w-8 shrink-0 place-content-center rounded-[var(--r-sm)] border text-[12px] font-semibold"
                 style={{ borderColor: 'var(--line)', background: 'var(--paper)', color: active ? 'var(--accent)' : 'var(--ink-soft)' }}
                 aria-hidden
               >

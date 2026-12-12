@@ -75,7 +75,7 @@ export function Outline({ editor, scrollRef }: { editor: Editor; scrollRef: RefO
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => jump(entry)}
                 aria-current={i === active ? 'location' : undefined}
-                className="block w-full truncate rounded-[var(--radius-sm)] py-1 pr-2 text-left text-[13px] leading-snug transition-colors hover:bg-black/5"
+                className="block w-full truncate rounded-[var(--r-sm)] py-1 pr-2 text-left text-[13px] leading-snug transition-colors hover:bg-black/5"
                 style={{
                   paddingLeft: 8 + (entry.level - minLevel) * 12,
                   color: i === active ? 'var(--accent)' : entry.level === minLevel ? 'var(--ink)' : 'var(--ink-soft)',

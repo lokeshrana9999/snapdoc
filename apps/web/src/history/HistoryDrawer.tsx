@@ -26,8 +26,8 @@ export interface HistoryDrawerProps {
 }
 
 const KIND_COLOR: Record<VersionSummary['kind'], string> = {
-  auto: '#8a9099',
-  manual: '#3b5bdb',
+  auto: '#8a857e',
+  manual: '#4c5d44',
   export: '#2b8a3e',
   restore: '#e8590c',
   import: '#5f3dc4',

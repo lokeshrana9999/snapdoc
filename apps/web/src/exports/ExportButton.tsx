@@ -8,8 +8,7 @@ export function ExportButton({ exporter }: { exporter: Exporter }) {
       data-testid="export-button"
       disabled={exporter.disabled || exporter.busy}
       onClick={() => void exporter.run()}
-      className="rounded-md border px-3 py-1 text-xs font-medium disabled:opacity-50"
-      style={{ borderColor: 'var(--line-strong)', color: 'var(--ink)', background: 'var(--paper)' }}
+      className="snap-primary rounded-md border px-3 py-1 text-xs font-medium disabled:opacity-50"
     >
       {exporter.busy ? 'Exporting…' : 'Export PDF'}
     </button>

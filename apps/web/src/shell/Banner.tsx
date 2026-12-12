@@ -7,7 +7,7 @@ export interface BannerAction {
 }
 
 const TONES = {
-  info: { bg: '#eef1fd', border: '#c9d3f7', fg: '#26398f' },
+  info: { bg: '#eef5e3', border: '#c8d9b0', fg: '#33402d' },
   warn: { bg: '#fff8e6', border: '#f3dfa2', fg: '#6b4e00' },
   danger: { bg: '#fff1f1', border: '#f5c2c2', fg: '#8a1c1c' },
 } as const;

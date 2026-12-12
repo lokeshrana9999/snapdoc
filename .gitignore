@@ -15,3 +15,7 @@ assignment/markdown-editor-samples.zip
 .extend-tmp/
 # vitest browser-mode attachments (failure screenshots)
 .vitest/
+
+# Playwright MCP scratch (token capture)
+.playwright-mcp/
+.tmp-data/
