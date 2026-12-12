@@ -163,6 +163,30 @@ describe('inline AI on a scripted fake', () => {
     expect(lines((await e2e.getDoc(DOC1)).markdown)).toContain(after);
   });
 
+  it('/ai in the slash menu lists the four actions; Rewrite stages a suggestion for the block, like Ctrl+J', async () => {
+    const page = await e2e.newPage();
+    await openDoc(e2e, page, DOC1);
+    const p = await newParagraph(page, 'one two three');
+    await page.keyboard.type(' /ai');
+    const menu = page.getByTestId('slash-menu');
+    await menu.waitFor();
+    expect(await menu.locator('[data-command]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-command')))).toEqual([
+      'ai-rewrite',
+      'ai-shorten',
+      'ai-fix_grammar',
+      'ai-steps',
+    ]);
+    await menu.locator('[data-command="ai-rewrite"]').click();
+
+    await cardIn(page, 'ready').waitFor();
+    expect(await text(page.getByTestId('ai-original'))).toBe('one two three');
+    expect(await text(page.getByTestId('ai-suggestion'))).toBe('uno dos tres');
+    // The ` /ai` text is gone; the block itself is unchanged until Accept.
+    expect(await p.evaluate((el) => el.textContent)).toBe('one two three');
+    await page.getByTestId('ai-discard').click();
+    await card(page).waitFor({ state: 'detached' });
+  });
+
   it('fix grammar on uniformly bold text keeps it bold', async () => {
     const page = await e2e.newPage();
     await openDoc(e2e, page, DOC1);

@@ -11,7 +11,10 @@ import { applySlash, canOpenAt, slashKey, type SlashMeta, type SlashState } from
 type Dispatch = (tr: Transaction) => void;
 
 /** The plugin alone, so tests can drive it on a plain EditorState. */
-export function createSlashPlugin(run: (command: SlashCommand, range: { from: number; to: number }) => void): Plugin<SlashState | null> {
+export function createSlashPlugin(
+  run: (command: SlashCommand, range: { from: number; to: number }) => void,
+  aiOn: () => boolean = () => false,
+): Plugin<SlashState | null> {
   const meta = (state: EditorState, dispatch: Dispatch, m: SlashMeta) => dispatch(state.tr.setMeta(slashKey, m));
   return new Plugin<SlashState | null>({
     key: slashKey,
@@ -28,7 +31,7 @@ export function createSlashPlugin(run: (command: SlashCommand, range: { from: nu
       handleKeyDown(view, event) {
         const s = slashKey.getState(view.state);
         if (!s || event.isComposing) return false;
-        const items = filterCommands(s.query, slashCommands, { state: view.state, from: s.from, to: view.state.selection.head });
+        const items = filterCommands(s.query, slashCommands, { state: view.state, from: s.from, to: view.state.selection.head, ai: aiOn() });
         const dispatch = view.dispatch.bind(view);
         switch (event.key) {
           case 'ArrowDown':
@@ -59,17 +62,20 @@ export function createSlashPlugin(run: (command: SlashCommand, range: { from: nu
   });
 }
 
-export interface SlashOptions extends SlashContext {}
+export interface SlashOptions extends SlashContext {
+  /** Whether inline AI is available right now (read on every key, so it follows the status). */
+  aiAvailable(): boolean;
+}
 
 export const SlashCommands = Extension.create<SlashOptions>({
   name: 'slashCommands',
   // Before list and code keymaps: while the menu is open, Enter picks a row.
   priority: 1000,
   addOptions() {
-    return { pickImage: () => undefined, openFlow: () => undefined };
+    return { pickImage: () => undefined, openFlow: () => undefined, aiAvailable: () => false };
   },
   addProseMirrorPlugins() {
     const { editor, options } = this;
-    return [createSlashPlugin((command, range) => runSlashCommand(editor, command, range, options))];
+    return [createSlashPlugin((command, range) => runSlashCommand(editor, command, range, options), () => options.aiAvailable())];
   },
 });

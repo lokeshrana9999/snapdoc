@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
-import { filterCommands, runSlashCommand, slashCommands, type SlashContext } from './commands';
+import { filterCommands, runSlashCommand, slashCommands } from './commands';
+import type { SlashOptions } from './extension';
 import { Icon } from '../../shell/Icon';
 import { slashKey, type SlashMeta } from './state';
 import './slash.css';
@@ -10,7 +11,7 @@ const MENU_WIDTH = 280;
 const MENU_MAX_HEIGHT = 320;
 
 /** The rows for an open slash menu, under the `/` (above it when there is no room below). */
-export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashContext }) {
+export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashOptions }) {
   const state = useEditorState({ editor, selector: ({ editor: e }) => slashKey.getState(e.state) ?? null });
   const listRef = useRef<HTMLDivElement>(null);
   const index = state?.index ?? 0;
@@ -19,7 +20,7 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashContext }
   }, [index]);
   if (!state || editor.isDestroyed) return null;
 
-  const items = filterCommands(state.query, slashCommands, { state: editor.state, from: state.from, to: editor.state.selection.head });
+  const items = filterCommands(state.query, slashCommands, { state: editor.state, from: state.from, to: editor.state.selection.head, ai: ctx.aiAvailable() });
   let coords: { left: number; bottom: number; top: number };
   try {
     coords = editor.view.coordsAtPos(state.from);
