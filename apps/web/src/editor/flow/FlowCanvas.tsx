@@ -597,16 +597,6 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
 
   return (
     <div className={classes} onKeyDown={onRootKeyDown}>
-      {showTools && (
-        <Tools
-          selected={selectedId !== null}
-          connecting={connecting}
-          onAdd={addTool}
-          onConnect={connectTool}
-          onRename={() => selectedId && send({ type: 'rename', id: selectedId })}
-          onDelete={() => selectedId && send({ type: 'ask-delete', id: selectedId })}
-        />
-      )}
       <div className="flow-stage" ref={stageRef} tabIndex={editable ? -1 : undefined}>
         <SceneSvg node={tree} extra={rootExtra} />
         {editable && (
@@ -720,6 +710,16 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
           />
         )}
       </div>
+      {showTools && (
+        <Tools
+          selected={selectedId !== null}
+          connecting={connecting}
+          onAdd={addTool}
+          onConnect={connectTool}
+          onRename={() => selectedId && send({ type: 'rename', id: selectedId })}
+          onDelete={() => selectedId && send({ type: 'ask-delete', id: selectedId })}
+        />
+      )}
     </div>
   );
 }

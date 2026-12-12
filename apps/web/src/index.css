@@ -113,3 +113,13 @@ button {
     transform: none;
   }
 }
+
+/* Reduced motion: no decorative transitions or animations anywhere in the app. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

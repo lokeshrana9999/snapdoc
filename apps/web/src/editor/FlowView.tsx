@@ -93,35 +93,6 @@ export function FlowBlockView({ node, selected, editor, getPos }: ReactNodeViewP
         if (!wrapper.current?.contains(event.relatedTarget as Node | null)) setFocusWithin(false);
       }}
     >
-      {active && (
-        <div className="flow-toolbar" role="toolbar" aria-label="Process map" data-flow-interactive>
-          <button
-            ref={sourceButton}
-            type="button"
-            className={FOCUS_CLASS}
-            aria-pressed={mode.kind === 'source'}
-            onClick={() => (mode.kind === 'source' ? closeLayer(sourceButton.current) : setMode({ kind: 'source' }))}
-          >
-            Source
-          </button>
-          {aiAvailable && parsed.ok && mode.kind === 'view' && (
-            <form className="flow-ask" onSubmit={startChange}>
-              <input
-                className={FOCUS_CLASS}
-                aria-label="Map instruction"
-                placeholder="Change this map… e.g. add a failed pilot branch"
-                maxLength={AI_FLOW_INSTRUCTION_MAX}
-                value={instruction}
-                onChange={(e) => setInstruction(e.target.value)}
-              />
-              <button ref={changeButton} type="submit" className={`ai ${FOCUS_CLASS}`} disabled={!instruction.trim()}>
-                Change map
-              </button>
-            </form>
-          )}
-        </div>
-      )}
-
       {mode.kind === 'source' ? (
         <div data-flow-interactive>
           <SourcePanel source={source} onApply={commitSource} onClose={() => closeLayer(sourceButton.current)} />
@@ -162,6 +133,34 @@ export function FlowBlockView({ node, selected, editor, getPos }: ReactNodeViewP
         </>
       )}
 
+      {active && (
+        <div className="flow-toolbar" role="toolbar" aria-label="Process map" data-flow-interactive>
+          <button
+            ref={sourceButton}
+            type="button"
+            className={FOCUS_CLASS}
+            aria-pressed={mode.kind === 'source'}
+            onClick={() => (mode.kind === 'source' ? closeLayer(sourceButton.current) : setMode({ kind: 'source' }))}
+          >
+            Source
+          </button>
+          {aiAvailable && parsed.ok && mode.kind === 'view' && (
+            <form className="flow-ask" onSubmit={startChange}>
+              <input
+                className={FOCUS_CLASS}
+                aria-label="Map instruction"
+                placeholder="Change this map… e.g. add a failed pilot branch"
+                maxLength={AI_FLOW_INSTRUCTION_MAX}
+                value={instruction}
+                onChange={(e) => setInstruction(e.target.value)}
+              />
+              <button ref={changeButton} type="submit" className={`ai ${FOCUS_CLASS}`} disabled={!instruction.trim()}>
+                Change map
+              </button>
+            </form>
+          )}
+        </div>
+      )}
       <span className="flow-status" role="status" aria-live="polite" data-flow-status>{status}</span>
     </NodeViewWrapper>
   );

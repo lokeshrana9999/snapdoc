@@ -141,7 +141,7 @@ function Shell() {
   const editImage = useCallback((name: ImageName, alt: string) => setEditing({ name, alt }), []);
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full flex-col md:flex-row">
       <Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />
       <main className="flex min-w-0 flex-1 flex-col">
         <TopBar title={title} sync={ready?.sync ?? null}>
