@@ -24,6 +24,7 @@
     "test:determinism": "npm run test:determinism -w @snapdoc/server",
     "test:load": "npm run test:load -w @snapdoc/server",
     "test:chaos": "npm run test:chaos -w @snapdoc/server",
+    "test:history": "npm run test:history -w @snapdoc/server",
     "test:e2e": "npm run test:e2e -w @snapdoc/server",
     "verify": "tsx scripts/verify.ts"
   },

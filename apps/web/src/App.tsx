@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DocSummary, ImageName } from '@snapdoc/contracts';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import type { DocSummary, ImageName, RestoreResponse, VersionSummary } from '@snapdoc/contracts';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/700.css';
 import '@fontsource/inter/400-italic.css';
 import '@fontsource/jetbrains-mono/500.css';
-import { listDocs } from './api';
+import { createVersion, listDocs, restoreVersion } from './api';
 import { ImageEditor } from './annotate';
 import { Editor } from './editor/Editor';
 import { useDocSession } from './editor/useDocSession';
 import { ExportButton, ExportTray, useExporter } from './exports';
+// Loaded on first open: the preview pulls in the print renderer (and Shiki for code blocks).
+const HistoryDrawer = lazy(() => import('./history').then((m) => ({ default: m.HistoryDrawer })));
 import { Banner } from './shell/Banner';
 import { Sidebar } from './shell/Sidebar';
-import { ToastProvider } from './shell/Toast';
+import { ToastProvider, useToast } from './shell/Toast';
 import { TopBar } from './shell/TopBar';
 import { navigateToDoc, useDocRoute } from './shell/useDocRoute';
 import { useFileDropGuard } from './shell/useFileDropGuard';
@@ -49,6 +51,11 @@ function Shell() {
   const controls = useDocSession(activeId);
   const { session } = controls;
   const [editing, setEditing] = useState<{ name: ImageName; alt: string } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  /** The last restore, offered for Undo until dismissed or the document changes. */
+  const [restored, setRestored] = useState<{ undoVersionId: string; when: string } | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const toast = useToast();
 
   // Land on the first document, and leave a stale or invalid hash behind.
   useEffect(() => {
@@ -62,7 +69,48 @@ function Shell() {
   useEffect(() => {
     if (saveState.lastSavedAt) refresh();
   }, [saveState.lastSavedAt, refresh]);
-  useEffect(() => setEditing(null), [activeId]);
+  useEffect(() => {
+    setEditing(null);
+    setHistoryOpen(false);
+    setRestored(null);
+  }, [activeId]);
+
+  const { settle, applyRestore } = controls;
+  const onRestored = useCallback((result: RestoreResponse, from: VersionSummary) => {
+    setHistoryOpen(false);
+    void applyRestore(result).then(() => {
+      refresh();
+      if (result.changed) setRestored({ undoVersionId: result.undoVersionId, when: from.createdAt });
+      else toast.show('The document already matches that version');
+    });
+  }, [applyRestore, refresh, toast]);
+
+  const undoRestore = useCallback(async () => {
+    if (!ready || !restored) return;
+    setUndoing(true);
+    try {
+      if (!(await settle())) throw new Error('your latest changes are not saved yet');
+      const result = await restoreVersion(ready.docId, restored.undoVersionId);
+      await applyRestore(result);
+      setRestored(null);
+      refresh();
+      toast.show('Restore undone');
+    } catch (e) {
+      toast.show(`Could not undo the restore: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    } finally {
+      setUndoing(false);
+    }
+  }, [ready, restored, settle, applyRestore, refresh, toast]);
+
+  /** Closing the image editor after a change is a natural checkpoint: version text and image together. */
+  const closeImageEditor = useCallback((wrote: boolean) => {
+    setEditing(null);
+    if (!wrote || !ready) return;
+    const { docId } = ready;
+    void (async () => {
+      if (await settle()) await createVersion(docId, { kind: 'auto', label: 'image edit' });
+    })().catch((e: unknown) => console.warn('[history] auto-version after image edit failed', e));
+  }, [ready, settle]);
 
   const title = docs?.find((d) => d.id === activeId)?.title ?? activeId ?? 'snapdoc';
   useEffect(() => {
@@ -76,8 +124,28 @@ function Shell() {
       <Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />
       <main className="flex min-w-0 flex-1 flex-col">
         <TopBar title={title} sync={ready?.sync ?? null}>
+          <button
+            type="button"
+            disabled={!ready}
+            onClick={() => setHistoryOpen(true)}
+            className="rounded-md border px-3 py-1 text-xs font-medium disabled:opacity-50"
+            style={{ borderColor: 'var(--line-strong)', color: 'var(--ink)', background: 'var(--paper)' }}
+          >
+            History
+          </button>
           <ExportButton exporter={exporter} />
         </TopBar>
+        {ready && restored && (
+          <Banner
+            tone="info"
+            actions={[
+              { label: undoing ? 'Undoing…' : 'Undo', primary: true, onClick: () => void undoRestore() },
+              { label: 'Dismiss', onClick: () => setRestored(null) },
+            ]}
+          >
+            Restored the version from {formatTime(Date.parse(restored.when))}. Your previous state was saved as a version.
+          </Banner>
+        )}
         {ready?.staleDraft && (
           <Banner
             tone="warn"
@@ -122,7 +190,12 @@ function Shell() {
         {!activeId && !error && docs?.length === 0 && <p className="p-10 text-sm" style={{ color: 'var(--ink-faint)' }}>No documents yet.</p>}
       </main>
       {ready && <ExportTray docId={ready.docId} exporter={exporter} />}
-      {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={() => setEditing(null)} />}
+      {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />}
+      {ready && historyOpen && (
+        <Suspense fallback={null}>
+          <HistoryDrawer docId={ready.docId} title={title} settle={settle} onClose={() => setHistoryOpen(false)} onRestored={onRestored} />
+        </Suspense>
+      )}
     </div>
   );
 }

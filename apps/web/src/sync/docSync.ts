@@ -41,6 +41,12 @@ export interface DocSync {
    * the live text (for 'theirs' the editor must load it). No-op outside the conflict state.
    */
   resolve(choice: 'mine' | 'theirs'): Promise<string>;
+  /**
+   * The server now holds `markdown` at `rev` because of something other than this sync (a version
+   * restore). Waits for a request in flight, then takes that as the saved state: any conflict,
+   * pending text and draft are dropped. The editor must load `markdown`.
+   */
+  adopt(server: { rev: number; markdown: string }): Promise<void>;
   getState(): SaveState;
   /** The listener runs after every state change. Returns an unsubscribe function. */
   subscribe(fn: () => void): () => void;
@@ -113,6 +119,7 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
   let attempt = 0;
   let conflict: SaveConflict | null = null;
   let disposed = false;
+  let adopting = false;
   let inflight: Promise<void> | null = null;
   let debounceTimer: unknown = null;
   let retryTimer: unknown = null;
@@ -318,7 +325,8 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
     error = null;
     clearTimers();
     refresh();
-    opts.onConflict?.(c, current);
+    // During adopt() the server text is about to be replaced anyway: no conflict banner.
+    if (!adopting) opts.onConflict?.(c, current);
   }
 
   /**
@@ -398,6 +406,29 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
     return current;
   }
 
+  async function adopt(server: { rev: number; markdown: string }): Promise<void> {
+    // A PUT in flight was based on the old rev: let it settle (it may 409) before taking over.
+    adopting = true;
+    try {
+      while (inflight && !disposed) await inflight.catch(() => undefined);
+    } finally {
+      adopting = false;
+    }
+    if (disposed) return;
+    clearTimers();
+    conflict = null;
+    rev = server.rev;
+    acked = server.markdown;
+    current = server.markdown;
+    sentText = null;
+    firedText = null;
+    firstDirtyAt = null;
+    lastSavedAt = now();
+    resetFailure();
+    enqueueClear(false);
+    refresh();
+  }
+
   const onOnline = (): void => {
     if (disposed || conflict || inflight || !offline) return;
     if (retryTimer !== null) clearT(retryTimer);
@@ -410,6 +441,7 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
     change,
     flush,
     resolve,
+    adopt,
     getState: () => state,
     subscribe(fn) {
       listeners.add(fn);

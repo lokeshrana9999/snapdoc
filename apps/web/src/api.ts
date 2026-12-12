@@ -5,7 +5,16 @@
 import {
   api,
   ApiErrorSchema,
+  CreateVersionResponseSchema,
   DocDetailSchema,
+  RestoreResponseSchema,
+  VersionDetailSchema,
+  VersionSummarySchema,
+  type CreateVersionRequest,
+  type CreateVersionResponse,
+  type RestoreResponse,
+  type VersionDetail,
+  type VersionSummary,
   DocSummarySchema,
   EditLayerSchema,
   etagForRev,
@@ -154,4 +163,30 @@ export function listExports(docId: DocId): Promise<ExportJob[]> {
 /** URL of a finished job's PDF. */
 export function exportPdfUrl(jobId: string): string {
   return api.exportPdf(jobId);
+}
+
+// --- Version history ------------------------------------------------------------------------
+
+/** The document's versions, newest first. */
+export function listVersions(docId: DocId): Promise<VersionSummary[]> {
+  return fetch(api.versions(docId), { cache: 'no-store' }).then((r) => json(r, z.array(VersionSummarySchema)));
+}
+
+/** One version with its diff against the current document. */
+export function getVersion(docId: DocId, versionId: string): Promise<VersionDetail> {
+  return fetch(api.version(docId, versionId), { cache: 'no-store' }).then((r) => json(r, VersionDetailSchema));
+}
+
+/** Version the document as the server holds it now; `created` is false when nothing changed since the newest version. */
+export function createVersion(docId: DocId, request: CreateVersionRequest): Promise<CreateVersionResponse> {
+  return fetch(api.versions(docId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  }).then((r) => json(r, CreateVersionResponseSchema));
+}
+
+/** Restore a version (text and image edits). Restore `undoVersionId` of the result to undo it. */
+export function restoreVersion(docId: DocId, versionId: string): Promise<RestoreResponse> {
+  return fetch(api.restoreVersion(docId, versionId), { method: 'POST' }).then((r) => json(r, RestoreResponseSchema));
 }
