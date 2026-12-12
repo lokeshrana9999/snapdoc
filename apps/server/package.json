@@ -23,7 +23,9 @@
     "test:flow-pdf": "vitest run --config vitest.pdf.config.ts test/pdf/flow.pdf-suite.ts",
     "test:determinism": "vitest run --config vitest.proof.config.ts test/proof/determinism.proof-suite.ts test/proof/determinism-stress.proof-suite.ts test/proof/determinism-assets.proof-suite.ts",
     "test:load": "vitest run --config vitest.proof.config.ts test/proof/load.proof-suite.ts",
-    "test:chaos": "vitest run --config vitest.proof.config.ts test/proof/chaos.proof-suite.ts"
+    "test:chaos": "vitest run --config vitest.proof.config.ts test/proof/chaos.proof-suite.ts",
+    "test:perf": "vitest run --config vitest.perf.config.ts",
+    "test:perf:budgets": "vitest run --config vitest.perf-budgets.config.ts"
   },
   "dependencies": {
     "@fastify/static": "11.0.0",

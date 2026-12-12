@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, memo } from 'react';
 import type { DocId, ExportJob, ExportJobState } from '@snapdoc/contracts';
 import { exportPdfUrl } from '../api';
 import { Icon, type IconName } from '../shell/Icon';
@@ -6,6 +6,7 @@ import { announcement, detailParts, revisionLabel, STATE_LABEL } from './describ
 import { isTerminal, jobsOfDoc, useExportStore, exportStore } from './store';
 import type { Exporter } from './useExporter';
 import './exports.css';
+import { perfRender } from '../perf';
 
 /** Chip look per state: an icon and a verb always accompany the colour. */
 const CHIP: Record<ExportJobState, { icon: IconName; tone: string; spin?: boolean }> = {
@@ -121,7 +122,8 @@ function useQueueAnnouncement(jobs: readonly ExportJob[], title: string): string
  * document is open (so tests and screen readers can find it); the panel is collapsed until the user
  * opens it or requests an export. The editor behind it stays fully usable: nothing here is modal.
  */
-export function ExportTray({ docId, exporter, title }: { docId: DocId | null; exporter: Exporter; title?: string }) {
+function ExportTrayView({ docId, exporter, title }: { docId: DocId | null; exporter: Exporter; title?: string }) {
+  perfRender('ExportTray');
   const jobsById = useExportStore((s) => s.jobs);
   const open = useExportStore((s) => s.open);
   const jobs = useMemo(() => jobsOfDoc(jobsById, docId), [jobsById, docId]);
@@ -177,3 +179,6 @@ export function ExportTray({ docId, exporter, title }: { docId: DocId | null; ex
     </aside>
   );
 }
+
+/** Memoised: the shell re-renders for its own state; the tray only for its props and the job store. */
+export const ExportTray = memo(ExportTrayView);

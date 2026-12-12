@@ -65,6 +65,7 @@ import { FOCUS_CLASS, enter } from './motion';
 import { SceneSvg } from './SceneSvg';
 import type { FlowCanvasProps } from './types';
 import './flow-canvas.css';
+import { perfRender } from '../../perf';
 
 /** Wide transparent stroke around a link, so it is easy to hit (sheet units). */
 const EDGE_HIT = 20;
@@ -106,6 +107,7 @@ function useEnter<T extends HTMLElement>(): RefObject<T | null> {
 }
 
 export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: FlowCanvasProps) {
+  perfRender('FlowCanvas');
   const layout = useMemo(() => place(graph), [graph]);
   const tree = useMemo(() => sceneFromLayout(layout, { palette: 'screen' }), [layout]);
   const { viewBox } = layout;

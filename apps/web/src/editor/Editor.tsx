@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/core';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor, type UseEditorOptions } from '@tiptap/react';
 import { markdownToPM, pmToMarkdown, type PMDoc } from '@snapdoc/markdown';
 import type { AiFeature, DocId, ImageName } from '@snapdoc/contracts';
 import { useAiStatus } from '../ai';
@@ -17,10 +17,12 @@ import { ACCEPTED_IMAGE_TYPES, imageFilesOf, skippedFilesMessage, uploadAndInser
 import { safeOpenHref } from './link';
 import { Outline } from './outline/Outline';
 import { SlashCommands, type SlashOptions } from './slash/extension';
+import { createSlashHover } from './slash/hover';
 import { SlashMenu } from './slash/SlashMenu';
 import type { PendingEdits } from './useDocSession';
 import { Toolbar } from './Toolbar';
 import './editor.css';
+import { PERF, perfCount, perfRender } from '../perf';
 
 export interface EditorProps {
   docId: DocId;
@@ -38,8 +40,15 @@ export interface EditorProps {
 
 const toDoc = (markdown: string): JSONContent => markdownToPM(markdown) as JSONContent;
 
-/** The single editable surface for one open document. */
-export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false, outlineSlot }: EditorProps) {
+/** `FlowInsertHost` takes only the editor: render it again only when that changes. */
+const FlowInsertHostMemo = memo(FlowInsertHost);
+
+/**
+ * The single editable surface for one open document. Memoised: the parent re-renders for saves,
+ * the document list and so on, and none of that changes what this draws.
+ */
+export const Editor = memo(function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false, outlineSlot }: EditorProps) {
+  perfRender('Editor');
   const toast = useToast();
   const emitter = useRef<Emitter | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
@@ -61,6 +70,7 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
   const aiRunRef = useRef<((feature: AiFeature) => void) | null>(null);
   const slashCtx = useMemo<SlashOptions>(() => ({
     aiAvailable: () => aiRunRef.current !== null,
+    hover: createSlashHover(),
     runAi: (feature) => aiRunRef.current?.(feature),
     pickImage: () => {
       const input = document.createElement('input');
@@ -81,46 +91,56 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
   }), []);
   const [extensions] = useState(() => [...editorExtensions, SlashCommands.configure(slashCtx)]);
 
-  const editor = useEditor({
-    extensions,
-    content: initialContent,
-    editorProps: {
-      attributes: { class: 'snap-prose', 'aria-label': 'Document' },
-      handleDrop: (view, event, _slice, moved) => {
-        const files = Array.from(event.dataTransfer?.files ?? []);
-        if (moved || !files.length) return false;
-        event.preventDefault();
-        const images = imageFilesOf(files);
-        const skipped = files.filter((f) => !images.includes(f));
-        if (skipped.length) toast.show(skippedFilesMessage(skipped), 'error');
-        if (images.length) insertRef.current(images, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
-        return true;
+  // The options are built once. `useEditor` compares them with the editor's on every render and
+  // calls `setOptions` (a ProseMirror `setProps`) for any that differ by identity, so a fresh
+  // `editorProps` object per render meant a view update per render. The handlers read the latest
+  // `toast` and `insertImages` through refs, so building them once is safe.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const options = useMemo<UseEditorOptions>(
+    () => ({
+      extensions,
+      content: initialContent,
+      editorProps: {
+        attributes: { class: 'snap-prose', 'aria-label': 'Document' },
+        handleDrop: (view, event, _slice, moved) => {
+          const files = Array.from(event.dataTransfer?.files ?? []);
+          if (moved || !files.length) return false;
+          event.preventDefault();
+          const images = imageFilesOf(files);
+          const skipped = files.filter((f) => !images.includes(f));
+          if (skipped.length) toastRef.current.show(skippedFilesMessage(skipped), 'error');
+          if (images.length) insertRef.current(images, view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos);
+          return true;
+        },
+        handlePaste: (_view, event) => {
+          const data = event.clipboardData;
+          const files = imageFilesOf(data?.files);
+          // Text (even alongside an image, as spreadsheets do) pastes as text; only bare images upload.
+          if (!files.length || data?.getData('text/plain')) return false;
+          event.preventDefault();
+          insertRef.current(files);
+          return true;
+        },
+        handleClick: (_view, _pos, event) => {
+          const link = (event.target as HTMLElement).closest('a');
+          const href = link && (event.ctrlKey || event.metaKey) ? safeOpenHref(link.getAttribute('href')) : null;
+          if (!href) return false;
+          window.open(href, '_blank', 'noopener,noreferrer');
+          return true;
+        },
       },
-      handlePaste: (_view, event) => {
-        const data = event.clipboardData;
-        const files = imageFilesOf(data?.files);
-        // Text (even alongside an image, as spreadsheets do) pastes as text; only bare images upload.
-        if (!files.length || data?.getData('text/plain')) return false;
-        event.preventDefault();
-        insertRef.current(files);
-        return true;
-      },
-      handleClick: (_view, _pos, event) => {
-        const link = (event.target as HTMLElement).closest('a');
-        const href = link && (event.ctrlKey || event.metaKey) ? safeOpenHref(link.getAttribute('href')) : null;
-        if (!href) return false;
-        window.open(href, '_blank', 'noopener,noreferrer');
-        return true;
-      },
-    },
-    // Fires for transactions that change the document only: never for open, scroll or selection.
-    onUpdate: () => emitter.current?.touch(),
-  });
+      // Fires for transactions that change the document only: never for open, scroll or selection.
+      onUpdate: () => emitter.current?.touch(),
+    }),
+    [extensions, initialContent],
+  );
+  const editor = useEditor(options);
   editorRef.current = editor;
 
   useEffect(() => {
     if (!editor) return;
-    const e = createEmitter({ produce: () => pmToMarkdown(editor.getJSON() as PMDoc), sink: (md) => sync.change(md) });
+    const e = createEmitter({ produce: () => (perfCount('serialise'), pmToMarkdown(editor.getJSON() as PMDoc)), sink: (md) => sync.change(md) });
     emitter.current = e;
     setPending({
       flush: () => {
@@ -139,6 +159,15 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
       emitter.current = null;
     };
   }, [editor, sync, setPending]);
+
+  // test:perf: count transactions by kind (document, selection only, metadata only).
+  useEffect(() => {
+    if (!PERF || !editor) return;
+    const onTr = ({ transaction }: { transaction: { docChanged: boolean; selectionSet: boolean } }) =>
+      perfCount(transaction.docChanged ? 'tr:doc' : transaction.selectionSet ? 'tr:selection' : 'tr:meta');
+    editor.on('transaction', onTr);
+    return () => void editor.off('transaction', onTr);
+  }, [editor]);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.setEditable(!readOnly, false); // no update event: the text did not change
@@ -166,7 +195,7 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
     <EditorEnvContext.Provider value={env}>
       <div className="snap-toolbar-row">
         <div className="snap-column">
-          {editor && <Toolbar editor={editor} onPickImages={(files) => insertImages(files)} ai={aiToolbar} />}
+          {editor && <Toolbar editor={editor} onPickImages={insertImages} ai={aiToolbar} />}
         </div>
       </div>
       <div className="snap-editor-area">
@@ -179,7 +208,7 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
         {editor && <Outline editor={editor} scrollRef={scrollRef} slot={outlineSlot ?? null} />}
       </div>
       {editor && <SlashMenu editor={editor} ctx={slashCtx} />}
-      {editor && <FlowInsertHost editor={editor} />}
+      {editor && <FlowInsertHostMemo editor={editor} />}
     </EditorEnvContext.Provider>
   );
-}
+});

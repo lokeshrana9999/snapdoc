@@ -20,6 +20,7 @@ import type { ImageAssets } from './useImageAssets';
 import { useCreateGesture } from './useCreateGesture';
 import { useItemShapes } from './useItemShapes';
 import { resolveView, stagePosition } from './view';
+import { perfRender } from '../perf';
 
 const CHECKERBOARD: React.CSSProperties = {
   backgroundColor: '#fff',
@@ -29,6 +30,7 @@ const CHECKERBOARD: React.CSSProperties = {
 };
 
 export function EditorStage({ assets }: { assets: ImageAssets }) {
+  perfRender('EditorStage');
   const store = useEditorStore();
   const layer = useLayer();
   const tool = useEditor((s) => s.tool);

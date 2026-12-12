@@ -40,6 +40,12 @@ export function applySlash(tr: Transaction, value: SlashState | null, next: Edit
   if (meta && 'open' in meta) return { from: meta.open, query: '', index: 0 };
   if (meta && 'close' in meta) return null;
   if (!value) return null;
+  // Nothing the state is derived from changed (a plugin's metadata, stored marks, an appended
+  // no-op): the same state, with no position resolved and no text read.
+  if (!tr.docChanged && !tr.selectionSet) {
+    if (meta && 'index' in meta && meta.index !== value.index) return { ...value, index: meta.index };
+    return value;
+  }
   const from = tr.mapping.map(value.from);
   const { selection } = next;
   if (!selection.empty) return null;

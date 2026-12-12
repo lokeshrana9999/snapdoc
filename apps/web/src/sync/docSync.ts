@@ -30,6 +30,14 @@ export interface SaveState {
   error: string | null;
 }
 
+/** What the server now holds for the document, as far as the document list is concerned. */
+export interface SavedDoc {
+  markdown: string;
+  rev: number;
+  /** The server's `updatedAt` for that revision. */
+  updatedAt: string;
+}
+
 export interface DocSync {
   /** Record the editor's latest markdown. Returns immediately; saving happens in the background. */
   change(markdown: string): void;
@@ -66,6 +74,12 @@ export interface DocSyncOptions {
    */
   initialDraft?: string;
   onConflict?: (conflict: SaveConflict, mineMarkdown: string) => void;
+  /**
+   * The server acknowledged a save (or its text turned out to be ours, or a conflict handed us its
+   * text). Lets the owner patch what it shows about the document (the list title) without asking
+   * the server again. Not called for restores: `adopt()` callers already hold that response.
+   */
+  onSaved?: (saved: SavedDoc) => void;
   /** Injection points for tests. Defaults: ../api, Date.now, global timers, window. */
   api?: { saveDoc: (id: DocId, markdown: string, baseRev: number, opts?: { keepalive?: boolean }) => Promise<SaveResult> };
   now?: () => number;
@@ -268,12 +282,21 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
     }
     inflight = null;
     if (disposed) return;
-    if (result.ok) onSaved(text, result.value.rev);
+    if (result.ok) onSaved(text, result.value.rev, result.value.updatedAt);
     else onConflictResponse(result.conflict);
   }
 
+  function notifySaved(saved: SavedDoc): void {
+    if (!opts.onSaved) return;
+    try {
+      opts.onSaved(saved);
+    } catch (e) {
+      console.warn('[sync] onSaved listener failed', e);
+    }
+  }
+
   /** The server holds `text` at `newRev` (acknowledged, or discovered through a 409). */
-  function onSaved(text: string, newRev: number): void {
+  function onSaved(text: string, newRev: number, updatedAt: string): void {
     rev = newRev;
     acked = text;
     sentText = null;
@@ -292,6 +315,7 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
       writeDraft();
     }
     refresh();
+    notifySaved({ markdown: text, rev: newRev, updatedAt });
     schedule();
   }
 
@@ -317,7 +341,7 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
     // The server already holds our text (a PUT whose response was lost, then retried): not a
     // conflict. Adopt its rev; anything typed since goes out as a normal follow-up.
     if (c.current.markdown === current || c.current.markdown === sentText) {
-      onSaved(c.current.markdown, c.current.rev);
+      onSaved(c.current.markdown, c.current.rev, c.current.updatedAt);
       return;
     }
     conflict = c;
@@ -389,6 +413,8 @@ export function createDocSync(opts: DocSyncOptions): DocSync {
     acked = c.current.markdown;
     sentText = null;
     attempt = 0;
+    // The other tab's text is what the server holds now (it may have changed the title).
+    notifySaved({ markdown: c.current.markdown, rev: c.current.rev, updatedAt: c.current.updatedAt });
     if (choice === 'theirs') {
       current = acked;
       firstDirtyAt = null;

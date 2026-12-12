@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import type { DocSummary, ImageName, ReplaceImageRequest, ReplaceImageResponse, RestoreResponse, VersionSummary } from '@snapdoc/contracts';
+import type { ImageName, ReplaceImageRequest, ReplaceImageResponse, RestoreResponse, VersionSummary } from '@snapdoc/contracts';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/700.css';
 import '@fontsource/inter/400-italic.css';
 import '@fontsource/jetbrains-mono/500.css';
-import { createVersion, listDocs, replaceImage, restoreVersion } from './api';
+import { createVersion, replaceImage, restoreVersion } from './api';
 import { ImageEditor } from './annotate';
 import { Editor } from './editor/Editor';
 import { useDocSession } from './editor/useDocSession';
@@ -22,47 +22,56 @@ import { ToastProvider, useToast } from './shell/Toast';
 import { TopBar } from './shell/TopBar';
 import { navigateToDoc, useDocRoute } from './shell/useDocRoute';
 import { useFileDropGuard } from './shell/useFileDropGuard';
-import { useSaveState } from './sync';
+import { useDocList, useSaveStatus, type DocSync } from './sync';
+import type { HistoryDrawerProps } from './history';
+import { perfRender } from './perf';
 
-function useDocList() {
-  const [docs, setDocs] = useState<DocSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const latest = useRef(0);
-  const refresh = useCallback(() => {
-    const mine = ++latest.current; // an older, slower response must not overwrite a newer list
-    listDocs().then(
-      (list) => {
-        if (mine !== latest.current) return;
-        setError(null);
-        setDocs(list);
-      },
-      (e: unknown) => {
-        if (mine !== latest.current) return;
-        setError(e instanceof Error ? `Could not load documents (${e.message}).` : 'Could not load documents.');
-      },
-    );
-  }, []);
-  useEffect(refresh, [refresh]);
-  return { docs, error, refresh };
+/**
+ * State that belongs to one open document: it reads as null once another document (another `owner`,
+ * the open document's sync) is open, and so needs no effect to reset it (an effect would cost a
+ * second render on every document switch). The setter is stable and files the value under the
+ * owner of the latest render.
+ */
+function useOwned<T>(owner: object | null): [T | null, (value: T | null) => void] {
+  const [held, setHeld] = useState<{ owner: object | null; value: T } | null>(null);
+  const ownerRef = useRef(owner);
+  ownerRef.current = owner;
+  const set = useCallback((value: T | null) => setHeld(value === null ? null : { owner: ownerRef.current, value }), []);
+  return [held && held.owner === owner ? held.value : null, set];
+}
+
+/**
+ * History needs to know whether there is unsaved work; only this wrapper (mounted while History is
+ * open) follows the save status, so `Shell` and the editor never re-render for it.
+ */
+function ConnectedHistoryDrawer({ sync, ...props }: Omit<HistoryDrawerProps, 'hasUnsavedChanges'> & { sync: DocSync }) {
+  const status = useSaveStatus(sync);
+  return <HistoryDrawer {...props} hasUnsavedChanges={status !== 'saved'} />;
 }
 
 const formatTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 function Shell() {
+  perfRender('Shell');
   useFileDropGuard();
   const routeId = useDocRoute();
-  const { docs, error, refresh } = useDocList();
+  const { docs, error, store: docList } = useDocList();
+  const { refresh, applySaved } = docList;
   const activeId = routeId ?? docs?.[0]?.id ?? null;
-  const controls = useDocSession(activeId);
+  // A saved edit can change the title (first heading): the list is patched from what was saved, not refetched.
+  const controls = useDocSession(activeId, applySaved);
   const { session } = controls;
-  const [editing, setEditing] = useState<{ name: ImageName; alt: string } | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const ready = session.status === 'ready' && session.docId === activeId ? session : null;
+  // Overlay state belongs to the open document (the `ready` sync): another document reads it as null.
+  const owner = ready?.sync ?? null;
+  const [editing, setEditing] = useOwned<{ name: ImageName; alt: string }>(owner);
+  const [historyOpen, setHistoryOpen] = useOwned<true>(owner);
   /** The header slot the editor's Outline button is portalled into when the window is 1000 px or narrower. */
   const [outlineSlot, setOutlineSlot] = useState<HTMLElement | null>(null);
   /** The last restore, offered for Undo until dismissed or the document changes. */
-  const [restored, setRestored] = useState<{ undoVersionId: string; when: string; kind: 'restore' | 'swap' } | null>(null);
+  const [restored, setRestored] = useOwned<{ undoVersionId: string; when: string; kind: 'restore' | 'swap' }>(owner);
   /** A picture chosen for "Swap image", waiting in the Swap screenshot dialog. */
-  const [swapping, setSwapping] = useState<SwapRequest | null>(null);
+  const [swapping, setSwapping] = useOwned<SwapRequest>(owner);
   const [undoing, setUndoing] = useState(false);
   const toast = useToast();
 
@@ -71,20 +80,8 @@ function Shell() {
     if (!routeId && docs?.[0]) navigateToDoc(docs[0].id, { replace: true });
   }, [routeId, docs]);
 
-  const ready = session.status === 'ready' && session.docId === activeId ? session : null;
   const exporter = useExporter(ready?.docId ?? null, ready?.sync ?? null, controls.flushPending);
-  const saveState = useSaveState(ready?.sync ?? null);
-  // A saved edit can change the title (first heading): refresh the list when a save lands.
-  useEffect(() => {
-    if (saveState.lastSavedAt) refresh();
-  }, [saveState.lastSavedAt, refresh]);
-  useEffect(() => {
-    setEditing(null);
-    setHistoryOpen(false);
-    setRestored(null);
-    setSwapping(null);
-  }, [activeId]);
-  useEffect(() => onSwapRequest(setSwapping), []);
+  useEffect(() => onSwapRequest(setSwapping), [setSwapping]);
 
   const { settle, applyRestore } = controls;
   const activeRef = useRef(activeId);
@@ -103,21 +100,22 @@ function Shell() {
     try {
       if (!(await settle())) throw new Error('your latest changes are not saved yet');
       const result = await restoreVersion(docId, versionId);
+      // The response holds the new rev, updatedAt and text: the list row is patched from it, no refetch.
+      applySaved(docId, result, { touch: true });
       if (activeRef.current !== docId) return null;
       // Nothing changed on the server: keep the editor (and its undo history) as it is.
       if (result.changed) await applyRestore(result);
-      refresh();
       return result;
     } finally {
       setRestoring(false);
     }
-  }, [ready, settle, applyRestore, refresh]);
+  }, [ready, settle, applyRestore, applySaved]);
 
   const onRestored = useCallback((result: RestoreResponse, from: VersionSummary) => {
-    setHistoryOpen(false);
+    setHistoryOpen(null);
     if (result.changed) setRestored({ undoVersionId: result.undoVersionId, when: from.createdAt, kind: 'restore' });
     else toast.show('The document already matches that version');
-  }, [toast]);
+  }, [toast, setHistoryOpen, setRestored]);
 
   const undoRestore = useCallback(async () => {
     if (!restored) return;
@@ -132,7 +130,7 @@ function Shell() {
     } finally {
       setUndoing(false);
     }
-  }, [restored, runRestore, toast]);
+  }, [restored, runRestore, toast, setRestored]);
 
   /**
    * Swap a screenshot: the same lock as a restore (nothing typed between "send pending edits" and the
@@ -147,15 +145,15 @@ function Shell() {
       if (!(await settle())) throw new Error('your latest changes are not saved yet');
       const request = build(sync.getState().rev);
       const result = await replaceImage(docId, name, request);
+      applySaved(docId, result, { touch: true }); // rev, updatedAt and text are in the response: no refetch
       if (activeRef.current !== docId) return null;
       await applyRestore(asRestoreResult(result, request.layer));
-      refresh();
       setRestored({ undoVersionId: result.undoVersionId, when: result.version.createdAt, kind: 'swap' });
       return result;
     } finally {
       setRestoring(false);
     }
-  }, [ready, settle, applyRestore, refresh]);
+  }, [ready, settle, applyRestore, applySaved, setRestored]);
 
   /** Closing the image editor after a change is a natural checkpoint: version text and image together. */
   const closeImageEditor = useCallback((wrote: boolean) => {
@@ -165,24 +163,28 @@ function Shell() {
     void (async () => {
       if (await settle()) await createVersion(docId, { kind: 'auto', label: 'image edit' });
     })().catch((e: unknown) => console.warn('[history] auto-version after image edit failed', e));
-  }, [ready, settle]);
+  }, [ready, settle, setEditing]);
 
   const title = docs?.find((d) => d.id === activeId)?.title ?? activeId ?? 'snapdoc';
   useEffect(() => {
     document.title = `${title} - snapdoc`;
   }, [title]);
 
-  const editImage = useCallback((name: ImageName, alt: string) => setEditing({ name, alt }), []);
+  // Stable handlers: the props that reach the editor and the header must not change between renders.
+  const editImage = useCallback((name: ImageName, alt: string) => setEditing({ name, alt }), [setEditing]);
+  const openHistory = useCallback(() => setHistoryOpen(true), [setHistoryOpen]);
+  const closeHistory = useCallback(() => setHistoryOpen(null), [setHistoryOpen]);
+  const closeSwap = useCallback(() => setSwapping(null), [setSwapping]);
 
   return (
     <div className="snap-shell">
       <TopBar
         title={title}
-        sync={ready?.sync ?? null}
+        sync={owner}
         documents={<Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />}
         outlineSlotRef={setOutlineSlot}
       >
-        <button type="button" aria-label="History" disabled={!ready} onClick={() => setHistoryOpen(true)} className="t-btn snap-collapse">
+        <button type="button" aria-label="History" disabled={!ready} onClick={openHistory} className="t-btn snap-collapse">
           <Icon name="clock" />
           <span className="snap-lbl">History</span>
         </button>
@@ -249,18 +251,18 @@ function Shell() {
       </main>
       {ready && <ExportTray docId={ready.docId} exporter={exporter} title={title} />}
       {ready && swapping && (
-        <SwapDialog docId={ready.docId} request={swapping} replace={runSwap} onClose={() => setSwapping(null)} />
+        <SwapDialog docId={ready.docId} request={swapping} replace={runSwap} onClose={closeSwap} />
       )}
       {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />}
       {ready && historyOpen && (
         <Suspense fallback={null}>
-          <HistoryDrawer
+          <ConnectedHistoryDrawer
+            sync={ready.sync}
             docId={ready.docId}
             title={title}
             settle={settle}
             restore={runRestore}
-            hasUnsavedChanges={saveState.status !== 'saved'}
-            onClose={() => setHistoryOpen(false)}
+            onClose={closeHistory}
             onRestored={onRestored}
           />
         </Suspense>

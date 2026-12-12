@@ -1,32 +1,54 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import { filterCommands, runSlashCommand, slashCommands } from './commands';
 import type { SlashOptions } from './extension';
+import { activeIndex } from './hover';
 import { Icon } from '../../shell/Icon';
-import { slashKey, type SlashMeta } from './state';
+import { slashKey } from './state';
 import './slash.css';
 
 const MENU_WIDTH = 280;
 const MENU_MAX_HEIGHT = 320;
 
-/** The rows for an open slash menu, under the `/` (above it when there is no room below). */
-export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashOptions }) {
+/**
+ * The rows for an open slash menu, under the `/` (above it when there is no room below).
+ * Hovering a row only changes `ctx.hover` (React state of this menu), never the editor: no
+ * ProseMirror transaction, no editor-state subscriber runs for a mouse move.
+ */
+function SlashMenuView({ editor, ctx }: { editor: Editor; ctx: SlashOptions }) {
   const state = useEditorState({ editor, selector: ({ editor: e }) => slashKey.getState(e.state) ?? null });
+  const hover = useSyncExternalStore(ctx.hover.subscribe, ctx.hover.get);
   const listRef = useRef<HTMLDivElement>(null);
-  const index = state?.index ?? 0;
+  /** Set by a mouse hover, so the effect below does not scroll the row the pointer is already on. */
+  const hovered = useRef(false);
+  const index = state ? activeIndex(state, hover) : 0;
   useEffect(() => {
+    if (hovered.current) {
+      hovered.current = false;
+      return;
+    }
     listRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [index]);
-  if (!state || editor.isDestroyed) return null;
 
-  const items = filterCommands(state.query, slashCommands, { state: editor.state, from: state.from, to: editor.state.selection.head, ai: ctx.aiAvailable() });
-  let coords: { left: number; bottom: number; top: number };
-  try {
-    coords = editor.view.coordsAtPos(state.from);
-  } catch {
-    return null;
-  }
+  // The rows and where they go depend on the `/query`, the document and the caret, not on which
+  // row is highlighted: a hover re-renders this component without redoing either.
+  const doc = editor.isDestroyed ? null : editor.state.doc;
+  const head = editor.isDestroyed ? 0 : editor.state.selection.head;
+  const ai = ctx.aiAvailable();
+  const shown = useMemo(() => {
+    if (!state || editor.isDestroyed) return null;
+    const items = filterCommands(state.query, slashCommands, { state: editor.state, from: state.from, to: head, ai });
+    try {
+      return { items, coords: editor.view.coordsAtPos(state.from) };
+    } catch {
+      return null;
+    }
+    // `doc` and `head` stand for editor.state, which this render reads through them.
+  }, [editor, state, doc, head, ai]);
+  if (!state || !shown) return null;
+
+  const { items, coords } = shown;
   const below = coords.bottom + 6 + MENU_MAX_HEIGHT < window.innerHeight;
   const style = {
     left: Math.max(8, Math.min(coords.left, window.innerWidth - MENU_WIDTH - 8)),
@@ -35,7 +57,10 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashOptions }
   };
   const choose = (i: number) => {
     const command = items[i];
-    if (command) runSlashCommand(editor, command, { from: state.from, to: editor.state.selection.head }, ctx);
+    if (command) {
+      ctx.hover.set(null);
+      runSlashCommand(editor, command, { from: state.from, to: editor.state.selection.head }, ctx);
+    }
   };
 
   return (
@@ -64,7 +89,9 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashOptions }
               className="slash-row"
               data-active={active ? 'true' : undefined}
               onMouseEnter={() => {
-                if (!active) editor.view.dispatch(editor.state.tr.setMeta(slashKey, { index: i } satisfies SlashMeta));
+                if (active) return;
+                hovered.current = true;
+                ctx.hover.set({ from: state.from, query: state.query, index: i });
               }}
               onClick={() => choose(i)}
             >
@@ -78,3 +105,5 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashOptions }
     </div>
   );
 }
+
+export const SlashMenu = memo(SlashMenuView);

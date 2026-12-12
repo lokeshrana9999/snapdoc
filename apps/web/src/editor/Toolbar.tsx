@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { memo, useMemo, useRef, type ReactNode } from 'react';
 import type { Editor } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
 import { useEditorState } from '@tiptap/react';
@@ -6,6 +6,8 @@ import type { AiFeature } from '@snapdoc/contracts';
 import { AiMenu } from './ai/AiMenu';
 import { ACCEPTED_IMAGE_TYPES, imageFilesOf } from './imageInsert';
 import { promptLink } from './link';
+import { toolbarFlags, type ToolbarFlags } from './toolbarFlags';
+import { perfRender } from '../perf';
 
 /** A toolbar glyph in the Trace icon style (17 px, 1.75 stroke). */
 function Icon({ children }: { children: ReactNode }) {
@@ -60,27 +62,21 @@ export interface ToolbarProps {
   ai?: { onRun(feature: AiFeature): void } | null;
 }
 
-export function Toolbar({ editor, onPickImages, ai }: ToolbarProps) {
+/**
+ * A selector that works the 14 flags out in one pass and hands back the previous object while no
+ * flag changed, so `Object.is` is the whole comparison: a transaction that changes no button's
+ * state re-renders nothing.
+ */
+function flagsSelector() {
+  let previous: ToolbarFlags | null = null;
+  return ({ editor: e }: { editor: Editor }): ToolbarFlags => (previous = toolbarFlags(e.state, previous));
+}
+
+function ToolbarView({ editor, onPickImages, ai }: ToolbarProps) {
+  perfRender('Toolbar');
   const fileInput = useRef<HTMLInputElement>(null);
-  const s = useEditorState({
-    editor,
-    selector: ({ editor: e }) => ({
-      bold: e.isActive('bold'),
-      italic: e.isActive('italic'),
-      strike: e.isActive('strike'),
-      code: e.isActive('code'),
-      link: e.isActive('link'),
-      h1: e.isActive('heading', { level: 1 }),
-      h2: e.isActive('heading', { level: 2 }),
-      h3: e.isActive('heading', { level: 3 }),
-      bullet: e.isActive('bulletList'),
-      ordered: e.isActive('orderedList'),
-      task: e.isActive('taskList'),
-      quote: e.isActive('blockquote'),
-      codeBlock: e.isActive('codeBlock'),
-      table: e.isActive('table'),
-    }),
-  });
+  const selector = useMemo(flagsSelector, []);
+  const s = useEditorState({ editor, selector, equalityFn: Object.is });
   const run = () => editor.chain().focus();
 
   return (
@@ -165,3 +161,6 @@ export function Toolbar({ editor, onPickImages, ai }: ToolbarProps) {
     </div>
   );
 }
+
+/** Memoised: it re-renders when a prop changes or a button's state does, never for a transaction that changes neither. */
+export const Toolbar = memo(ToolbarView);

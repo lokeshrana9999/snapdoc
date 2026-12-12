@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { docOf } from '../ai/testing';
-import { activeIndex, activeLine, headingsOf, sameOutline } from './headings';
+import { activeIndex, activeLine, ascending, headingsOf, sameOutline } from './headings';
 
 describe('headingsOf', () => {
   it('lists top-level headings with level, text and position', () => {
@@ -49,5 +49,32 @@ describe('activeIndex', () => {
     expect(activeIndex([50, 300], 10)).toBe(-1);
     expect(activeIndex([-200, 5, 300], 10)).toBe(1);
     expect(activeIndex([-400, -200], 10)).toBe(1);
+  });
+
+  it('equals the old linear scan (stop at the first heading below the line) on any measured tops', () => {
+    const linear = (tops: number[], y: number) => {
+      let active = -1;
+      for (let i = 0; i < tops.length; i++) {
+        if (tops[i]! <= y) active = i;
+        else break;
+      }
+      return active;
+    };
+    let seed = 7;
+    const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), seed % n);
+    for (let round = 0; round < 300; round++) {
+      // Mostly ascending tops, sometimes a heading with no DOM (NaN) or one out of order.
+      const raw = Array.from({ length: rnd(12) }, (_, i) => (rnd(15) === 0 ? NaN : i * 100 + rnd(60) - 30));
+      const y = rnd(1300) - 100;
+      expect(activeIndex(ascending(raw), y), JSON.stringify({ raw, y })).toBe(linear(raw.map((t) => (Number.isNaN(t) ? Infinity : t)), y));
+    }
+  });
+});
+
+describe('ascending', () => {
+  it('turns a missing heading into infinitely far down and never lets a heading sit above the one before it', () => {
+    expect(ascending([10, NaN, 30])).toEqual([10, Infinity, Infinity]);
+    expect(ascending([10, 5, 30])).toEqual([10, 10, 30]);
+    expect(ascending([])).toEqual([]);
   });
 });

@@ -37,7 +37,7 @@ export interface Call {
   keepalive: boolean;
   /** Draft that existed in IndexedDB at the moment the request was issued. */
   draftAtCall: { baseRev: number; markdown: string } | undefined;
-  ok(rev: number): void;
+  ok(rev: number, updatedAt?: string): void;
   conflict(c: SaveConflict): void;
   fail(err: Error): void;
 }
@@ -59,7 +59,7 @@ export function mockApi() {
           baseRev,
           keepalive: o?.keepalive ?? false,
           draftAtCall: draft && { baseRev: draft.baseRev, markdown: draft.markdown },
-          ok: (rev) => res({ ok: true, value: { rev, updatedAt: 'x', written: true } }),
+          ok: (rev, updatedAt = 'x') => res({ ok: true, value: { rev, updatedAt, written: true } }),
           conflict: (c) => res({ ok: false, conflict: c }),
           fail: (e) => rej(e),
         });
