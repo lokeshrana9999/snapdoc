@@ -30,7 +30,7 @@ describe('describe', () => {
     const done = job({ state: 'done', attempt: 1 });
     expect(announcement(null, queued, title)).toBe('PDF queued: SSO onboarding');
     expect(announcement(queued, rendering, title)).toBe('Rendering PDF: SSO onboarding');
-    expect(announcement(rendering, done, title)).toBe('PDF ready: SSO onboarding');
+    expect(announcement(rendering, done, title)).toBeNull(); // the export toast says "ready" once
     expect(announcement(rendering, job({ state: 'failed', attempt: 3 }), title)).toBe('PDF failed: SSO onboarding');
     expect(announcement(queued, job({ state: 'canceled' }), title)).toBe('PDF canceled: SSO onboarding');
     expect(announcement(queued, queued)).toBeNull();

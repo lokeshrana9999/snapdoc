@@ -55,7 +55,9 @@ export function announcement(prev: ExportJob | null | undefined, next: ExportJob
     case 'rendering':
       return `Rendering PDF: ${title}`;
     case 'done':
-      return `PDF ready: ${title}`;
+      // "Ready" is announced once by the export toast (useExporter), which also covers cache hits
+      // that arrive already finished; announcing here too would say it twice.
+      return null;
     case 'failed':
       return `PDF failed: ${title}`;
     case 'canceled':
