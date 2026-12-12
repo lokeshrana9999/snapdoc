@@ -17,9 +17,22 @@ import { promptLink } from './link';
 import { FlowBlockView } from './FlowView';
 import { RawBlockView, RawInlineView } from './RawView';
 
-const VIEWS: Record<string, { view: ComponentType<ReactNodeViewProps>; as?: string; className?: string }> = {
+/**
+ * Events inside a flow block's interactive parts (canvas, toolbar, Source, review) belong to the
+ * NodeView: ProseMirror must not turn Delete into "delete the block", arrows into caret moves, or
+ * a node drag into a block drag. Everything else (eg clicking the block's border) stays PM's.
+ */
+const stopFlowEvents = ({ event }: { event: Event }): boolean =>
+  event.target instanceof Element && event.target.closest('[data-flow-interactive]') !== null;
+
+const VIEWS: Record<string, {
+  view: ComponentType<ReactNodeViewProps>;
+  as?: string;
+  className?: string;
+  stopEvent?: (props: { event: Event }) => boolean;
+}> = {
   image: { view: ImageView, as: 'span', className: 'image-node' },
-  flow: { view: FlowBlockView },
+  flow: { view: FlowBlockView, stopEvent: stopFlowEvents },
   rawMarkdown: { view: RawBlockView },
   rawInline: { view: RawInlineView, as: 'span' },
 };
@@ -27,10 +40,10 @@ const VIEWS: Record<string, { view: ComponentType<ReactNodeViewProps>; as?: stri
 function withView(ext: AnyExtension): AnyExtension {
   const entry = VIEWS[ext.name];
   if (!entry) return ext;
-  const { view, as, className } = entry;
+  const { view, as, className, stopEvent } = entry;
   return (ext as Node).extend({
     addNodeView() {
-      return ReactNodeViewRenderer(view, { as, className });
+      return ReactNodeViewRenderer(view, { as, className, ...(stopEvent ? { stopEvent } : {}) });
     },
   });
 }

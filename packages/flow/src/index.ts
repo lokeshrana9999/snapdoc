@@ -4,3 +4,4 @@ export * from './types';
 export { measure, wrap, type Weight, type Wrapped } from './text';
 export { place } from './layout';
 export { scene, sceneFromLayout } from './scene';
+export * from './edit';
