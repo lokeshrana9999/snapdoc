@@ -435,6 +435,47 @@ ol.ai-ins {
   font-size: 0.82em;
   user-select: none;
 }
+/* Process map (`snapdoc-flow` fence): a read-only SVG preview, or the source kept as written. */
+.flow-view {
+  display: block;
+  position: relative;
+  margin: 1.1em 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--cream);
+  user-select: none;
+}
+.flow-view svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* Label widths are measured with kerning off; the browser must lay text out the same way. */
+.flow-view text {
+  font-kerning: none;
+  font-feature-settings: "kern" 0;
+}
+.flow-view .flow-tag {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.flow-view .flow-source {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ProseMirror-selectednode > .flow-view,
 .ProseMirror-selectednode > .raw-view,
 .ProseMirror-selectednode.raw-inline,
 .ProseMirror-selectednode > .raw-inline {

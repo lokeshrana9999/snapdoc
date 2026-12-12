@@ -2,14 +2,17 @@ import type { Code } from 'mdast';
 import { defineBlock } from '../define';
 import { fidelityAttributes } from '../fidelity';
 import { node, textOf } from '../util';
+import { isFlowFence } from './flow';
 
 /**
  * Fenced code. `language` is the info string's first word, `meta` the rest (`title="x"`).
  * Indented code in the source becomes a fenced block on output. Editor behaviour: StarterKit.
+ * Not the reserved `snapdoc-flow` fence (no meta): that is the `flow` block; with meta it stays code.
  */
 export const codeBlock = defineBlock({
   name: 'codeBlock',
   mdast: ['code'],
+  match: (n) => !isFlowFence(n),
   toPM(n) {
     const code = n as Code;
     return node(

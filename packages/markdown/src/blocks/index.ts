@@ -19,7 +19,9 @@
  *    schema order (test/extensions.test.ts checks it).
  *
  * Order matters only where `match` predicates overlap; they are written to be disjoint, so
- * today it is just reading order. `rawMarkdown` is also the codec's fallback for any mdast
+ * today it is just reading order. `flow` (the reserved `snapdoc-flow` fence) and `codeBlock`
+ * share the mdast `code` type; `codeBlock` excludes exactly the reserved case, and `flow` sits
+ * right before it. `rawMarkdown` is also the codec's fallback for any mdast
  * node no block claims.
  */
 import type { BlockDef } from '../define';
@@ -33,6 +35,7 @@ import { orderedList } from './orderedList';
 import { listItem } from './listItem';
 import { taskList } from './taskList';
 import { taskItem } from './taskItem';
+import { flow } from './flow';
 import { codeBlock } from './codeBlock';
 import { horizontalRule } from './horizontalRule';
 import { hardBreak } from './hardBreak';
@@ -55,6 +58,7 @@ export const blocks: readonly BlockDef[] = [
   taskList,
   listItem,
   taskItem,
+  flow,
   codeBlock,
   horizontalRule,
   hardBreak,

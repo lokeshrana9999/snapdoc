@@ -1,6 +1,6 @@
 /**
  * The extension list the editor runs: everything from the markdown codec, with React node
- * views attached to `image`, `rawMarkdown` and `rawInline` (names, attrs and schema stay the
+ * views attached to `image`, `flow`, `rawMarkdown` and `rawInline` (names, attrs and schema stay the
  * codec's), plus editor-only behaviour that never touches the document (Mod-K, code labels,
  * upload placeholders).
  */
@@ -14,10 +14,12 @@ import { AiSuggestion } from './ai/suggestion';
 import { ImageView } from './ImageView';
 import { UploadPlaceholders } from './imageInsert';
 import { promptLink } from './link';
+import { FlowBlockView } from './FlowView';
 import { RawBlockView, RawInlineView } from './RawView';
 
 const VIEWS: Record<string, { view: ComponentType<ReactNodeViewProps>; as?: string; className?: string }> = {
   image: { view: ImageView, as: 'span', className: 'image-node' },
+  flow: { view: FlowBlockView },
   rawMarkdown: { view: RawBlockView },
   rawInline: { view: RawInlineView, as: 'span' },
 };
