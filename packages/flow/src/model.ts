@@ -55,7 +55,7 @@ export type ParseResult =
 
 const ID = /^[a-z][a-z0-9_]{0,23}$/;
 // C0/C1 controls, DEL, and the line/paragraph separators: labels are one plain line.
-const CONTROL = /[\p{Cc}  ]/u;
+const CONTROL = new RegExp(`[\\p{Cc}${String.fromCharCode(0x2028, 0x2029)}]`, 'u');
 const NODE_KEYS = ['id', 'kind', 'label', 'x', 'y'];
 const EDGE_KEYS = ['from', 'to', 'label'];
 const ROOT_KEYS = ['v', 'nodes', 'edges'];
