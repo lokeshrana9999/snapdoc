@@ -40,6 +40,7 @@ const SUITES: Suite[] = [
   { id: 'e2e', command: 'npm run build && npm run test:e2e', what: 'browser end to end' },
   { id: 'history', command: 'npm run build && npm run test:history', what: 'restore text + blur, then Undo (browser)' },
   { id: 'redact', command: 'npm run build && npm run test:redact -w @snapdoc/server', what: 'Suggest redactions 3/3 on sample 03, real OCR (browser)' },
+  { id: 'demo', command: 'npm run build && npm run test:demo', what: 'the section 9 demo script end to end (browser)' },
 ];
 
 /** Every requirement line of the brief and the suites that prove it. */
@@ -64,6 +65,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'Bonus: smart redaction suggests blur boxes (local OCR; 3/3 targets on sample 03)', suites: ['unit', 'redact'] },
   { line: 'Bonus: step numbers, spotlight, style presets, hotkeys V R O A T B C N S', suites: ['compositor', 'parity', 'redact'] },
   { line: 'Extensible: a new annotation tool is one file plus one index line', suites: ['extend', 'parity'] },
+  { line: 'Craft: slash menu, outline, PDF bookmarks and "Page X of Y"; the demo script runs end to end', suites: ['unit', 'pdf', 'demo'] },
 ];
 
 type Outcome = 'PASS' | 'FAIL' | 'SKIP';
