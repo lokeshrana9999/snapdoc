@@ -113,7 +113,7 @@ describe('save', () => {
     // The file is untouched; the rejected text is in the versions table and the blob store.
     expect(readFileSync(env.docFile(DOC1), 'utf8')).toBe('# Server side\n');
     const versions = env.query<{ id: string; kind: string; md_sha: string; doc_id: string }>(
-      'SELECT id, kind, md_sha, doc_id FROM versions',
+      "SELECT id, kind, md_sha, doc_id FROM versions WHERE kind = 'conflict'",
     );
     expect(versions).toHaveLength(1);
     expect(versions[0]).toMatchObject({

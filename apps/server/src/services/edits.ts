@@ -62,10 +62,13 @@ export function saveEdit(deps: Deps, id: string, name: string, layer: unknown): 
     deps.repo.putBlob(layerSha, 'layer', canonical);
     deps.repo.upsertEdit(id, name, layerSha, updatedAt);
   });
+  deps.changes?.changed(id);
   return { layerSha, updatedAt };
 }
 
 export function deleteEdit(deps: Deps, id: string, name: string): void {
   requireDoc(deps, id);
+  const had = deps.repo.getEdit(id, name) !== undefined;
   deps.repo.deleteEdit(id, name);
+  if (had) deps.changes?.changed(id);
 }

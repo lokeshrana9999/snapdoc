@@ -6,10 +6,30 @@
 import { createHash } from 'node:crypto';
 import type {
   BrowserStatus, EnqueueInput, ExportFiles, Job, JobQueue, JobResult, JobStore, NewJob, QueueStats,
-  RenderInput, RenderedPdf, Renderer,
+  RenderInput, RenderedPdf, Renderer, Timers,
 } from '../../src/ports.js';
 
 export { MemoryEventStream } from '../../src/adapters/memory-event-stream.js';
+
+/** Timers that fire only when the test says so. */
+export class ManualTimers implements Timers {
+  private next = 1;
+  readonly due = new Map<number, { fn: () => void; ms: number }>();
+  setTimeout(fn: () => void, ms: number): unknown {
+    const id = this.next++;
+    this.due.set(id, { fn, ms });
+    return id;
+  }
+  clearTimeout(handle: unknown): void {
+    this.due.delete(handle as number);
+  }
+  fireAll(): void {
+    for (const [id, { fn }] of [...this.due]) {
+      this.due.delete(id);
+      fn();
+    }
+  }
+}
 
 interface Row extends Job {
   notBefore: string;

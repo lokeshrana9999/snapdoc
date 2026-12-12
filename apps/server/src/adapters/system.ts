@@ -2,10 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 
 type IntervalHistogram = ReturnType<typeof monitorEventLoopDelay>;
-import type { Clock, Ids, LagMonitor, LagStats } from '../ports.js';
+import type { Clock, Ids, LagMonitor, LagStats, Timers } from '../ports.js';
 
 export const systemClock: Clock = { now: () => new Date() };
 export const cryptoIds: Ids = { uuid: randomUUID };
+/** Unref'd: a waiting auto-version never keeps the process alive (shutdown flushes them). */
+export const systemTimers: Timers = {
+  setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
+  clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+};
 
 const ms = (ns: number) => Math.round((Number.isFinite(ns) ? ns : 0) / 1e4) / 100;
 const stats = (h: IntervalHistogram): LagStats => ({ p50: ms(h.percentile(50)), p99: ms(h.percentile(99)), max: ms(h.max) });

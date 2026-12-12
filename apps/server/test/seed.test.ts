@@ -68,7 +68,7 @@ describe('seed', () => {
     expect(doc.title).toBe('Edited by hand');
     expect(doc.markdown).toBe('# Edited by hand\n\ntext\n');
     expect(readFileSync(env.docFile(DOC2), 'utf8')).toBe('# Edited by hand\n\ntext\n');
-    const versions = env.query<{ kind: string; md_sha: string }>('SELECT kind, md_sha FROM versions WHERE doc_id = ?', DOC2);
+    const versions = env.query<{ kind: string; md_sha: string }>("SELECT kind, md_sha FROM versions WHERE doc_id = ? AND label = 'edited on disk'", DOC2);
     expect(versions).toEqual([{ kind: 'import', md_sha: sha('# Edited by hand\n\ntext\n') }]);
   });
 
