@@ -7,7 +7,7 @@
 import type { EditLayer, VersionSummary } from '@snapdoc/contracts';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { caretToEnd, DOC3, editor, openDoc, startE2E, waitForMarkdown, type E2E } from './harness.js';
+import { caretToEnd, DOC3, editor, nearImage, openDoc, startE2E, waitForMarkdown, type E2E } from './harness.js';
 
 const IMAGE = 'billing-redaction-screen.png';
 const ALPHA = 'ALPHA history marker';
@@ -43,7 +43,8 @@ async function poll<T>(what: string, read: () => Promise<T>, ok: (value: T) => b
 const docImage = (page: Page) => editor(page).locator(`.image-view[data-image-name="${IMAGE}"]`).first();
 
 async function openImageEditor(page: Page): Promise<Locator> {
-  await docImage(page).locator('[role="button"]').first().click();
+  // The screenshot is far below the fold: it is drawn (and clickable) only once scrolled near.
+  await (await nearImage(docImage(page))).locator('[role="button"]').first().click();
   const dialog = page.getByRole('dialog', { name: /Edit image/ });
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });
   await dialog.getByRole('button', { name: /^Blur/ }).waitFor();
@@ -143,7 +144,8 @@ describe('version history', () => {
     expect(blursOf(await e2e.getEdit(DOC3, IMAGE))).toHaveLength(1);
     await expect.poll(() => editor(page).innerText()).toContain(ALPHA);
     expect(await editor(page).innerText()).not.toContain(BETA);
-    await docImage(page).locator('canvas').waitFor();
+    // The restore reloaded the editor: the screenshot is drawn again only once scrolled near.
+    await (await nearImage(docImage(page))).locator('canvas').waitFor();
     const banner = page.getByRole('alert').filter({ hasText: 'Restored the version' });
     await banner.waitFor();
     expect((await versions())[0]).toMatchObject({ kind: 'restore', parentId: earlier.id });
@@ -159,7 +161,7 @@ describe('version history', () => {
     await waitForMarkdown(e2e, DOC3, (md) => md.includes(BETA) && !md.includes(ALPHA));
     expect(blursOf(await e2e.getEdit(DOC3, IMAGE))).toHaveLength(0);
     await expect.poll(() => editor(page).innerText()).toContain(BETA);
-    await docImage(page).locator('img').waitFor();
+    await (await nearImage(docImage(page))).locator('img').waitFor();
 
     // 6. It holds across a reload.
     await page.reload();

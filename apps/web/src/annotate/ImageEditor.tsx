@@ -3,7 +3,7 @@
  * layer, guards against edits made on different pixels, then runs an EditorSession (store +
  * debounced saver) around the stage, toolbar and inspector.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand';
 import { emptyLayer } from '@snapdoc/annotate';
@@ -15,9 +15,9 @@ import { CropBar } from './CropOverlay';
 import { Inspector } from './Inspector';
 import { SuggestButton } from './RedactionPanel';
 import { useRedactions } from './useRedactions';
-import { createSaver, persistLayer, whenWritesSettled, writeKey, type SaverState } from './saveLayer';
+import { createSaver, persistLayer, whenWritesSettled, writeKey, type Saver, type SaverState } from './saveLayer';
 import { EditorStage } from './Stage';
-import { createEditorStore, preservedItemCount } from './store';
+import { createEditorStore } from './store';
 import { HistoryButtons, ToolRail, ZoomControls } from './Toolbar';
 import { EditorStoreContext } from './useEditor';
 import { useHotkeys } from './useHotkeys';
@@ -39,12 +39,15 @@ function useLoad(docId: DocId, name: ImageName): [LoadState, () => void] {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    setState({ status: 'loading' });
+    // Already loading (the first render, or a retry that was set before): keep the state object, so nothing re-renders.
+    setState((current) => (current.status === 'loading' ? current : { status: 'loading' }));
     (async () => {
       const info = await getImageInfo(docId, name);
-      // A closing editor may still be writing this layer: read only after it landed.
-      await whenWritesSettled(writeKey(docId, name));
-      const [assets, stored] = await Promise.all([loadAssets(docId, info), getEdit(docId, name)]);
+      // Decoding the image does not depend on any write: start it now. Only the stored layer has to
+      // wait for a closing editor that may still be writing it.
+      const assetsLoad = loadAssets(docId, info);
+      const storedLoad = whenWritesSettled(writeKey(docId, name)).then(() => getEdit(docId, name));
+      const [assets, stored] = await Promise.all([assetsLoad, storedLoad]);
       if (live) setState({ status: 'ready', assets, stored });
     })().catch((e: unknown) => live && setState({ status: 'error', error: e instanceof Error ? e : new Error(String(e)) }));
     return () => {
@@ -132,7 +135,13 @@ function Centered({ children }: { children: ReactNode }) {
 }
 
 /** The one save-state region: a verb and an icon next to the colour; the text changes only on a real state change. */
-function SaveBadge({ state, onRetry }: { state: SaverState; onRetry(): void }) {
+/** The saver's published state, for the components that show it (the rest of the editor does not re-render with it). */
+function useSaverState(saver: Saver): SaverState {
+  return useSyncExternalStore(saver.subscribe, saver.getState);
+}
+
+function SaveBadge({ saver, onRetry }: { saver: Saver; onRetry(): void }) {
+  const state = useSaverState(saver);
   if (state.status === 'error') {
     return (
       <button type="button" onClick={onRetry} title={state.error ?? undefined} className="t-btn t-danger snap-an-save">
@@ -147,6 +156,24 @@ function SaveBadge({ state, onRetry }: { state: SaverState; onRetry(): void }) {
       <Icon name={saving ? 'clock' : 'check'} size={14} />
       {saving ? 'Saving…' : 'Saved'}
     </span>
+  );
+}
+
+/** The "couldn't save" banner over the stage; renders nothing unless the last write failed. */
+function SaveBanner({ saver, onRetry, onDiscard }: { saver: Saver; onRetry(): void; onDiscard(): void }) {
+  const state = useSaverState(saver);
+  if (state.status !== 'error') return null;
+  return (
+    <div role="alert" className="snap-an-float snap-an-banner">
+      <Icon name="alert" />
+      <span>Couldn't save your edits{state.error ? ` (${state.error})` : ''}. They are still here.</span>
+      <button type="button" onClick={onRetry} className={primary}>
+        Retry
+      </button>
+      <button type="button" onClick={onDiscard} className={secondary}>
+        Close without saving
+      </button>
+    </div>
   );
 }
 
@@ -167,15 +194,15 @@ function Ready({
       : emptyLayer({ sha256: assets.info.sha256, width: assets.info.width, height: assets.info.height }),
   );
   const [store] = useState(() => createEditorStore(initial));
-  const [save, setSave] = useState<SaverState>({ status: 'saved', error: null, wrote: false });
+  // The saver's state is read by the badge and the banner only (useSaverState): a save changing
+  // status does not re-render the stage, the tool rail or the inspector.
   const [saver] = useState(() =>
-    createSaver({ persist: (layer, opts) => persistLayer(docId, name, layer, opts), onState: setSave }),
+    createSaver({ persist: (layer, opts) => persistLayer(docId, name, layer, opts), onState: () => {} }),
   );
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const preserved = useStore(store, (s) => preservedItemCount(s.history.present));
   const editingId = useStore(store, (s) => s.editing?.id ?? null);
 
   useEffect(() => {
@@ -206,10 +233,12 @@ function Ready({
   }, [store, saver, replacing, initial]);
 
   /** Commit an in-progress text edit (blur does it) before reading or saving the layer. */
-  const settleText = () => {
+  const settleText = useCallback(() => {
     const active = document.activeElement;
     if (active instanceof HTMLTextAreaElement) active.blur();
-  };
+    // A slider still being dragged lands its final value first: it is part of what is saved.
+    store.getState().preview.flush();
+  }, [store]);
 
   const requestClose = useCallback(async () => {
     if (closingRef.current) return;
@@ -223,19 +252,20 @@ function Ready({
       closingRef.current = false;
       setClosing(false);
     }
-  }, [saver]);
+  }, [saver, settleText]);
   /** "Close without saving": whatever was not sent yet is dropped, never written later. */
   const discard = useCallback(() => {
     settleText();
     saver.dispose();
     onCloseRef.current(saver.getState().wrote);
-  }, [saver]);
+  }, [saver, settleText]);
   const flush = useCallback(() => {
     settleText();
     void saver.flush();
-  }, [saver]);
+  }, [saver, settleText]);
   useHotkeys(store, { close: requestClose, save: flush });
   const suggest = useRedactions(store, docId, name);
+  const onSuggest = useCallback(() => void suggest(), [suggest]);
 
   return (
     <EditorStoreContext.Provider value={store}>
@@ -250,10 +280,10 @@ function Ready({
           <ZoomControls />
           <div className="snap-an-sep" aria-hidden="true" />
           <div className="snap-an-group">
-            <SuggestButton onSuggest={() => void suggest()} />
+            <SuggestButton onSuggest={onSuggest} />
           </div>
           <div className="snap-an-end">
-            <SaveBadge state={save} onRetry={flush} />
+            <SaveBadge saver={saver} onRetry={flush} />
             <button type="button" onClick={() => void requestClose()} disabled={closing} className={primary}>
               {closing ? 'Saving…' : 'Done'}
             </button>
@@ -264,22 +294,11 @@ function Ready({
             <main className="snap-an-stage">
               <EditorStage assets={assets} />
               <CropBar />
-              {save.status === 'error' && (
-                <div role="alert" className="snap-an-float snap-an-banner">
-                  <Icon name="alert" />
-                  <span>Couldn't save your edits{save.error ? ` (${save.error})` : ''}. They are still here.</span>
-                  <button type="button" onClick={flush} className={primary}>
-                    Retry
-                  </button>
-                  <button type="button" onClick={discard} className={secondary}>
-                    Close without saving
-                  </button>
-                </div>
-              )}
+              <SaveBanner saver={saver} onRetry={flush} onDiscard={discard} />
             </main>
             <ToolRail />
           </div>
-          <Inspector preserved={preserved} onSuggest={() => void suggest()} />
+          <Inspector onSuggest={onSuggest} />
         </div>
       </Shell>
     </EditorStoreContext.Provider>

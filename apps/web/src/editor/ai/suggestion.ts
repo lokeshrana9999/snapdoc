@@ -83,6 +83,26 @@ export function reportStale(view: StateHolder, prevState: EditorState): void {
   if (after?.stale && after.stale !== before?.stale) staleHandlers.get(view)?.(after.stale.runId);
 }
 
+/**
+ * The highlight for a range, built once per (range object, document). `applySuggestion` returns
+ * the same range object until it is set, cleared or retired, so selection-only transactions get
+ * the identical set back and ProseMirror redraws nothing.
+ */
+const decorationCache = new WeakMap<SuggestionRange, { doc: EditorState['doc']; set: DecorationSet | null }>();
+
+export function suggestionDecorations(state: EditorState): DecorationSet | null {
+  const range = aiSuggestionKey.getState(state)?.range;
+  if (!range) return null;
+  const cached = decorationCache.get(range);
+  if (cached && cached.doc === state.doc) return cached.set;
+  const set =
+    range.from >= range.to || range.to > state.doc.content.size
+      ? null
+      : DecorationSet.create(state.doc, [Decoration.inline(range.from, range.to, { class: 'ai-suggestion-range' })]);
+  decorationCache.set(range, { doc: state.doc, set });
+  return set;
+}
+
 export function createSuggestionPlugin(): Plugin<SuggestionState> {
   return new Plugin<SuggestionState>({
     key: aiSuggestionKey,
@@ -91,11 +111,7 @@ export function createSuggestionPlugin(): Plugin<SuggestionState> {
       apply: (tr, value) => applySuggestion(tr, value),
     },
     props: {
-      decorations(state) {
-        const range = aiSuggestionKey.getState(state)?.range;
-        if (!range || range.from >= range.to || range.to > state.doc.content.size) return null;
-        return DecorationSet.create(state.doc, [Decoration.inline(range.from, range.to, { class: 'ai-suggestion-range' })]);
-      },
+      decorations: suggestionDecorations,
     },
     view: () => ({
       update: (view, prevState) => reportStale(view, prevState),

@@ -552,7 +552,8 @@ describe.each(MOTIONS)('flow editor with reducedMotion %s', (motion) => {
 
       await page.reload();
       await editor(page).waitFor({ state: 'visible' });
-      await page.locator('.flow-view g[data-node]').first().waitFor();
+      // The interactive layer (its nodes carry the label and kind compared below); the canvas code loads on demand and the plain drawing shows first.
+      await page.locator('.flow-view [data-part="hit"] g[data-node]').first().waitFor();
       await until('the same nodes are drawn', async () => (await nodeInfos(page)).length === drawn.length);
       const reopened = await nodeInfos(page);
       expect(reopened.map(({ id, label, kind, x, y }) => ({ id, label, kind, x, y }))).toEqual(drawn.map(({ id, label, kind, x, y }) => ({ id, label, kind, x, y })));

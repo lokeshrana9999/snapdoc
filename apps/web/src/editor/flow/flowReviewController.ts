@@ -21,7 +21,12 @@ import {
   type FlowGraph, type GraphDiff,
 } from '@snapdoc/flow';
 import type { AiRunOutcome } from '../../ai';
+import { createCoalescer, intervalScheduler, type FrameScheduler } from '../ai/frameScheduler';
 import { messageForError } from '../ai/reviewController';
+
+/** How often the "N characters received" count may reach React while a map streams in. */
+export const PROGRESS_INTERVAL_MS = 100;
+const progressScheduler = intervalScheduler(PROGRESS_INTERVAL_MS);
 
 export type FlowReviewMode = 'generate' | 'change';
 
@@ -66,6 +71,12 @@ export interface FlowReviewDeps {
   run(req: AiRunRequest, opts: { signal: AbortSignal; onEvent?(e: AiEvent): void }): Promise<AiRunOutcome>;
   /** Clock for `elapsedMs`; tests pass a fake. */
   now?(): number;
+  /**
+   * When a progress count may be announced (default: every 100 ms in a browser, at once without
+   * one). `getState()` has the latest count; only the notification is coalesced. Any other state
+   * change notifies at once and drops a waiting announcement.
+   */
+  schedule?: FrameScheduler;
 }
 
 export interface FlowReviewController {
@@ -115,9 +126,16 @@ export function createFlowReviewController(deps: FlowReviewDeps): FlowReviewCont
   let counter = 0;
   const listeners = new Set<(s: FlowReviewState) => void>();
 
+  const emit = (): void => {
+    const current = state;
+    for (const listener of listeners) listener(current);
+  };
+  const progress = createCoalescer(deps.schedule ?? progressScheduler, emit);
+
   const setState = (next: FlowReviewState): void => {
+    progress.drop();
     state = next;
-    for (const listener of listeners) listener(next);
+    emit();
   };
 
   /** Abort and forget the session: its late callbacks no longer match. */
@@ -184,7 +202,10 @@ export function createFlowReviewController(deps: FlowReviewDeps): FlowReviewCont
         onEvent: (event) => {
           // Deltas only move the count: never parsed, never applied.
           if (event.type !== 'delta' || !live()) return;
-          if (state.phase === 'running' && state.runId === runId) setState({ ...state, preview: state.preview + event.text.length });
+          if (state.phase === 'running' && state.runId === runId) {
+            state = { ...state, preview: state.preview + event.text.length };
+            progress.request();
+          }
         },
       })
       .then(
@@ -227,7 +248,7 @@ export function createFlowReviewController(deps: FlowReviewDeps): FlowReviewCont
       if (state.phase !== 'ready' || state.accepted) return null;
       const { proposed } = state;
       state = { ...state, accepted: true };
-      for (const listener of listeners) listener(state);
+      emit();
       return proposed;
     },
 
@@ -238,6 +259,7 @@ export function createFlowReviewController(deps: FlowReviewDeps): FlowReviewCont
 
     dispose() {
       retire();
+      progress.drop();
       state = { phase: 'idle' };
     },
   };

@@ -23,7 +23,7 @@ import { buildApp } from '../../src/app.js';
 import { FakeOcrAdapter, SAMPLE03_LINES } from '../../src/adapters/ocr-fake.js';
 import type { OcrLine } from '../../src/ports.js';
 import { embeddedImages } from '../pdf/check.js';
-import { DOC2, DOC3, SEED_DIR, VIEWPORT, WEB_DIST, editor, removeDir, saved } from './harness.js';
+import { DOC2, DOC3, SEED_DIR, VIEWPORT, WEB_DIST, editor, nearImage, removeDir, saved } from './harness.js';
 import { frames, settleAnimations } from './motion-helpers.js';
 
 const IMAGE = 'billing-redaction-screen.png';
@@ -95,7 +95,9 @@ describe.each(['no-preference', 'reduce'] as const)('privacy masks (reducedMotio
   }
 
   async function openImageEditor(page: Page, name: string): Promise<Locator> {
-    await editor(page).locator(`.image-view[data-image-name="${name}"]`).first().locator('[role="button"]').first().click();
+    // The screenshot may be far below the fold: it is drawn (and clickable) only once scrolled near.
+    const view = await nearImage(editor(page).locator(`.image-view[data-image-name="${name}"]`).first());
+    await view.locator('[role="button"]').first().click();
     const dialog = page.getByRole('dialog', { name: /Edit image/ });
     await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });
     await dialog.getByRole('button', { name: /^Mask \(M\)$/ }).waitFor();

@@ -16,15 +16,15 @@ import {
   type EditLayer,
   type ImageInfo,
   type ReplaceImageRequest,
-  type ReplaceImageResponse,
-  type RestoreResponse,
 } from '@snapdoc/contracts';
 
-export type { Placement };
+import { SWAP_MIME_TYPES } from './constants';
 
-/** What the file picker accepts and what the swap allows (GIF is stored by the server but not swapped in). */
-export const SWAP_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
-export const SWAP_ACCEPT = SWAP_MIME_TYPES.join(',');
+export type { Placement };
+// The always-loaded editor imports these from their own small modules; everything that already
+// imports them from here keeps working.
+export { SWAP_ACCEPT, SWAP_MIME_TYPES } from './constants';
+export { asRestoreResult } from './result';
 
 export const ASPECT_CAUTION = 'The new screenshot has a different shape. Check where the marks landed.';
 export const NOTHING_CHANGES_NOTE = 'Nothing changes until you press Replace. If you cancel, the file you picked stays stored with this document, unused.';
@@ -136,19 +136,6 @@ export function buildReplaceRequest(plan: SwapPlan, baseRev: number): ReplaceIma
     throw new Error('The marks were not moved onto the new screenshot.');
   }
   return { to: plan.to.name, layer, baseRev };
-}
-
-/** What the server wrote, in the shape of a restore, so the editor adopts it by the restore path. */
-export function asRestoreResult(response: ReplaceImageResponse, layer: EditLayer | null): RestoreResponse {
-  return {
-    changed: true,
-    rev: response.rev,
-    updatedAt: response.updatedAt,
-    markdown: response.markdown,
-    version: response.version,
-    undoVersionId: response.undoVersionId,
-    images: [{ name: response.replace.to, layer }],
-  };
 }
 
 // ---------------------------------------------------------------------------------------------

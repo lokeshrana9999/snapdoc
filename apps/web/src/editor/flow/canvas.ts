@@ -231,6 +231,15 @@ export interface Transition {
 
 export const IDLE: Gesture = { kind: 'idle' };
 
+/**
+ * What the drawing shows for a gesture. A press that has not yet moved past the threshold is
+ * still a click: nothing on screen differs from idle, so it publishes the (same) idle object and
+ * a plain click renders nothing for its pressing step. The machine itself keeps `pressing`.
+ */
+export function visualGesture(gesture: Gesture): Gesture {
+  return gesture.kind === 'pressing' ? IDLE : gesture;
+}
+
 /** Pick a node in connect mode: first choice is the start, the next is the destination. */
 function pick(state: Extract<Gesture, { kind: 'connecting' }>, id: string): Transition {
   if (state.from === null) return { state: { kind: 'connecting', from: id }, effect: { do: 'link-from', id } };

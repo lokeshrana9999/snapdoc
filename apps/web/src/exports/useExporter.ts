@@ -52,6 +52,8 @@ export function useExporter(docId: DocId | null, sync: DocSync | null, flushPend
 
   // "PDF ready" for jobs this tab asked for.
   const announce = useCallback((jobs: ReturnType<typeof exportStore.getState>['jobs']) => {
+    // Nothing asked for in this tab: every other store change (open, replays, other jobs) is a no-op.
+    if (requested.current.size === 0) return;
     for (const id of [...requested.current]) {
       const job = jobs[id];
       if (job?.state === 'done') {
@@ -76,10 +78,9 @@ export function useExporter(docId: DocId | null, sync: DocSync | null, flushPend
         }
         const { job } = result.accepted;
         requested.current.add(job.id);
-        const store = exportStore.getState();
-        store.upsert(job);
-        store.setOpen(true);
-        // The stream may have delivered 'done' before this response; then upsert changed nothing.
+        // One store update: the job and the open tray. The subscription below announces a completion
+        // that arrives later; the stream may have delivered 'done' before this response, so check now.
+        exportStore.getState().accept(job);
         announce(exportStore.getState().jobs);
       } finally {
         setBusy(false);

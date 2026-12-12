@@ -375,6 +375,12 @@ ol.ai-ins {
   background: var(--t-paper);
   cursor: pointer;
 }
+/* A picture from another site has no known size: hold a 16:9 box until it has loaded (ImageView sets data-loaded), so nothing below it shifts when it arrives. */
+.image-view img.snap-image--remote:not([data-loaded]) {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+}
 /*
  * A capture is interactive, so it lifts on hover and focus. The lift shadow lives on a pseudo-element
  * behind the image and fades in (opacity only); the shadow itself is never animated.

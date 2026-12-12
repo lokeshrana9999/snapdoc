@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/core';
 import type { Transaction } from '@tiptap/pm/state';
 import { TextSelection } from '@tiptap/pm/state';
+import { perfNow, perfTime } from '../../perf';
 import { activeIndex, activeLine, ascending } from './headings';
 import { createOutline, updateOutline, type OutlineRow, type OutlineSnapshot } from './outlineModel';
 
@@ -54,10 +55,12 @@ export function useOutline(editor: Editor, scrollRef: RefObject<HTMLDivElement |
       watchingDoc = true;
     };
     const measure = (host: HTMLElement) => {
+      const t0 = perfNow();
       watchDoc();
       const origin = host.getBoundingClientRect().top - host.scrollTop;
       tops = ascending(snapRef.current!.positions.map((pos) => (domOf(pos)?.getBoundingClientRect().top ?? NaN) - origin));
       if (editor.isDestroyed) tops = null; // the view is not there yet: nothing real was measured
+      perfTime('outline:measure', perfNow() - t0);
     };
     const frameWork = () => {
       frame = 0;

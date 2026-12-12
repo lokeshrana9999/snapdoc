@@ -19,6 +19,17 @@ import { caretInParagraph, collect, frames, outlineRowsMounted, perfPage, reset,
 export const KEY_P95_BUDGET_MS = 40;
 /** Annotation pan frame time p95 (ms): one frame at 60 Hz plus rAF jitter. */
 export const PAN_FRAME_P95_BUDGET_MS = 17.5;
+/**
+ * Scroll frame time, worst frame (ms), 60 wheel steps down the 2,000-block document. Measured 16.8
+ * in 4 of 4 runs once the page has settled; the budget allows one dropped frame (2 x 16.7) of
+ * headroom and fails on the 50 ms stalls seen before.
+ */
+export const SCROLL_FRAME_MAX_BUDGET_MS = 33.4;
+/**
+ * One save's serialise on the 2,000-block document, worst of a 200-char typing run (ms). Was 50-70
+ * (whole document every save); 1.3 measured with the per-block cache. ~4x headroom for slow runners.
+ */
+export const SERIALISE_MAX_BUDGET_MS = 5;
 
 let server: PerfServer;
 beforeAll(async () => {
@@ -109,6 +120,35 @@ describe('perf budgets', () => {
         { w: source.width },
       );
       expect(pixel, 'the masked region is the opaque mask colour #263638').toEqual([0x26, 0x36, 0x38, 255]);
+    });
+  });
+
+  it(`typing 200 chars mid-doc: no frame over 50 ms, each save serialises within ${SERIALISE_MAX_BUDGET_MS} ms`, async () => {
+    await onPage(LONG, async (page) => {
+      await caretInParagraph(page, 1000);
+      await reset(page);
+      await page.keyboard.type(typed(200), { delay: 25 });
+      await page.waitForTimeout(1500); // let the last debounced save run
+      const m = await collect(page);
+      expect(m['serialise calls'], 'saves were serialised').toBeGreaterThan(0);
+      expect(m['serialise max ms']).toBeLessThanOrEqual(SERIALISE_MAX_BUDGET_MS);
+      expect(m['long frames (>50 ms)'] ?? 0, 'long animation frames while typing').toBe(0);
+    });
+  });
+
+  it(`scrolling the long doc: worst frame within ${SCROLL_FRAME_MAX_BUDGET_MS} ms`, async () => {
+    await onPage(LONG, async (page) => {
+      const box = await page.locator('.snap-scroller').boundingBox();
+      if (!box) throw new Error('no scroller');
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await reset(page);
+      const m = await frames(page, 'scroll', async () => {
+        for (let i = 0; i < 60; i++) {
+          await page.mouse.wheel(0, 300);
+          await page.waitForTimeout(16);
+        }
+      });
+      expect(m['scroll frame max ms']).toBeLessThanOrEqual(SCROLL_FRAME_MAX_BUDGET_MS);
     });
   });
 

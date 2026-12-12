@@ -8,6 +8,7 @@
 export * from './define';
 export { parseMarkdown, stringifyMarkdown } from './parse';
 export { markdownToPM, pmToMarkdown, mdastToPM, pmToMdast } from './codec';
+export { createIncrementalMarkdown, type IncrementalMarkdown } from './incremental';
 export { blocks } from './blocks';
 export { marks } from './marks';
 export { extensions } from './extensions';

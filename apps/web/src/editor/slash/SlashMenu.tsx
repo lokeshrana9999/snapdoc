@@ -5,6 +5,7 @@ import { filterCommands, runSlashCommand, slashCommands } from './commands';
 import type { SlashOptions } from './extension';
 import { activeIndex } from './hover';
 import { Icon } from '../../shell/Icon';
+import { preloadFlowInsert } from '../flow/loadFlowEditing';
 import { slashKey } from './state';
 import './slash.css';
 
@@ -23,6 +24,11 @@ function SlashMenuView({ editor, ctx }: { editor: Editor; ctx: SlashOptions }) {
   /** Set by a mouse hover, so the effect below does not scroll the row the pointer is already on. */
   const hovered = useRef(false);
   const index = state ? activeIndex(state, hover) : 0;
+  // The `/flow` chooser is a separate chunk: fetch it as soon as the menu opens, before a command is picked.
+  const menuOpen = state !== null;
+  useEffect(() => {
+    if (menuOpen) preloadFlowInsert();
+  }, [menuOpen]);
   useEffect(() => {
     if (hovered.current) {
       hovered.current = false;

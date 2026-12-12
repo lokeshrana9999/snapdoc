@@ -12,7 +12,7 @@ import {
   type SourcePixels,
 } from '@snapdoc/annotate';
 import type { DocId, ImageInfo, ImageName } from '@snapdoc/contracts';
-import { imageUrl, listImages } from '../api';
+import { imageUrl } from '../api';
 
 export interface ImageAssets {
   info: ImageInfo;
@@ -40,22 +40,11 @@ function remember<V>(cache: Map<string, V>, key: string, value: V, max: number):
 
 const images = new Map<string, Promise<HTMLImageElement>>();
 const envs = new Map<string, DrawEnv>();
-const infoInFlight = new Map<DocId, Promise<ImageInfo[]>>();
 let fontsReady: Promise<void> | null = null;
 
-/** The doc list is shared by every image mounting in the same tick: one request, not N. */
-export function getImageInfo(docId: DocId, name: ImageName): Promise<ImageInfo> {
-  let list = infoInFlight.get(docId);
-  if (!list) {
-    list = listImages(docId).finally(() => infoInFlight.delete(docId));
-    infoInFlight.set(docId, list);
-  }
-  return list.then((all) => {
-    const info = all.find((i) => i.name === name);
-    if (!info) throw new Error(`Image ${name} not found`);
-    return info;
-  });
-}
+// The document's image list is shared and kept briefly (imageInfo.ts): images mounting in waves as
+// the page scrolls read one index instead of asking for the whole list each time.
+export { getImageInfo } from './imageInfo';
 
 /** Canvas text needs the web font loaded before the first measure or draw, or it falls back. */
 function ensureFonts(): Promise<void> {

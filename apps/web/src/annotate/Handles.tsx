@@ -3,7 +3,7 @@
  * tools, two endpoint circles for 'line' tools, a dashed outline for 'point' tools.
  * Rendered inside <Stage>, where React context does not reach, so everything arrives as props.
  */
-import type { RefObject } from 'react';
+import { useLayoutEffect, useSyncExternalStore, type RefObject } from 'react';
 import { Rect, Transformer } from 'react-konva';
 import type Konva from 'konva';
 import { getTool, type DrawEnv } from '@snapdoc/annotate';
@@ -48,8 +48,22 @@ interface Props {
   moving: boolean;
 }
 
-export function Handles({ store, shapes, transformerRef, item, env, scale, win, moving }: Props) {
+export function Handles({ store, shapes, transformerRef, item: committed, env, scale, win, moving }: Props) {
+  // A slider drag previews the item without touching the store: the handles follow the preview.
+  const preview = store.getState().preview;
+  const previewing = useSyncExternalStore(preview.subscribe, preview.get);
+  const item = committed && previewing && previewing.id === committed.id ? previewing.item : committed;
   const tool = item ? getTool(item.type) : undefined;
+
+  // The transformer's box follows the previewed shape (it only notices size changes of the node itself).
+  const shown = item !== committed ? item : null;
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const tr = transformerRef.current;
+    if (!tr) return;
+    tr.forceUpdate();
+    tr.getLayer()?.batchDraw();
+  }, [shown, transformerRef]);
 
   const endpoint = (which: 0 | 1, pos: Pt, commit: boolean) => {
     if (!item || !tool?.getPoints || !tool.setPoints) return;

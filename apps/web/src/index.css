@@ -73,6 +73,14 @@
   color: var(--t-ink);
   background: var(--t-canvas);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Legibility shaping (kerning and ligatures for every size) is slower layout: only the large display type gets it, not body text or the editable prose. */
+h1,
+h2,
+h3,
+.t-title,
+.t-step {
   text-rendering: optimizeLegibility;
 }
 

@@ -6,6 +6,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { DocId, EditLayer, ImageName } from '@snapdoc/contracts';
+import { invalidateImageInfo } from './imageInfo';
 
 export interface PublishedEdit {
   version: number;
@@ -20,6 +21,8 @@ const keyOf = (docId: DocId, name: ImageName) => `${docId}/${name}`;
 
 export function publishEdit(docId: DocId, name: ImageName, layer: EditLayer | null): void {
   const key = keyOf(docId, name);
+  // The image's edit hash changed on the server: a cached list would still carry the old one.
+  invalidateImageInfo(docId);
   entries.set(key, { version: (entries.get(key)?.version ?? 0) + 1, layer });
   for (const fn of [...listeners]) fn();
 }

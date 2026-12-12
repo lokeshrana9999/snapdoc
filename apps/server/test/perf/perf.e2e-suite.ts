@@ -18,10 +18,11 @@ import { afterAll, beforeAll, describe, it } from 'vitest';
 import { dragNode, focusBlock, processToolbar, vacantCells } from '../e2e/flow-helpers.js';
 import { editor, saved } from '../e2e/harness.js';
 import { ANNOT, ANNOT_IMAGE, LONG, MAPS, SHOTS } from './datasets.js';
-import { caretInParagraph, collect, frames, OUT, outlineRowsMounted, pct, perfPage, reset, RESULTS, startPerfServer, typed, watchOutlineRows, type Metrics, type PerfServer } from './perf-helpers.js';
+import { caretInParagraph, collect, frames, lastLoaf, OUT, type LongFrame, outlineRowsMounted, pct, perfPage, reset, RESULTS, startPerfServer, typed, watchOutlineRows, type Metrics, type PerfServer } from './perf-helpers.js';
 
 
 const results: Record<string, Metrics> = {};
+const longFrames: Record<string, LongFrame[]> = {};
 let server: PerfServer;
 
 beforeAll(async () => {
@@ -30,6 +31,7 @@ beforeAll(async () => {
 afterAll(async () => {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(RESULTS, JSON.stringify(results, null, 2));
+  writeFileSync(RESULTS.replace(/\.json$/, '-long-frames.json'), JSON.stringify(longFrames, null, 2));
   console.log(`\n[perf] results written to ${RESULTS}`);
   await server?.close();
 });
@@ -40,6 +42,7 @@ async function scenario(name: string, docId: string, run: (page: Page) => Promis
   try {
     const extra = (await run(page)) ?? {};
     results[name] = { ...(await collect(page)), ...extra };
+    if (lastLoaf.length > 0) longFrames[name] = lastLoaf;
     console.log(`[perf] ${name}: ${JSON.stringify(results[name])}`);
   } finally {
     await page.context().close().catch(() => undefined);

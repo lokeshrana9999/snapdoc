@@ -1,10 +1,14 @@
 /**
  * React binding for the AI review state machine (see reviewController.ts for the states and
- * invariants). One controller per editor; the hook only mirrors its state into React and ties its
- * lifetime to the component: unmount, editor change, document switch or reload abort the run and
- * clear the highlight.
+ * invariants). One controller per editor; the hook ties its lifetime to the component: unmount,
+ * editor change, document switch or reload abort the run and clear the highlight.
+ *
+ * The hook holds NO React state. It returns one stable handle per controller, so the component
+ * that calls it (the `Editor`) does not render when a token streams in; only `AiCard`, which reads
+ * the state through `subscribe` / `getState` (useSyncExternalStore), does. `state` is a live
+ * getter for handlers that need the phase at event time (Escape).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { AiFeature } from '@snapdoc/contracts';
 import { refreshAiStatusInStore, runAi } from '../../ai';
@@ -13,7 +17,11 @@ import { createReviewController, IDLE, type AiReviewState, type ReviewController
 export { FEATURE_LABEL, messageForError, type AiReviewState, type Anchor } from './reviewController';
 
 export interface AiReview {
-  state: AiReviewState;
+  /** The state right now (a live read, not a render snapshot). */
+  readonly state: AiReviewState;
+  getState(): AiReviewState;
+  /** For `useSyncExternalStore`: stable per controller. */
+  subscribe(listener: () => void): () => void;
   start(feature: AiFeature): void;
   accept(): void;
   /** Throw away a staged suggestion (zero document edits). */
@@ -25,6 +33,10 @@ export interface AiReview {
   /** Dismiss any message. */
   close(): void;
 }
+
+const noUnsubscribe = (): void => {};
+const subscribeNothing = (): (() => void) => noUnsubscribe;
+const getIdle = (): AiReviewState => IDLE;
 
 export function useAiReview(editor: Editor | null): AiReview {
   const controller = useMemo<ReviewController | null>(
@@ -45,24 +57,25 @@ export function useAiReview(editor: Editor | null): AiReview {
         : null,
     [editor],
   );
-  const [state, setState] = useState<AiReviewState>(IDLE);
 
   useEffect(() => {
     if (!controller || !editor) return;
-    setState(controller.getState());
-    const unsubscribe = controller.subscribe(setState);
     const onUpdate = () => controller.noteEdit();
     editor.on('update', onUpdate);
     return () => {
       editor.off('update', onUpdate);
-      unsubscribe();
       controller.dispose();
     };
   }, [controller, editor]);
 
-  // Stable per controller, so a streamed delta does not re-render the toolbar.
-  const actions = useMemo<Omit<AiReview, 'state'>>(
+  // Stable per controller: nothing here changes while a delta streams.
+  return useMemo<AiReview>(
     () => ({
+      get state() {
+        return controller ? controller.getState() : IDLE;
+      },
+      getState: controller ? controller.getState : getIdle,
+      subscribe: controller ? (listener) => controller.subscribe(listener) : subscribeNothing,
       start: (feature) => controller?.start(feature),
       accept: () => controller?.accept(),
       discard: () => controller?.dismiss(),
@@ -72,5 +85,4 @@ export function useAiReview(editor: Editor | null): AiReview {
     }),
     [controller],
   );
-  return useMemo<AiReview>(() => ({ state, ...actions }), [state, actions]);
 }

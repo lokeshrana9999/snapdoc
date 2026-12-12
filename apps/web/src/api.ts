@@ -108,12 +108,28 @@ export function listImages(id: DocId): Promise<ImageInfo[]> {
   return fetch(api.images(id)).then((r) => json(r, z.array(ImageInfoSchema)));
 }
 
+/**
+ * Calls back (with the document id) after a request of this tab changed which images a document
+ * holds or what they are: an upload, a swap, a restore. Whoever caches the image list (annotate/
+ * imageInfo.ts) drops its copy here, so no caller of those functions has to remember to.
+ */
+const imagesChangedListeners = new Set<(id: DocId) => void>();
+export function onImagesChanged(listener: (id: DocId) => void): () => void {
+  imagesChangedListeners.add(listener);
+  return () => imagesChangedListeners.delete(listener);
+}
+function imagesChanged(id: DocId): void {
+  for (const listener of [...imagesChangedListeners]) listener(id);
+}
+
 export function uploadImage(id: DocId, file: Blob): Promise<ImageInfo> {
   return fetch(api.images(id), {
     method: 'POST',
     headers: { 'Content-Type': file.type || 'application/octet-stream' },
     body: file,
-  }).then((r) => json(r, ImageInfoSchema));
+  })
+    .then((r) => json(r, ImageInfoSchema))
+    .then((info) => (imagesChanged(id), info));
 }
 
 /**
@@ -128,7 +144,9 @@ export async function replaceImage(id: DocId, name: ImageName, request: ReplaceI
     body: JSON.stringify(request),
   });
   if (res.status === 409) throw new ApiError(409, 'conflict', 'The document changed somewhere else. Reload it, then swap the screenshot again.');
-  return json(res, ReplaceImageResponseSchema);
+  const result = await json(res, ReplaceImageResponseSchema);
+  imagesChanged(id);
+  return result;
 }
 
 /** URL of the original bytes. */
@@ -221,5 +239,7 @@ export function createVersion(docId: DocId, request: CreateVersionRequest): Prom
 
 /** Restore a version (text and image edits). Restore `undoVersionId` of the result to undo it. */
 export function restoreVersion(docId: DocId, versionId: string): Promise<RestoreResponse> {
-  return fetch(api.restoreVersion(docId, versionId), { method: 'POST' }).then((r) => json(r, RestoreResponseSchema));
+  return fetch(api.restoreVersion(docId, versionId), { method: 'POST' })
+    .then((r) => json(r, RestoreResponseSchema))
+    .then((result) => (imagesChanged(docId), result));
 }
