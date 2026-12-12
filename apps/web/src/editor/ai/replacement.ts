@@ -73,7 +73,7 @@ function prepareInline(state: EditorState, captured: Captured, answer: string): 
   }
 }
 
-function roundTrip(schema: Schema, nodes: readonly PMNode[]): PMNode {
+export function roundTrip(schema: Schema, nodes: readonly PMNode[]): PMNode {
   const json: PMDoc = { type: 'doc', content: nodes.map((n) => n.toJSON() as PMDoc['content'][number]) };
   return PMNode.fromJSON(schema, markdownToPM(pmToMarkdown(json)));
 }
@@ -218,6 +218,10 @@ export function buildReplacementTransaction(state: EditorState, prepared: Prepar
   } else {
     tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
   }
+  return markAccepted(tr);
+}
+
+export function markAccepted(tr: Transaction): Transaction {
   const meta: SuggestionMeta = { type: 'accept' };
   tr.setMeta(aiSuggestionKey, meta);
   // Tiptap's Link autolinks the last word of a changed range; the preview showed plain text.
@@ -235,8 +239,13 @@ export function buildReplacementTransaction(state: EditorState, prepared: Prepar
  * Returns false, changing nothing, when the document is no longer the captured one.
  */
 export function applyReplacement(view: ReplacementTarget, prepared: Prepared, captured: Captured): boolean {
-  if (view.state.doc !== captured.doc) return false;
-  view.dispatch(buildReplacementTransaction(view.state, prepared));
+  return dispatchAccepted(view, captured.doc, (state) => buildReplacementTransaction(state, prepared));
+}
+
+export function dispatchAccepted(view: ReplacementTarget, doc: PMNode, build: (state: EditorState) => Transaction): boolean {
+  const { state } = view;
+  if (state.doc !== doc) return false;
+  view.dispatch(build(state));
   view.dispatch(closeHistory(view.state.tr).setMeta('addToHistory', false));
   return true;
 }

@@ -3,7 +3,7 @@
 import { TextSelection } from '@tiptap/pm/state';
 import { describe, expect, it } from 'vitest';
 import { aiSuggestionKey, setSuggestion, suggestionDecorations } from './suggestion';
-import { rangeOf, selecting, withPlugins } from './testing';
+import { rangeOf, selecting, viewOn, withPlugins } from './testing';
 
 const MD = 'Intro paragraph here.\n\nThe quick brown fox jumps over the lazy dog.\n\nOutro paragraph here.\n';
 
@@ -14,6 +14,18 @@ function staged() {
 }
 
 describe('suggestion decorations', () => {
+  it('keeps a pinned insertion widget for a collapsed capture', () => {
+    const view = viewOn('Choose now.', 'Choose');
+    const pos = view.state.selection.to;
+    view.dispatch(view.state.tr.setMeta(aiSuggestionKey, { type: 'set', runId: 'write', from: pos, to: pos }));
+    const set = suggestionDecorations(view.state);
+    expect(set?.find()).toHaveLength(1);
+    expect(set?.find()[0]).toMatchObject({ from: pos, to: pos, spec: { key: 'write' } });
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1)));
+    expect(suggestionDecorations(view.state)).toBe(set);
+    view.dispatch(view.state.tr.insertText('A', 1));
+    expect(suggestionDecorations(view.state)).toBeNull();
+  });
   it('draws nothing without a range', () => {
     expect(suggestionDecorations(withPlugins(selecting(MD, 'brown fox')))).toBeNull();
   });

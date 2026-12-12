@@ -95,10 +95,18 @@ export function suggestionDecorations(state: EditorState): DecorationSet | null 
   if (!range) return null;
   const cached = decorationCache.get(range);
   if (cached && cached.doc === state.doc) return cached.set;
-  const set =
-    range.from >= range.to || range.to > state.doc.content.size
-      ? null
-      : DecorationSet.create(state.doc, [Decoration.inline(range.from, range.to, { class: 'ai-suggestion-range' })]);
+  let set: DecorationSet | null = null;
+  if (range.from >= 0 && range.from <= range.to && range.to <= state.doc.content.size) {
+    const decoration = range.from < range.to
+      ? Decoration.inline(range.from, range.to, { class: 'ai-suggestion-range' })
+      : Decoration.widget(range.from, (view) => {
+          const tick = view.dom.ownerDocument.createElement('span');
+          tick.className = 'ai-suggestion-tick';
+          tick.setAttribute('aria-hidden', 'true');
+          return tick;
+        }, { key: range.runId, side: -1 });
+    set = DecorationSet.create(state.doc, [decoration]);
+  }
   decorationCache.set(range, { doc: state.doc, set });
   return set;
 }

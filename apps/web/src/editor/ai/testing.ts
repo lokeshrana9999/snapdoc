@@ -1,6 +1,6 @@
 /** Test helpers shared by the AI editor tests (Node, no DOM). Not imported by app code. */
 import { getSchema } from '@tiptap/core';
-import { history, undo } from '@tiptap/pm/history';
+import { history, redo, undo } from '@tiptap/pm/history';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { EditorState, TextSelection, type Plugin, type Transaction } from '@tiptap/pm/state';
 import { extensions, markdownToPM, pmToMarkdown, type PMDoc } from '@snapdoc/markdown';
@@ -12,6 +12,19 @@ export const schema = getSchema(extensions);
 export const docOf = (md: string): PMNode => PMNode.fromJSON(schema, markdownToPM(md));
 
 export const toMd = (doc: PMNode): string => pmToMarkdown(doc.toJSON() as PMDoc);
+
+export function atCaret(doc: PMNode, pos: number): EditorState {
+  return EditorState.create({ doc, selection: TextSelection.create(doc, pos) });
+}
+
+/** Add a real empty root paragraph to a parsed document, as Enter in the editor would. */
+export function emptyParagraphBefore(doc: PMNode, index: number): EditorState {
+  const state = EditorState.create({ doc });
+  let pos = 0;
+  for (let i = 0; i < index; i++) pos += doc.child(i).nodeSize;
+  const tr = state.tr.insert(pos, schema.nodes.paragraph!.create());
+  return state.apply(tr.setSelection(TextSelection.create(tr.doc, pos + 1)));
+}
 
 /** `[from, to)` of the first occurrence of `needle` inside a single text block. */
 export function rangeOf(doc: PMNode, needle: string, from = 0): [number, number] {
@@ -90,4 +103,8 @@ export function type(view: FakeView, at: number, text: string): void {
 
 export function undoOnce(view: FakeView): boolean {
   return undo(view.state, (tr) => view.dispatch(tr));
+}
+
+export function redoOnce(view: FakeView): boolean {
+  return redo(view.state, (tr) => view.dispatch(tr));
 }
