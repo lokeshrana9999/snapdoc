@@ -1,13 +1,54 @@
 import { drawableItem } from '@snapdoc/annotate';
-import { EditLayerSchema, type EditLayer, type ImageMime } from '@snapdoc/contracts';
+import { EditLayerSchema, ExportMetaSchema, type EditLayer, type ExportMeta, type ImageMime } from '@snapdoc/contracts';
+import { configuredOwner } from '../config.js';
 import { sha256 } from '../hash.js';
 import type { AppDeps, Deps, Job, JobQueue, RenderImage, RenderInput, RenderOptions, RenderedPdf } from '../ports.js';
+import { deriveTitle } from '../title.js';
 import { loadDoc } from './docs.js';
 import { DomainError } from './errors.js';
 import { requireImage } from './images.js';
 import { printImageNames, snapshotOf, type ManifestImage } from './manifest.js';
 
 export const RENDER_OPTIONS: RenderOptions = { pageSize: 'A4' };
+
+/** The understated brand line and footer lead. */
+export const EXPORT_BRAND = 'snapdoc';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+
+/** "12 Dec 2026": an unambiguous UTC date from an ISO timestamp, independent of locale and time zone. */
+export function formatExportDate(iso: string): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) throw new Error(`Invalid export timestamp "${iso}"`);
+  return `${at.getUTCDate()} ${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}`;
+}
+
+export interface ExportMetaSource {
+  docId: string;
+  /** The version's markdown: the title comes from the content being exported, never from live state. */
+  markdown: string;
+  owner: string;
+  /** The document's revision counter when the export was accepted. */
+  docRev: number;
+  /** The export version's manifest sha. */
+  manifestSha: string;
+  /** The export version's createdAt (ISO): its UTC day is the printed date. */
+  versionCreatedAt: string;
+}
+
+/**
+ * The Paper metadata of one export: a pure function of its inputs (no wall clock, no environment),
+ * so equal inputs print equal paper, and the metadata can be frozen with the job.
+ */
+export function buildExportMeta(source: ExportMetaSource): ExportMeta {
+  const title = [...deriveTitle(source.markdown, source.docId).replace(/\s+/g, ' ').trim()].slice(0, 200).join('').trim();
+  return ExportMetaSchema.parse({
+    brand: EXPORT_BRAND,
+    title: title || source.docId,
+    owner: source.owner,
+    revision: `r${source.docRev} · ${source.manifestSha.slice(0, 7)}`,
+    date: formatExportDate(source.versionCreatedAt),
+  });
+}
 
 interface ResolvedImage {
   name: string;
@@ -64,9 +105,15 @@ export async function renderDocPdf(deps: Deps, docId: string): Promise<RenderedP
   const doc = loadDoc(deps, docId);
   if (!doc) throw new DomainError('not_found', `No document "${docId}"`);
   if (!deps.renderer) throw new Error('No PDF renderer configured');
-  const images = resolveImages(deps, docId, doc.markdown).map((image) => renderImage(deps, docId, image));
+  const resolved = resolveImages(deps, docId, doc.markdown);
+  const images = resolved.map((image) => renderImage(deps, docId, image));
+  // Same paper as an export job, from the document as it is now (no job exists to freeze it in).
+  const meta = buildExportMeta({
+    docId, markdown: doc.markdown, owner: configuredOwner(), docRev: doc.row.rev,
+    manifestSha: snapshotOf(docId, doc.markdown, resolved).manifestSha, versionCreatedAt: doc.row.updated_at,
+  });
   return deps.renderer.renderPdf({
-    docId, markdown: doc.markdown, images, createdAt: doc.row.updated_at, options: RENDER_OPTIONS,
+    docId, markdown: doc.markdown, images, createdAt: doc.row.updated_at, options: RENDER_OPTIONS, meta,
   });
 }
 
@@ -102,9 +149,16 @@ export function commitExportVersion(deps: Deps, docId: string): CommittedVersion
   });
 }
 
-/** sha256(version manifest + renderer version + options): equal keys mean byte-identical PDFs. */
-export function exportCacheKey(manifestSha: string, rendererVersion: string, options: RenderOptions = RENDER_OPTIONS): string {
-  return sha256(JSON.stringify({ manifestSha, renderer: rendererVersion, options }));
+/**
+ * sha256(version manifest + renderer version + options + Paper metadata): equal keys mean
+ * byte-identical PDFs. The metadata is part of the key because it prints (owner and revision are not
+ * in the manifest), so a changed owner or revision never serves a PDF with the old footer.
+ */
+export function exportCacheKey(
+  manifestSha: string, rendererVersion: string, options: RenderOptions = RENDER_OPTIONS, meta?: ExportMeta,
+): string {
+  const parts = { manifestSha, renderer: rendererVersion, options };
+  return sha256(JSON.stringify(meta ? { ...parts, meta } : parts));
 }
 
 /** Rebuild the render input of a committed version; fails if an original it references changed or vanished. */
@@ -150,10 +204,23 @@ export async function exportPdf(deps: Pick<AppDeps, 'queue' | 'exportFiles'>, jo
 
 /** POST /api/exports: commit a version, then queue (or dedupe, or cache-hit) its render. */
 export async function requestExport(
-  deps: Deps & { queue: JobQueue; rendererVersion: string },
+  deps: Deps & { queue: JobQueue; rendererVersion: string; owner?: string },
   { docId, force = false }: { docId: string; force?: boolean },
 ): Promise<Job> {
   const { versionId, manifestSha } = commitExportVersion(deps, docId);
-  const cacheKey = exportCacheKey(manifestSha, deps.rendererVersion);
-  return deps.queue.enqueue({ docId, versionId, cacheKey, force });
+  // Frozen now, from the committed version, the config and the document's revision: no await
+  // separates this from the commit, and later edits cannot reach a job that already exists.
+  const meta = exportMetaOf(deps, docId, versionId, manifestSha, deps.owner ?? configuredOwner());
+  const cacheKey = exportCacheKey(manifestSha, deps.rendererVersion, RENDER_OPTIONS, meta);
+  return deps.queue.enqueue({ docId, versionId, cacheKey, force, meta });
+}
+
+function exportMetaOf(deps: Deps, docId: string, versionId: string, manifestSha: string, owner: string): ExportMeta {
+  const version = deps.versions.get(versionId);
+  const markdown = version?.md_sha ? deps.repo.getBlob(version.md_sha) : undefined;
+  const doc = loadDoc(deps, docId);
+  if (!version || markdown === undefined || !doc) throw new Error(`Export version ${versionId} is missing`);
+  return buildExportMeta({
+    docId, markdown, owner, docRev: doc.row.rev, manifestSha, versionCreatedAt: version.created_at,
+  });
 }

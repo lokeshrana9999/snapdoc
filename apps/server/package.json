@@ -14,6 +14,8 @@
     "test:demo": "vitest run --config vitest.demo.config.ts",
     "test:flow-editor": "vitest run --config vitest.flow-editor.config.ts",
     "test:motion": "vitest run --config vitest.motion.config.ts",
+    "test:maintenance": "vitest run --config vitest.maintenance.config.ts",
+    "test:paper": "vitest run --config vitest.pdf.config.ts test/pdf/paper.pdf-suite.ts",
     "test:pdf": "vitest run --config vitest.pdf.config.ts test/pdf/samples.pdf-suite.ts test/pdf/renderer.pdf-suite.ts",
     "test:pagination": "vitest run --config vitest.pdf.config.ts test/pdf/pagination.pdf-suite.ts",
     "test:flow-pdf": "vitest run --config vitest.pdf.config.ts test/pdf/flow.pdf-suite.ts",

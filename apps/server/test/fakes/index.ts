@@ -4,6 +4,7 @@
  * MemoryEventStream lives in src/adapters because production uses it too.
  */
 import { createHash } from 'node:crypto';
+import type { ExportMeta } from '@snapdoc/contracts';
 import type {
   BrowserStatus, EnqueueInput, ExportFiles, Job, JobQueue, JobResult, JobStore, NewJob, QueueStats,
   RenderInput, RenderedPdf, Renderer, Timers,
@@ -34,9 +35,10 @@ export class ManualTimers implements Timers {
 interface Row extends Job {
   notBefore: string;
   seq: number;
+  meta?: ExportMeta;
 }
 
-const strip = ({ notBefore: _n, seq: _s, ...job }: Row): Job => ({ ...job });
+const strip = ({ notBefore: _n, seq: _s, meta: _m, ...job }: Row): Job => ({ ...job });
 
 export class MemoryJobStore implements JobStore {
   private readonly rows = new Map<string, Row>();
@@ -71,6 +73,10 @@ export class MemoryJobStore implements JobStore {
   get(jobId: string): Job | undefined {
     const found = this.rows.get(jobId);
     return found && strip(found);
+  }
+
+  metaOf(jobId: string): ExportMeta | undefined {
+    return this.rows.get(jobId)?.meta;
   }
 
   private ordered(): Row[] {

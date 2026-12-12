@@ -10,7 +10,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { chromium } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  ExportAcceptedSchema, ExportJobSchema, type ExportJob,
+  ExportAcceptedSchema, ExportJobSchema, ExportMetaSchema, type ExportJob,
 } from '@snapdoc/contracts';
 import { measure, parse, place, scene, type FlowGraph, type SceneElement } from '@snapdoc/flow';
 import { toPrintHtml } from '@snapdoc/markdown/print';
@@ -379,7 +379,7 @@ describe('label measurement in Chromium', () => {
 
 describe('export route and cache', () => {
   it('serves a repeat export from the cache with identical bytes, keyed by the renderer version', async () => {
-    expect(PLAYWRIGHT_RENDERER_VERSION).toMatch(/\+print-3$/);
+    expect(PLAYWRIGHT_RENDERER_VERSION).toMatch(/\+print-4$/);
     expect(renderer.version).toBe(PLAYWRIGHT_RENDERER_VERSION);
     env = await makeEnv({ renderer: new PlaywrightRenderer() });
     // The export reads the document file, so the seeded document becomes the flow test document.
@@ -418,7 +418,12 @@ describe('export route and cache', () => {
     const [{ manifest_sha: manifest }] = env.query<{ manifest_sha: string }>(
       "SELECT manifest_sha FROM versions WHERE doc_id = ? AND kind = 'export'", DOC1,
     ) as [{ manifest_sha: string }];
-    expect(cold.cacheKey).toBe(exportCacheKey(manifest, PLAYWRIGHT_RENDERER_VERSION));
-    expect(cold.cacheKey).not.toBe(exportCacheKey(manifest, PLAYWRIGHT_RENDERER_VERSION.replace(/\+print-3$/, '+print-2')));
+    // And the Paper metadata frozen with the job (owner and revision are not in the manifest).
+    const [{ meta_json: metaJson }] = env.query<{ meta_json: string }>(
+      'SELECT meta_json FROM export_jobs WHERE id = ?', cold.id,
+    ) as [{ meta_json: string }];
+    const meta = ExportMetaSchema.parse(JSON.parse(metaJson));
+    expect(cold.cacheKey).toBe(exportCacheKey(manifest, PLAYWRIGHT_RENDERER_VERSION, undefined, meta));
+    expect(cold.cacheKey).not.toBe(exportCacheKey(manifest, PLAYWRIGHT_RENDERER_VERSION.replace(/\+print-4$/, '+print-3'), undefined, meta));
   });
 });

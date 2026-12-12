@@ -4,7 +4,7 @@
  * script's order; the server is the source of truth for every assertion.
  *
  * 0:00 type `## ` and a list, insert a table from the slash menu, see the outline, paste a screenshot
- * 0:20 billing screenshot: Suggest redactions (real local OCR), Blur all, step callouts with N,
+ * 0:20 billing screenshot: Suggest redactions (real local OCR), Mask all, step callouts with N,
  *      an arrow with A, crop, undo, redo
  * 0:50 reload, reopen the image: reset the crop, move a callout
  * 1:05 export, keep typing while the job runs, download: text as of export time, bookmarks,
@@ -151,15 +151,15 @@ describe('demo script (section 9)', () => {
     expect(md).not.toContain('/tab');
     expect(md.indexOf('| Step')).toBeLessThan(md.indexOf(pastedName));
 
-    // 0:20 The billing screenshot: Suggest redactions, Blur all, steps, an arrow, crop, undo, redo.
+    // 0:20 The billing screenshot: Suggest redactions, Mask all, steps, an arrow, crop, undo, redo.
     let dialog = await openImageEditor(page);
     await dialog.getByRole('button', { name: 'Suggest redactions' }).click();
     const list = dialog.getByRole('list', { name: 'Suggested redactions' });
     await list.waitFor({ timeout: 90_000 });
     const kinds = await list.locator('li').evaluateAll((els) => els.map((el) => el.getAttribute('data-kind')));
     for (const k of ['iban', 'tax_id', 'secret']) expect(kinds, `suggestion kinds include ${k}`).toContain(k);
-    await dialog.getByRole('button', { name: /^Blur all \d+$/ }).click();
-    await poll('blurs saved', layer, (l) => itemsOf(l, 'blur').length === kinds.length);
+    await dialog.getByRole('button', { name: /^Mask all \d+$/ }).click();
+    await poll('masks saved', layer, (l) => itemsOf(l, 'mask').length === kinds.length);
 
     const step1 = await screenOf(dialog, { x: 1700, y: 300 });
     const step2 = await screenOf(dialog, { x: 1700, y: 700 });
@@ -202,7 +202,7 @@ describe('demo script (section 9)', () => {
       const s = itemsOf(l, 'step').find((i) => i.id === before.id) as unknown as { at: Pt } | undefined;
       return !!s && s.at.x < before.at.x - 50;
     });
-    expect(itemsOf(moved, 'blur')).toHaveLength(kinds.length);
+    expect(itemsOf(moved, 'mask')).toHaveLength(kinds.length);
     expect(itemsOf(moved, 'step')).toHaveLength(2);
     await closeEditor(dialog);
 
@@ -251,13 +251,13 @@ describe('demo script (section 9)', () => {
     await drawer.getByRole('button', { name: 'Restore this version' }).click();
     await drawer.waitFor({ state: 'detached' });
     await waitForMarkdown(e2e, DOC3, (m) => !m.includes(HEADING));
-    await poll('redactions gone after restore', layer, (l) => itemsOf(l, 'blur').length === 0);
+    await poll('redactions gone after restore', layer, (l) => itemsOf(l, 'mask').length === 0);
     await expect.poll(() => outline.getByRole('button', { name: HEADING }).count()).toBe(0);
     const banner = page.getByRole('alert').filter({ hasText: 'Restored the version' });
     await banner.getByRole('button', { name: 'Undo' }).click();
     await banner.waitFor({ state: 'detached' });
     await waitForMarkdown(e2e, DOC3, (m) => m.includes(HEADING) && m.includes(AFTER));
-    const back = await poll('redactions back after Undo', layer, (l) => itemsOf(l, 'blur').length === kinds.length);
+    const back = await poll('redactions back after Undo', layer, (l) => itemsOf(l, 'mask').length === kinds.length);
     expect(itemsOf(back, 'step')).toHaveLength(2);
     await outline.getByRole('button', { name: HEADING }).waitFor();
 

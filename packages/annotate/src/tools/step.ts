@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Box } from '@snapdoc/contracts';
 import { defineTool } from '../define';
-import { PtSchema, contrastColor, resetState, translatePt } from './common';
+import { PtSchema, contrastColor, projectLength, projectPt, resetState, translatePt } from './common';
 
 /**
  * Step-number callout: a filled disc with a number, placed with one click. Numbers count up from
@@ -71,5 +71,11 @@ export const step = defineTool<StepItem>({
     return { x: item.at.x - r - pad, y: item.at.y - r - pad, w: (r + pad) * 2, h: (r + pad) * 2 };
   },
   translate: (item, dx, dy) => ({ ...item, at: translatePt(item.at, dx, dy) }),
+  // The number `n` is the step's identity in the flow: it never changes.
+  project: (item, projection) => ({
+    ...item,
+    at: projectPt(item.at, projection),
+    size: projectLength(item.size, projection) as number,
+  }),
   restyle: (item, style) => ({ ...item, color: style.color, size: Math.max(12, style.fontSize * STEP_SCALE) }),
 });

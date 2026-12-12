@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { Browser, BrowserContext, Page } from 'playwright';
-import { toPrintHtml } from '@snapdoc/markdown/print';
+import { footerText, toPrintHtml } from '@snapdoc/markdown/print';
 import { verifiedBytes, type BrowserStatus, type RenderImage, type RenderInput, type RenderedPdf, type Renderer } from '../ports.js';
 import type { flatten } from '../pdf/composite.js';
 import { printFonts } from '../pdf/fonts.js';
@@ -131,20 +131,31 @@ async function print(context: BrowserContext, input: RenderInput, signal: AbortS
     title: deriveTitle(input.markdown, input.docId),
     imageUrl: (name) => images.has(imagePath(name)) ? ORIGIN + imagePath(name) : undefined,
     fontCssUrl: ORIGIN + FONT_CSS,
+    // Frozen with the export job: the render never reads the live document's metadata.
+    meta: input.meta,
   });
   const page = await context.newPage();
   await routeAssets(page, images, signal);
   await page.emulateMedia({ media: 'print' });
   await page.setContent(html);
   // Returns the headings' text in document order: the bookmarks' titles (see retitleOutline).
-  const headings = await page.evaluate(async () => {
+  // The footer lives in a page margin box, which layout of the document never sees: load the face
+  // it draws with (and its glyph subset) explicitly, so a lazy load cannot land after the print.
+  const footer = `${input.meta ? footerText(input.meta) : ''} Page 0123456789 of`;
+  const headings = await page.evaluate(async (footerSample) => {
+    void document.body.offsetHeight; // layout first, so every face the document uses is requested
+    await document.fonts.load('400 7.5pt Inter', footerSample);
     await document.fonts.ready;
     await Promise.all(Array.from(document.images, async (image) => {
       await image.decode();
       image.style.maxWidth = `min(100%, ${image.naturalWidth}px)`;
     }));
     return Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'), (h) => (h.textContent ?? '').replace(/\s+/g, ' ').trim());
-  });
+  }, footer);
+  // `outline: true`: Chromium writes the bookmarks while it paginates, one per heading, each with a
+  // destination on the page and at the position where that heading was laid out. Nothing here
+  // computes a page number: destinations cannot disagree with the pagination. retitleOutline below
+  // only fixes the bookmark titles (paper.pdf-suite.ts checks every destination against its page).
   const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true, outline: true });
   // Skia writes the page tree after the page objects, with the total in /Count.
   const trees = pdf.toString('latin1').matchAll(/^\d+ 0 obj\r?\n<<\/Type \/Pages\s+\/Count (\d+)\b/gm);
@@ -173,8 +184,11 @@ export interface PlaywrightRendererOptions {
   deadlineMs?: number;
 }
 
-/** Bump when the print HTML, CSS or PDF post-step changes output bytes (3: snapdoc-flow diagrams as vector SVG, Inter 600). */
-const PRINT_PIPELINE_VERSION = 3;
+/**
+ * Bump when the print HTML, CSS or PDF post-step changes output bytes (3: snapdoc-flow diagrams as
+ * vector SVG, Inter 600; 4: Paper, brand line, title block and metadata footer).
+ */
+const PRINT_PIPELINE_VERSION = 4;
 const PLAYWRIGHT_VERSION = (createRequire(import.meta.url)('playwright/package.json') as { version: string }).version;
 /** Part of every export cache key: a new engine or pipeline never serves an old PDF. */
 export const PLAYWRIGHT_RENDERER_VERSION = `playwright-${PLAYWRIGHT_VERSION}+print-${PRINT_PIPELINE_VERSION}`;

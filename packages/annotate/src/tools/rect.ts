@@ -6,6 +6,8 @@ import {
   StyleSchema,
   boxFromPoints,
   normaliseBox,
+  projectBox,
+  projectStyle,
   resetState,
   restyleStroke,
   translateBox,
@@ -48,6 +50,11 @@ export const rect = defineTool<RectItem>({
   },
   bounds: (item) => item.box,
   translate: (item, dx, dy) => ({ ...item, box: translateBox(item.box, dx, dy) }),
+  project: (item, projection) => ({
+    ...item,
+    box: projectBox(item.box, projection),
+    style: projectStyle(item.style, projection),
+  }),
   resize: (item, box) => ({ ...item, box: normaliseBox(box) }),
   restyle: restyleStroke,
 });

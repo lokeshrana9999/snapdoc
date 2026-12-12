@@ -6,12 +6,20 @@ import { imageNameFromSrc } from '@snapdoc/contracts';
 import { FLOW_LANG, SCENE_ATTRS, SCENE_TAGS, parse, scene, type SceneElement } from '@snapdoc/flow';
 import { splitFrontmatter } from '../frontmatter';
 import { normalizeSource, parseMarkdown } from '../parse';
-import { PRINT_CSS } from './css';
+import { printCss, type PrintMeta } from './css';
+
+export { footerText, type PrintMeta } from './css';
 
 export interface PrintHtmlOptions {
   title: string;
   imageUrl(name: string): string | undefined;
   fontCssUrl?: string;
+  /**
+   * Paper metadata frozen with an export job. With it the page gets a brand line, a title block
+   * (owner, version, date) and a footer "<brand> · <title> · <revision> · <date> — Page X of Y";
+   * without it the footer is "Page X of Y" alone.
+   */
+  meta?: PrintMeta;
 }
 
 function element(tagName: string, children: ElementContent[] = [], properties: Element['properties'] = {}): Element {
@@ -105,6 +113,27 @@ function isCaption(node: Paragraph): boolean {
   return node.children.length === 1 && node.children[0]?.type === 'emphasis';
 }
 
+const textNode = (value: string): ElementContent => ({ type: 'text', value });
+
+/**
+ * The brand line, then the title block. The block sits under the document's own title when that
+ * is its first element; otherwise it carries the title itself (a plain paragraph, so it never
+ * becomes a heading or a bookmark).
+ */
+function paperBlocks(children: ElementContent[], meta: PrintMeta): ElementContent[] {
+  const field = (label: string, value: string) => element('div', [element('small', [textNode(label)]), textNode(value)]);
+  const details = element('div', [
+    field('Owner', meta.owner), field('Version', meta.revision), field('Updated', meta.date),
+  ], { className: ['doc-meta'] });
+  const brand = element('p', [textNode(meta.brand)], { className: ['brand-line'] });
+  const first = children.findIndex((child) => child.type === 'element');
+  const top = first === -1 ? undefined : children[first];
+  if (top?.type === 'element' && top.tagName === 'h1') {
+    return [brand, ...children.slice(0, first + 1), details, ...children.slice(first + 1)];
+  }
+  return [brand, element('p', [textNode(meta.title)], { className: ['doc-title'] }), details, ...children];
+}
+
 function* elements(tree: Root | Element): Generator<Element> {
   for (const child of tree.children) {
     if (child.type !== 'element') continue;
@@ -176,10 +205,11 @@ export async function toPrintHtml(markdown: string, options: PrintHtmlOptions): 
   const head = [
     element('meta', [], { charSet: 'utf-8' }),
     element('title', [{ type: 'text', value: options.title }]),
-    element('style', [{ type: 'text', value: PRINT_CSS }]),
+    element('style', [{ type: 'text', value: printCss(options.meta) }]),
   ];
   if (options.fontCssUrl) head.push(element('link', [], { rel: ['stylesheet'], href: options.fontCssUrl }));
   const body = element('body');
   body.children = tree.children.filter((child): child is ElementContent => child.type !== 'doctype');
+  if (options.meta) body.children = paperBlocks(body.children, options.meta);
   return '<!doctype html>' + toHtml(element('html', [element('head', head), body], { lang: 'en' }));
 }

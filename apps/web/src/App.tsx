@@ -1,13 +1,16 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import type { DocSummary, ImageName, RestoreResponse, VersionSummary } from '@snapdoc/contracts';
+import type { DocSummary, ImageName, ReplaceImageRequest, ReplaceImageResponse, RestoreResponse, VersionSummary } from '@snapdoc/contracts';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/700.css';
 import '@fontsource/inter/400-italic.css';
 import '@fontsource/jetbrains-mono/500.css';
-import { createVersion, listDocs, restoreVersion } from './api';
+import { createVersion, listDocs, replaceImage, restoreVersion } from './api';
 import { ImageEditor } from './annotate';
 import { Editor } from './editor/Editor';
 import { useDocSession } from './editor/useDocSession';
+import { SwapDialog } from './editor/swap/SwapDialog';
+import { asRestoreResult } from './editor/swap/swap';
+import { onSwapRequest, type SwapRequest } from './editor/swap/swapBus';
 import { ExportButton, ExportTray, useExporter } from './exports';
 // Loaded on first open: the preview pulls in the print renderer (and Shiki for code blocks).
 const HistoryDrawer = lazy(() => import('./history').then((m) => ({ default: m.HistoryDrawer })));
@@ -57,7 +60,9 @@ function Shell() {
   /** The header slot the editor's Outline button is portalled into when the window is 1000 px or narrower. */
   const [outlineSlot, setOutlineSlot] = useState<HTMLElement | null>(null);
   /** The last restore, offered for Undo until dismissed or the document changes. */
-  const [restored, setRestored] = useState<{ undoVersionId: string; when: string } | null>(null);
+  const [restored, setRestored] = useState<{ undoVersionId: string; when: string; kind: 'restore' | 'swap' } | null>(null);
+  /** A picture chosen for "Swap image", waiting in the Swap screenshot dialog. */
+  const [swapping, setSwapping] = useState<SwapRequest | null>(null);
   const [undoing, setUndoing] = useState(false);
   const toast = useToast();
 
@@ -77,7 +82,9 @@ function Shell() {
     setEditing(null);
     setHistoryOpen(false);
     setRestored(null);
+    setSwapping(null);
   }, [activeId]);
+  useEffect(() => onSwapRequest(setSwapping), []);
 
   const { settle, applyRestore } = controls;
   const activeRef = useRef(activeId);
@@ -108,7 +115,7 @@ function Shell() {
 
   const onRestored = useCallback((result: RestoreResponse, from: VersionSummary) => {
     setHistoryOpen(false);
-    if (result.changed) setRestored({ undoVersionId: result.undoVersionId, when: from.createdAt });
+    if (result.changed) setRestored({ undoVersionId: result.undoVersionId, when: from.createdAt, kind: 'restore' });
     else toast.show('The document already matches that version');
   }, [toast]);
 
@@ -118,14 +125,37 @@ function Shell() {
     try {
       if (await runRestore(restored.undoVersionId)) {
         setRestored(null);
-        toast.show('Restore undone');
+        toast.show(restored.kind === 'swap' ? 'Swap undone' : 'Restore undone');
       }
     } catch (e) {
-      toast.show(`Could not undo the restore: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      toast.show(`Could not undo the ${restored.kind === 'swap' ? 'swap' : 'restore'}: ${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
       setUndoing(false);
     }
   }, [restored, runRestore, toast]);
+
+  /**
+   * Swap a screenshot: the same lock as a restore (nothing typed between "send pending edits" and the
+   * write), the saved revision as `baseRev`, then the server's markdown is adopted by the restore path
+   * and the banner offers Undo (restoring the version the server recorded before the swap).
+   */
+  const runSwap = useCallback(async (name: ImageName, build: (baseRev: number) => ReplaceImageRequest): Promise<ReplaceImageResponse | null> => {
+    if (!ready) throw new Error('no document is open');
+    const { docId, sync } = ready;
+    setRestoring(true);
+    try {
+      if (!(await settle())) throw new Error('your latest changes are not saved yet');
+      const request = build(sync.getState().rev);
+      const result = await replaceImage(docId, name, request);
+      if (activeRef.current !== docId) return null;
+      await applyRestore(asRestoreResult(result, request.layer));
+      refresh();
+      setRestored({ undoVersionId: result.undoVersionId, when: result.version.createdAt, kind: 'swap' });
+      return result;
+    } finally {
+      setRestoring(false);
+    }
+  }, [ready, settle, applyRestore, refresh]);
 
   /** Closing the image editor after a change is a natural checkpoint: version text and image together. */
   const closeImageEditor = useCallback((wrote: boolean) => {
@@ -167,7 +197,9 @@ function Shell() {
               { label: 'Dismiss', onClick: () => setRestored(null) },
             ]}
           >
-            Restored the version from {formatTime(Date.parse(restored.when))}. Your previous state was saved as a version.
+            {restored.kind === 'swap'
+              ? 'Swapped the screenshot. The previous image and marks were saved as a version.'
+              : `Restored the version from ${formatTime(Date.parse(restored.when))}. Your previous state was saved as a version.`}
           </Banner>
         )}
         {ready?.staleDraft && (
@@ -216,6 +248,9 @@ function Shell() {
         {!activeId && !error && docs?.length === 0 && <p className="snap-message">No documents yet.</p>}
       </main>
       {ready && <ExportTray docId={ready.docId} exporter={exporter} title={title} />}
+      {ready && swapping && (
+        <SwapDialog docId={ready.docId} request={swapping} replace={runSwap} onClose={() => setSwapping(null)} />
+      )}
       {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />}
       {ready && historyOpen && (
         <Suspense fallback={null}>

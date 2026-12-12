@@ -43,7 +43,12 @@ export interface TextEditing {
   fresh: boolean;
 }
 
-/** "Suggest redactions": server OCR results waiting for the user to accept or dismiss. */
+/**
+ * "Suggest redactions": server OCR results waiting for the user to accept or dismiss.
+ *
+ * This state is UI state only. Candidates (pending, dismissed or accepted) never enter the edit
+ * layer: only accepting one adds an opaque mask item, and nothing else prints.
+ */
 export type RedactionState =
   | { status: 'idle' }
   | { status: 'scanning' }
@@ -52,7 +57,7 @@ export type RedactionState =
       /** Everything the server found; what is still pending is derived (pendingSuggestions). */
       suggestions: RedactionSuggestion[];
       found: number;
-      /** Suggestion id -> the blur item made from it. Undo removes the item, so it shows again. */
+      /** Suggestion id -> the mask item made from it. Undo removes the item, so it shows again. */
       accepted?: Readonly<Record<string, string>>;
       dismissed?: readonly string[];
     }
@@ -61,8 +66,8 @@ export type RedactionState =
 const NO_PENDING: RedactionSuggestion[] = [];
 
 /**
- * Suggestions still waiting for the user: not dismissed, not accepted (or accepted, then the blur
- * was undone or deleted), and inside the crop, since a box outside it would blur nothing visible.
+ * Suggestions still waiting for the user: not dismissed, not accepted (or accepted, then the mask
+ * was undone or deleted), and inside the crop, since a box outside it would mask nothing visible.
  */
 export function pendingSuggestions(r: RedactionState, layer: EditLayer): RedactionSuggestion[] {
   if (r.status !== 'ready') return NO_PENDING;
@@ -110,7 +115,10 @@ export interface EditorState {
   /** Add several items as ONE undo step (accept all suggestions). */
   addItems(items: EditItem[]): void;
   setRedaction(state: RedactionState): void;
-  /** Turn suggestions into blur items (one undo step) and drop them from the list. */
+  /**
+   * Turn suggestions (one, a selection or all) into opaque mask items as ONE undo step, whatever
+   * the count: a single history entry, so one Undo removes every mask and one Redo brings them back.
+   */
   acceptSuggestions(ids: string[]): void;
   dismissSuggestion(id: string): void;
   undo(): void;
@@ -157,12 +165,12 @@ export function creationDefaults(layer: EditLayer, color: string, presetId: stri
   return { ...(preset ? presetDefaults(preset, base) : base), color };
 }
 
-/** A blur item over a suggested box, built by the blur tool itself (its own mosaic defaults). */
-export function suggestionToBlur(s: RedactionSuggestion, layer: EditLayer, id: string): EditItem | null {
-  const blur = getTool('blur');
-  if (!blur) return null;
+/** An opaque mask item over a suggested box, built by the mask tool itself (whole-pixel box, flat fill). */
+export function suggestionToMask(s: RedactionSuggestion, layer: EditLayer, id: string): EditItem | null {
+  const mask = getTool('mask');
+  if (!mask) return null;
   const { box } = s;
-  return blur.create({
+  return mask.create({
     id,
     from: { x: box.x, y: box.y },
     to: { x: box.x + box.w, y: box.y + box.h },
@@ -322,7 +330,7 @@ export function createEditorStore(initial: EditLayer): EditorStore {
         const items: EditItem[] = [];
         for (const s of pendingSuggestions(r, layer)) {
           if (!wanted.has(s.id)) continue;
-          const item = suggestionToBlur(s, layer, newId());
+          const item = suggestionToMask(s, layer, newId());
           if (!item) continue;
           items.push(item);
           accepted[s.id] = item.id;

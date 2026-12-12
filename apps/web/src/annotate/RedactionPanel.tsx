@@ -1,13 +1,14 @@
 /**
- * Smart redaction UI: the header button, the inspector section that lists suggestions (accept one,
- * accept all, dismiss), and the dashed boxes drawn over the image while suggestions are pending.
- * Accepting turns a suggestion into an ordinary blur item (store.acceptSuggestions).
+ * Privacy UI: the header button, the inspector section that lists suggestions (mask one, mask a
+ * ticked selection, mask all, dismiss), and the dashed boxes drawn over the image while suggestions
+ * are pending. Masking turns suggestions into opaque mask items in one undo step
+ * (store.acceptSuggestions). Candidates, ticks and dismissals are UI state: never in the layer.
  *
  * Three marks must stay apart with every animation off, by shape, fill and label:
  * a candidate is a translucent caution box with a dashed border and a "Candidate" chip; an accepted
  * mask is an opaque dark box; a step pin is a filled action circle with a white numeral.
  */
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Group, Label, Rect, Tag, Text } from 'react-konva';
 import type { RedactionSuggestion } from '@snapdoc/contracts';
 import { Icon } from '../shell/Icon';
@@ -37,7 +38,17 @@ export function RedactionSection({ onRetry }: { onRetry(): void }) {
   const redaction = useEditor((s) => s.redaction);
   const layer = useLayer();
   const pending = useMemo(() => pendingSuggestions(redaction, layer), [redaction, layer]);
+  // Ticked rows: UI state. Only ids still pending count (an undo or a dismissal drops the rest).
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set());
+  const chosen = useMemo(() => pending.filter((s) => ticked.has(s.id)).map((s) => s.id), [pending, ticked]);
   if (redaction.status === 'idle') return null;
+  const tick = (id: string, on: boolean) =>
+    setTicked((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   let body;
   if (redaction.status === 'scanning') {
@@ -52,7 +63,7 @@ export function RedactionSection({ onRetry }: { onRetry(): void }) {
       </div>
     );
   } else if (redaction.found === 0) {
-    body = <p>No sensitive text found. Blur anything else by hand with the Blur tool (B).</p>;
+    body = <p>No sensitive text found. Mask anything else by hand with the Mask tool (M).</p>;
   } else if (pending.length === 0) {
     body = <p>All {redaction.found} suggestions handled.</p>;
   } else {
@@ -60,7 +71,7 @@ export function RedactionSection({ onRetry }: { onRetry(): void }) {
     body = (
       <>
         <p>
-          {pending.length} of {redaction.found} left. Check each box on the image, then blur it.
+          {pending.length} of {redaction.found} left. Check each box on the image, then mask it.
         </p>
         <ul className="snap-an-key" aria-label="Key">
           <li>
@@ -69,21 +80,28 @@ export function RedactionSection({ onRetry }: { onRetry(): void }) {
           </li>
           <li>
             <span className="snap-an-swatch-mask" aria-hidden="true" />
-            Blurred
+            Masked
           </li>
         </ul>
         <ul aria-label="Suggested redactions" className="snap-an-list">
           {pending.map((s) => (
             <li key={s.id} data-kind={s.kind} className="snap-an-row">
+              <input
+                type="checkbox"
+                aria-label={`Select ${KIND_LABEL[s.kind]}`}
+                checked={ticked.has(s.id)}
+                onChange={(e) => tick(s.id, e.currentTarget.checked)}
+                style={{ flex: 'none', width: 16, height: 16, margin: 0, accentColor: 'var(--t-action)' }}
+              />
               <span className="snap-an-swatch-candidate" aria-hidden="true" />
               <span className="snap-an-row-label">{KIND_LABEL[s.kind]}</span>
               <button
                 type="button"
-                aria-label={`Blur ${KIND_LABEL[s.kind]}`}
+                aria-label={`Mask ${KIND_LABEL[s.kind]}`}
                 onClick={() => store.getState().acceptSuggestions([s.id])}
                 className="t-btn t-soft snap-an-small"
               >
-                Blur
+                Mask
               </button>
               <button
                 type="button"
@@ -96,8 +114,18 @@ export function RedactionSection({ onRetry }: { onRetry(): void }) {
             </li>
           ))}
         </ul>
+        {chosen.length > 0 && (
+          <button
+            type="button"
+            onClick={() => store.getState().acceptSuggestions(chosen)}
+            className="t-btn t-soft snap-an-wide"
+            style={{ marginBottom: 8 }}
+          >
+            Mask selected {chosen.length}
+          </button>
+        )}
         <button type="button" onClick={() => store.getState().acceptSuggestions(ids)} className="t-btn t-primary snap-an-wide">
-          Blur all {ids.length}
+          Mask all {ids.length}
         </button>
       </>
     );

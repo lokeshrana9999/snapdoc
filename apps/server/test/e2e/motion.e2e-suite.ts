@@ -514,16 +514,16 @@ describe('OCR candidates and accepted masks stay distinct with animation off', (
       const candidateDetail = await regionDetail(candidateShot, rect, 2);
 
       // Accept the IBAN: the dashed candidate goes, an opaque mask takes its place.
-      await list.locator('li[data-kind="iban"]').getByRole('button', { name: /^Blur/ }).click();
+      await list.locator('li[data-kind="iban"]').getByRole('button', { name: /^Mask/ }).click();
       await eventually('the accepted candidate is no longer a candidate', async () => {
         const left = await page.evaluate(() => (window as unknown as { Konva?: { stages: { find(s: string): unknown[] }[] } }).Konva?.stages.at(-1)?.find('.redaction-suggestion').length ?? -1);
         return left === candidates.length - 1;
       });
-      await until('the blur is saved', async () => {
+      await until('the mask is saved', async () => {
         const res = await fetch(`${server.baseUrl}/api/docs/${DOC3}/edits/${IMAGE}`, { cache: 'no-store' });
         if (!res.ok) return false;
         const layer = (await res.json()) as { items?: { type: string }[] };
-        return (layer.items ?? []).some((item) => item.type === 'blur');
+        return (layer.items ?? []).some((item) => item.type === 'mask');
       }, 15_000);
       await eventually('no animation runs after accepting', async () => (await settleAnimations(page)).length === 0);
       const maskShot = await page.screenshot();
@@ -548,6 +548,19 @@ describe('stills', () => {
       await openDocDiag(server, page, DOC1);
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => window.scrollTo(0, 0));
+      // The outline rail's step thumbnails carry the step's screenshot (lazy images: wait until
+      // each one has decoded real pixels, so the still never shows empty boxes).
+      const thumbs = page.locator('img.snap-ol-thumb');
+      expect(await thumbs.count(), 'one thumbnail per step with a screenshot').toBeGreaterThanOrEqual(3);
+      await expect
+        .poll(() => thumbs.evaluateAll((imgs) => imgs.map((i) => {
+          const img = i as HTMLImageElement;
+          return img.complete && img.naturalWidth > 0 && /\/api\/docs\/[^/]+\/images\//.test(img.currentSrc);
+        })), { timeout: 15_000 })
+        .not.toContain(false);
+      await page.evaluate(async () => {
+        await Promise.all([...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight).map((i) => i.decode().catch(() => undefined)));
+      });
       await page.screenshot({ path: path.join(OUT_DIR, 'trace-editor.png') });
 
       // A process map from the numbered steps ("From steps").

@@ -15,6 +15,7 @@ export const KIND_LABEL: Record<RedactionKind, string> = {
   card: 'Card number',
   tax_id: 'Tax ID',
   secret: 'Key or secret',
+  phone: 'Phone number',
 };
 
 export function redactionErrorMessage(error: unknown): string {

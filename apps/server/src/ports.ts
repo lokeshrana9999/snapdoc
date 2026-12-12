@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type {
-  AiAnyFeature, AiErrorCode, AiProvider, AiStatus, Box, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime, VersionKind,
+  AiAnyFeature, AiErrorCode, AiProvider, AiStatus, Box, EditLayer, ExportJob, ExportJobState, ExportMeta, ImageInfo, ImageMime, VersionKind,
 } from '@snapdoc/contracts';
 
 export type { VersionKind } from '@snapdoc/contracts';
@@ -158,6 +158,11 @@ export interface RenderInput {
   images: RenderImage[];
   createdAt: string;
   options: RenderOptions;
+  /**
+   * Paper metadata frozen when the export job was accepted (brand line, title block, footer).
+   * Absent for renders that are not export jobs (no footer metadata, just "Page X of Y").
+   */
+  meta?: ExportMeta;
 }
 
 export interface RenderImage {
@@ -217,6 +222,10 @@ export interface Renderer {
 // Export jobs (phase 4)
 // ---------------------------------------------------------------------------
 
+/**
+ * The job as the HTTP contract describes it. Its Paper metadata (ExportMeta) is stored beside it
+ * (NewJob.meta, JobStore.metaOf) and stays server-side: it is not part of ExportJobSchema.
+ */
 export type Job = ExportJob;
 export type JobState = ExportJobState;
 
@@ -228,6 +237,8 @@ export interface NewJob {
   cacheKey: string;
   maxAttempts: number;
   createdAt: string;
+  /** Paper metadata frozen at acceptance; never rewritten. Absent for jobs created before 7.5d. */
+  meta?: ExportMeta;
 }
 
 export interface JobResult {
@@ -245,6 +256,8 @@ export interface JobStore {
   insertCached(job: NewJob, result: JobResult, finishedAt: string): Job;
   /** Look up a job by id. */
   get(jobId: string): Job | undefined;
+  /** The Paper metadata frozen with the job, if it has any. */
+  metaOf(jobId: string): ExportMeta | undefined;
   /** The newest inserted jobs first, optionally for one document. */
   recent(limit: number, docId?: string): Job[];
   /** The oldest queued or rendering job for this cache key, if any (dedupe). */
@@ -306,6 +319,8 @@ export interface EnqueueInput {
   cacheKey: string;
   /** Skip the cache and the in-flight dedupe. */
   force: boolean;
+  /** Paper metadata frozen now; the cache key already covers it. */
+  meta?: ExportMeta;
 }
 
 export interface JobQueue {

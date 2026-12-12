@@ -115,6 +115,16 @@ export interface StyleInput {
   plate: boolean;
 }
 
+/**
+ * A mapping from one image's native pixel space to another's (phase 7.5d Refresh): `pt` maps a
+ * point, `scale` is the factor for lengths (stroke widths, font and disc sizes, blur cells).
+ * Anisotropic stretches use the geometric mean for `scale`.
+ */
+export interface Projection {
+  pt(p: Pt): Pt;
+  scale: number;
+}
+
 export interface ToolDef<T extends EditItem = EditItem> {
   /** The item `type` this tool owns. Unique across the registry. */
   type: string;
@@ -137,6 +147,11 @@ export interface ToolDef<T extends EditItem = EditItem> {
   bounds(item: T, env: DrawEnv): Box;
   /** Return a moved copy. Never mutate `item`. */
   translate(item: T, dx: number, dy: number): T;
+  /**
+   * Return a copy mapped into another image's pixel space (screenshot swap). Optional: without it
+   * the item is translated so its bounds' centre lands on the projected centre, size unchanged.
+   */
+  project?(item: T, projection: Projection): T;
   /** handles === 'box': return a copy fitted to `box`. */
   resize?(item: T, box: Box): T;
   /** handles === 'line': the two endpoints, and a copy with new endpoints. */

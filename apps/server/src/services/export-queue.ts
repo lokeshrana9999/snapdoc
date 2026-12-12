@@ -117,11 +117,13 @@ export class ExportQueue implements JobQueue {
     return { queued, running: this.running.size, concurrency: this.concurrency, maxQueued: this.maxQueued };
   }
 
-  async enqueue({ docId, versionId, cacheKey, force }: EnqueueInput): Promise<Job> {
+  async enqueue({ docId, versionId, cacheKey, force, meta }: EnqueueInput): Promise<Job> {
     if (this.stopped) throw new Error('Export queue is stopped');
     const { store, files, clock, ids } = this.deps;
+    // The metadata is frozen here, with the job row: the render reads it back from the store.
     const fresh = () => ({
       id: ids.uuid(), docId, versionId, cacheKey, maxAttempts: this.maxAttempts, createdAt: clock.now().toISOString(),
+      ...(meta ? { meta } : {}),
     });
     if (!force) {
       const done = store.lastDone(cacheKey);
@@ -180,7 +182,12 @@ export class ExportQueue implements JobQueue {
     const { store, files, renderer, clock, loadInput } = this.deps;
     const startedAt = performance.now();
     try {
-      const work = (async () => renderer.renderPdf(await loadInput(job.versionId)))();
+      // The version supplies the content; the job supplies the metadata frozen when it was accepted.
+      const work = (async () => {
+        const input = await loadInput(job.versionId);
+        const meta = store.metaOf(job.id);
+        return renderer.renderPdf(meta ? { ...input, meta } : input);
+      })();
       void work.catch(() => undefined);
       const pdf = await withTimeout(Promise.race([work, this.abandoned]), this.timeoutMs);
       const renderMs = Math.round(performance.now() - startedAt);

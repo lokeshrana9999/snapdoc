@@ -7,3 +7,4 @@ export { text, type TextItem } from './text';
 export { blur, type BlurItem } from './blur';
 export { step, type StepItem } from './step';
 export { spotlight, type SpotlightItem } from './spotlight';
+export { mask, type MaskItem } from './mask';

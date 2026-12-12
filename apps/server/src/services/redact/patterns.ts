@@ -97,6 +97,34 @@ function mixed(s: string): boolean {
   return /[A-Za-z]/.test(s) && /\d/.test(s);
 }
 
+const VERHOEFF_D = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 2, 3, 4, 0, 6, 7, 8, 9, 5], [2, 3, 4, 0, 1, 7, 8, 9, 5, 6],
+  [3, 4, 0, 1, 2, 8, 9, 5, 6, 7], [4, 0, 1, 2, 3, 9, 5, 6, 7, 8], [5, 9, 8, 7, 6, 0, 4, 3, 2, 1],
+  [6, 5, 9, 8, 7, 1, 0, 4, 3, 2], [7, 6, 5, 9, 8, 2, 1, 0, 4, 3], [8, 7, 6, 5, 9, 3, 2, 1, 0, 4],
+  [9, 8, 7, 6, 5, 4, 3, 2, 1, 0],
+] as const;
+const VERHOEFF_P = [
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 5, 7, 6, 2, 8, 3, 0, 9, 4], [5, 8, 0, 3, 7, 9, 6, 1, 4, 2],
+  [8, 9, 1, 6, 0, 4, 3, 5, 2, 7], [9, 4, 5, 3, 1, 2, 6, 8, 7, 0], [4, 2, 8, 6, 5, 7, 3, 9, 0, 1],
+  [2, 7, 9, 3, 8, 0, 6, 4, 1, 5], [7, 0, 4, 6, 9, 1, 3, 2, 5, 8],
+] as const;
+
+/** Verhoeff checksum over a digit string (the check digit of an Indian Aadhaar number). */
+export function verhoeff(digits: string): boolean {
+  if (!/^\d+$/.test(digits)) return false;
+  let c = 0;
+  for (let i = 0; i < digits.length; i++) {
+    const d = digits.charCodeAt(digits.length - 1 - i) - 48;
+    c = VERHOEFF_D[c]![VERHOEFF_P[i % 8]![d]!]!;
+  }
+  return c === 0;
+}
+
+/** The value of a `name: value` or `name=value` assignment (everything after the first : or =). */
+function assigned(m: string): string {
+  return m.replace(/^[^:=]*[:=]\s*["']?/, '');
+}
+
 /**
  * In priority order: a later pattern never matches characters an earlier one already took on the
  * same line (the digits of an IBAN can pass Luhn by chance; they must not also become a "card").
@@ -111,7 +139,24 @@ export const PATTERNS: readonly Pattern[] = [
       return ibanValid(compact);
     },
   },
+  // A URL with credentials (a database or queue connection string): the whole URL is the secret.
+  { kind: 'secret', re: /\b[a-z][a-z0-9+.-]{1,15}:\/\/[^\s:@/]+:[^\s@/]+@[^\s/]+/gi },
   { kind: 'email', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g },
+  // `Authorization: Bearer <token>`, and `password=...` style assignments (log lines, config files).
+  { kind: 'secret', re: /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g },
+  {
+    kind: 'secret',
+    re: /\b(?:pass(?:word|wd)?|pwd|secret|token|api[_-]?key|access[_-]?key|auth)\s*[:=]\s*["']?[^\s"',;]{6,}/gi,
+    // A label followed by a word ("password: required") is not a value; a real one mixes letters and digits or is long.
+    check(m) {
+      const value = assigned(m);
+      return /[A-Za-z0-9]/.test(value) && (mixed(value) || value.length >= 12) ? false : 'reject';
+    },
+  },
+  { kind: 'secret', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/g },
+  { kind: 'secret', re: /\bAIza[0-9A-Za-z_-]{35}\b/g },
+  { kind: 'secret', re: /\b(?:[rp]k_(?:live|test)|whsec)_[A-Za-z0-9]{16,}/g },
+  { kind: 'secret', re: /\b(?:npm_[A-Za-z0-9]{30,}|glpat-[A-Za-z0-9_-]{20,})/g },
   // Key-like strings. Named shapes first, then a generic "prefix_randomtail".
   // Segments are underscore-delimited, so `prod_db_password_...` matches without backtracking blowup.
   {
@@ -145,6 +190,27 @@ export const PATTERNS: readonly Pattern[] = [
       return digits.length >= 13 && digits.length <= 19 && luhn(digits) ? true : 'reject';
     },
     within: cardWithin,
+  },
+  // Phone numbers, written the way people write them on screens: international with a leading +
+  // (country code, then 2-5 groups), or North American "(555) 123-4567". 8-15 digits in all (E.164).
+  // A bare digit run is never a phone here: invoice, order and tracking numbers look the same.
+  // After the card pattern, so a 13-19 digit card with a + never reads as a phone.
+  {
+    kind: 'phone',
+    re: /(?:\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,5}|\(\d{3}\) ?\d{3}[ .-]\d{4})(?!\d)/g,
+    check(m) {
+      const digits = m.replace(/\D/g, '');
+      return digits.length >= 8 && digits.length <= 15 ? true : 'reject';
+    },
+  },
+  // After the card pattern, so a card's digits are never read as an Aadhaar number.
+  // US social security number (area 000, 666 and 9xx are never issued).
+  { kind: 'tax_id', re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },
+  // Indian Aadhaar number: 12 digits (in groups of four), first digit 2-9, Verhoeff check digit.
+  {
+    kind: 'tax_id',
+    re: /\b[2-9]\d{3} ?\d{4} ?\d{4}\b/g,
+    check: (m) => (verhoeff(m.replace(/ /g, '')) ? true : 'reject'),
   },
 ];
 

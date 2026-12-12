@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Box } from '@snapdoc/contracts';
 import { defineTool } from '../define';
-import { BoxSchema, MIN_GESTURE_PX, boxFromPoints, normaliseBox, resetState, translateBox } from './common';
+import { BoxSchema, MIN_GESTURE_PX, boxFromPoints, normaliseBox, projectBox, resetState, translateBox } from './common';
 import { snapBoxOut } from './blur';
 
 /**
@@ -53,5 +53,7 @@ export const spotlight = defineTool<SpotlightItem>({
   },
   bounds: (item): Box => item.box,
   translate: (item, dx, dy) => ({ ...item, box: translateBox(item.box, dx, dy) }),
+  // The veil's opacity is not a length: only the box moves.
+  project: (item, projection) => ({ ...item, box: projectBox(item.box, projection) }),
   resize: (item, box) => ({ ...item, box: snapBoxOut(normaliseBox(box)) }),
 });

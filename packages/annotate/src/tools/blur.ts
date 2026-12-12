@@ -7,6 +7,8 @@ import {
   MIN_GESTURE_PX,
   boxFromPoints,
   normaliseBox,
+  projectBox,
+  projectLength,
   resetState,
   translateBox,
 } from './common';
@@ -167,6 +169,13 @@ export const blur = defineTool<BlurItem>({
   },
   bounds: (item): Box => item.box,
   translate: (item, dx, dy) => ({ ...item, box: translateBox(item.box, dx, dy) }),
+  // The cell size scales with the image so the mosaic keeps its coarseness (draw() still floors it
+  // at minMosaicBlock); the box is snapped outward by draw(), so no fringe is left.
+  project: (item, projection) => ({
+    ...item,
+    box: projectBox(item.box, projection),
+    ...(item.block === undefined ? {} : { block: projectLength(item.block, projection) as number }),
+  }),
   resize: (item, box) => ({ ...item, box: snapBoxOut(normaliseBox(box)) }),
   // A redaction fails closed: a malformed or newer-build blur with a usable box is a solid box.
   failClosed(raw) {

@@ -1,9 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { imageNameFromSrc, type ImageName } from '@snapdoc/contracts';
 import { AnnotatedImage, useEditVersion } from '../annotate';
 import { Icon } from '../shell/Icon';
 import { useEditorEnv } from './EditorContext';
+import { SWAP_ACCEPT } from './swap/swap';
+import { requestSwap } from './swap/swapBus';
+import './swap/swap.css';
 
 /** The side note is 182 px wide and sits 30 px to the right of the capture (see editor.css). */
 const NOTE_WIDTH = 182;
@@ -61,6 +64,14 @@ function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; sel
   const open = () => env.editImage(name, alt);
   const wrapper = useRef<HTMLElement | null>(null);
   const placement = useNotePlacement(wrapper);
+  const swapButton = useRef<HTMLButtonElement>(null);
+  const swapInput = useRef<HTMLInputElement>(null);
+  /** The picked file goes to the shell, which opens the "Swap screenshot" dialog; nothing is sent from here. */
+  const onSwapFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // picking the same file again must fire change again
+    if (file) requestSwap({ name, alt, file, opener: swapButton.current });
+  };
   return (
     <NodeViewWrapper
       as="span"
@@ -75,6 +86,27 @@ function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; sel
           <Icon name="edit" size={14} />
           Edit screenshot
         </button>
+        <button
+          type="button"
+          ref={swapButton}
+          className="t-btn image-swap"
+          onClick={() => swapInput.current?.click()}
+          contentEditable={false}
+          aria-label={`Swap image ${alt || name}`}
+        >
+          <Icon name="swap" size={14} />
+          Swap image
+        </button>
+        <input
+          ref={swapInput}
+          type="file"
+          accept={SWAP_ACCEPT}
+          className="image-swap-input"
+          tabIndex={-1}
+          aria-hidden="true"
+          contentEditable={false}
+          onChange={onSwapFile}
+        />
       </span>
     </NodeViewWrapper>
   );
