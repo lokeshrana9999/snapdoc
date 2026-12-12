@@ -55,12 +55,14 @@ function untilAborted(signal: AbortSignal): Promise<undefined> {
   });
 }
 
-async function routeAssets(page: Page, images: ReadonlyMap<string, ImageAsset>, signal: AbortSignal): Promise<void> {
+async function routeAssets(page: Page, images: ReadonlyMap<string, ImageAsset>, signal: AbortSignal, delay?: AssetDelay): Promise<void> {
   const fonts = await printFonts();
   await page.route('**/*', async (route) => {
     // After the deadline the context is closing: fulfilling or aborting would throw.
     try {
       const url = new URL(route.request().url());
+      const wait = delay?.(url.pathname) ?? 0;
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
       if (url.origin !== ORIGIN) return await route.abort();
       if (url.pathname === '/') return await route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
       if (url.pathname === FONT_CSS) return await route.fulfill({ contentType: 'text/css', body: fonts.css });
@@ -88,7 +90,7 @@ function imagePath(name: string): string {
 }
 
 async function flattenEdits(
-  context: BrowserContext, images: RenderImage[], signal: AbortSignal,
+  context: BrowserContext, images: RenderImage[], signal: AbortSignal, delay?: AssetDelay,
 ): Promise<Map<string, ImageAsset>> {
   const printable = new Map<string, ImageAsset>();
   const edited = images.filter((image) => image.layer !== null);
@@ -100,7 +102,7 @@ async function flattenEdits(
   const page = await context.newPage();
   try {
     const sources = new Map(edited.map((image) => [imagePath(image.name), image]));
-    await routeAssets(page, sources, signal);
+    await routeAssets(page, sources, signal, delay);
     await page.setContent(`<link rel="stylesheet" href="${FONT_CSS}">`);
     await page.addScriptTag({ content: await compositorBundle() });
     for (const image of edited) {
@@ -119,14 +121,14 @@ async function flattenEdits(
   return printable;
 }
 
-async function print(context: BrowserContext, input: RenderInput, signal: AbortSignal): Promise<RenderedPdf> {
+async function print(context: BrowserContext, input: RenderInput, signal: AbortSignal, delay?: AssetDelay): Promise<RenderedPdf> {
   // Read and verify every original first: a changed file fails the render with a readable error
   // instead of becoming a broken image inside the page.
   const verified = await Promise.all(input.images.map(async (image) => {
     const bytes = await verifiedBytes(image, signal);
     return { ...image, bytes: async () => bytes };
   }));
-  const images = await flattenEdits(context, verified, signal);
+  const images = await flattenEdits(context, verified, signal, delay);
   const html = await toPrintHtml(input.markdown, {
     title: deriveTitle(input.markdown, input.docId),
     imageUrl: (name) => images.has(imagePath(name)) ? ORIGIN + imagePath(name) : undefined,
@@ -135,7 +137,7 @@ async function print(context: BrowserContext, input: RenderInput, signal: AbortS
     meta: input.meta,
   });
   const page = await context.newPage();
-  await routeAssets(page, images, signal);
+  await routeAssets(page, images, signal, delay);
   await page.emulateMedia({ media: 'print' });
   await page.setContent(html);
   // Returns the headings' text in document order: the bookmarks' titles (see retitleOutline).
@@ -182,13 +184,19 @@ async function browserPid(browser: Browser): Promise<number | null> {
 export interface PlaywrightRendererOptions {
   /** Upper bound for one render, browser launch included. Default 60 s. */
   deadlineMs?: number;
+  /** Test seam: hold each asset response (font, image, CSS) this many ms, by URL path. */
+  assetDelayMs?: AssetDelay;
 }
+
+/** Milliseconds to hold the response for an asset path (tests use it to vary load order). */
+export type AssetDelay = (pathname: string) => number;
 
 /**
  * Bump when the print HTML, CSS or PDF post-step changes output bytes (3: snapdoc-flow diagrams as
- * vector SVG, Inter 600; 4: Paper, brand line, title block and metadata footer).
+ * vector SVG, Inter 600; 4: Paper, brand line, title block and metadata footer; 5: structure ids
+ * ranked in document order, so load timing never changes the bytes).
  */
-const PRINT_PIPELINE_VERSION = 4;
+const PRINT_PIPELINE_VERSION = 5;
 const PLAYWRIGHT_VERSION = (createRequire(import.meta.url)('playwright/package.json') as { version: string }).version;
 /** Part of every export cache key: a new engine or pipeline never serves an old PDF. */
 export const PLAYWRIGHT_RENDERER_VERSION = `playwright-${PLAYWRIGHT_VERSION}+print-${PRINT_PIPELINE_VERSION}`;
@@ -206,12 +214,14 @@ export class PlaywrightRenderer implements Renderer {
   }
   private browser?: Promise<Browser>;
   private readonly deadlineMs: number;
+  private readonly assetDelay?: AssetDelay;
   private launches = 0;
   private state: BrowserStatus['state'] = 'idle';
   private pid: number | null = null;
 
   constructor(options: PlaywrightRendererOptions = {}) {
     this.deadlineMs = options.deadlineMs ?? DEFAULT_RENDER_DEADLINE_MS;
+    this.assetDelay = options.assetDelayMs;
   }
 
   /** One shared Chromium; launched on first use and again after it disconnects (crash or kill). */
@@ -257,7 +267,7 @@ export class PlaywrightRenderer implements Renderer {
       context = this.launch().then((browser) => browser.newContext({ serviceWorkers: 'block' }));
       const opened = await context;
       controller.signal.throwIfAborted();
-      return print(opened, input, controller.signal);
+      return print(opened, input, controller.signal, this.assetDelay);
     })();
     try {
       return await Promise.race([work, deadline]);

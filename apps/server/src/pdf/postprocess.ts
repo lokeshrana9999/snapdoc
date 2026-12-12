@@ -331,21 +331,77 @@ export function postprocessPdf(bytes: Uint8Array, createdAt: string): Buffer {
   };
   each(get(structure, 'K'), visitElement);
 
+  // Skia numbers the ids in the order Chromium creates the elements' accessibility nodes, which
+  // depends on load timing (two table headers can swap). The structure tree's order does not: rank
+  // by first appearance there.
+  const documentOrder = [...new Set(tokens.map(({ id }) => id))];
+  const elementTokens = tokens.length;
+
+  const leaves: Value[] = [];
+  const limits: Value[] = [];
   const visitNames = (value: Value): void => {
     const node = resolve(value);
     if (!node || seen.has(node)) return;
     seen.add(node);
     const names = resolve(get(node, 'Names'));
-    if (names?.kind === 'array') names.items.forEach((item, index) => index % 2 === 0 && record(item));
-    each(get(node, 'Limits'), record);
+    if (names?.kind === 'array') {
+      leaves.push(names);
+      names.items.forEach((item, index) => index % 2 === 0 && record(item));
+    }
+    const limit = resolve(get(node, 'Limits'));
+    if (limit?.kind === 'array') limits.push(limit);
+    each(limit, record);
     each(get(node, 'Kids'), visitNames);
   };
   const idTree = get(structure, 'IDTree');
   if (idTree) visitNames(idTree);
 
-  // Ranks keep the ids' order, so the name tree stays sorted and its /Limits stay valid.
-  const ids = [...new Set(tokens.map(({ id }) => id))].sort();
+  const allIds = [...new Set(tokens.map(({ id }) => id))];
+  if (leaves.length === 1 && allIds.length === documentOrder.length) {
+    // One leaf (what Skia writes): rank by document order, then put the leaf's (key, value) pairs
+    // back in key order. Pairs move within the array's own bytes, so no offset changes.
+    const ranks = new Map(documentOrder.map((id, index) => [id, String(index + 1).padStart(8, '0')]));
+    for (const { id, position } of tokens.slice(0, elementTokens)) out.write(ranks.get(id)!, position, 'latin1');
+    reorderLeaf(out, source, leaves[0]!, ranks);
+    // Every /Limits of a one-leaf tree spans all keys: [first rank, last rank].
+    const last = String(documentOrder.length).padStart(8, '0');
+    for (const limit of limits) {
+      const [low, high] = limit.kind === 'array' ? limit.items : [];
+      if (low?.kind === 'string' && NODE_ID.test(source.slice(low.start, low.end))) out.write('00000001', low.start + 4, 'latin1');
+      if (high?.kind === 'string' && NODE_ID.test(source.slice(high.start, high.end))) out.write(last, high.start + 4, 'latin1');
+    }
+    return out;
+  }
+  // Several leaves: keep each leaf's key range by ranking the numbers in their own order.
+  const ids = allIds.sort();
   const ranks = new Map(ids.map((id, index) => [id, String(index + 1).padStart(8, '0')]));
   for (const { id, position } of tokens) out.write(ranks.get(id)!, position, 'latin1');
   return out;
+}
+
+/**
+ * Rename the keys of a one-leaf name tree by `ranks` and sort its pairs by the new key. Each pair's
+ * text (key string, then the value up to the next key) is moved as a whole; the whitespace between
+ * pairs stays where it was, so the array keeps its length. Also rewrites the leaf's /Limits.
+ */
+function reorderLeaf(out: Buffer, source: string, names: Value, ranks: Map<string, string>): void {
+  if (names.kind !== 'array') return;
+  const keys = names.items.filter((_, index) => index % 2 === 0);
+  if (keys.some((key) => key.kind !== 'string')) return;
+  const starts = keys.map((key) => (key as { start: number }).start - 1);
+  const close = source.indexOf(']', (keys.at(-1) as { end: number }).end);
+  const pairs = starts.map((start, index) => {
+    const raw = source.slice(start, index + 1 < starts.length ? starts[index + 1] : close);
+    const core = raw.replace(/[\x00\t\n\f\r ]+$/, '');
+    const id = NODE_ID.exec(source.slice(start + 1, (keys[index] as { end: number }).end))?.[1];
+    return { start, core, gap: raw.slice(core.length), rank: id ? ranks.get(id) : undefined };
+  });
+  if (pairs.some((pair) => !pair.rank)) return;
+  const sorted = [...pairs].sort((a, b) => a.rank!.localeCompare(b.rank!));
+  let at = starts[0]!;
+  sorted.forEach((pair, index) => {
+    const text = `(node${pair.rank})${pair.core.slice(14)}`;
+    out.write(text, at, 'latin1');
+    at += text.length + pairs[index]!.gap.length;
+  });
 }

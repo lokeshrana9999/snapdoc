@@ -379,7 +379,7 @@ describe('label measurement in Chromium', () => {
 
 describe('export route and cache', () => {
   it('serves a repeat export from the cache with identical bytes, keyed by the renderer version', async () => {
-    expect(PLAYWRIGHT_RENDERER_VERSION).toMatch(/\+print-4$/);
+    expect(PLAYWRIGHT_RENDERER_VERSION).toMatch(/\+print-5$/);
     expect(renderer.version).toBe(PLAYWRIGHT_RENDERER_VERSION);
     env = await makeEnv({ renderer: new PlaywrightRenderer() });
     // The export reads the document file, so the seeded document becomes the flow test document.
@@ -424,6 +424,6 @@ describe('export route and cache', () => {
     ) as [{ meta_json: string }];
     const meta = ExportMetaSchema.parse(JSON.parse(metaJson));
     expect(cold.cacheKey).toBe(exportCacheKey(manifest, PLAYWRIGHT_RENDERER_VERSION, undefined, meta));
-    expect(cold.cacheKey).not.toBe(exportCacheKey(manifest, PLAYWRIGHT_RENDERER_VERSION.replace(/\+print-4$/, '+print-3'), undefined, meta));
+    expect(cold.cacheKey).not.toBe(exportCacheKey(manifest, PLAYWRIGHT_RENDERER_VERSION.replace(/\+print-5$/, '+print-4'), undefined, meta));
   });
 });
