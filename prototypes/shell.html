@@ -1,0 +1,111 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shooting the Milky Way · snapdoc</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f6f0;color:#191d2a;font:14px "Segoe UI",Arial,sans-serif;--blue:#4c5d44;--muted:#66655f;--line:#e3e5eb}button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 9px;white-space:nowrap;font-weight:500}button:hover{background:#e9ecf3}button:focus-visible{outline:2px solid var(--blue)}svg.icon{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}header,.bar,.row{display:flex;align-items:center}header{position:sticky;top:0;height:66px;background:white;border-bottom:1px solid var(--line);padding:0 2.2vw;gap:12px;z-index:6;font-size:13px}strong.brand{display:flex;align-items:center;gap:8px;letter-spacing:-1px;font-size:22px;margin-right:10px}header>i,.bar>i{height:20px;width:1px;background:var(--line)}.muted{color:var(--muted)}.grow{flex:1}.primary{background:var(--blue);color:white;box-shadow:0 2px 4px #243bc322;padding:10px 15px}.primary:hover{background:#354b33}.ai{color:#6842d7;background:#f1edff}.ai:hover{background:#e7e0ff}.layout{display:grid;grid-template-columns:minmax(182px,1fr) minmax(0,824px) minmax(248px,1.21fr);gap:clamp(18px,2.3vw,42px);max-width:1530px;margin:26px auto;padding:0 2.2vw;align-items:start}
+nav{position:sticky;top:108px;padding-top:14px}small{font:600 11px/1.5 "Segoe UI",sans-serif;letter-spacing:1.55px;color:var(--muted)}nav .row{padding:0 10px;margin-bottom:14px}nav a{display:flex;gap:11px;color:#585f71;text-decoration:none;padding:11px 10px;align-items:baseline;border-radius:8px;font-size:13px;margin:3px 0}nav a:hover{background:#eaedf2}nav a.on{background:#e3efd2;color:#354b33;font-weight:600}nav span,.mono{font:11px Consolas,monospace;letter-spacing:.6px}nav span{opacity:.75}nav footer{border-top:1px solid #dee1e9;margin:21px 10px;padding-top:18px;color:var(--muted);font-size:12px;line-height:2}kbd{font:12px Consolas,monospace;background:white;border:1px solid #dfe1e7;border-bottom-width:2px;padding:1px 5px;border-radius:4px}
+main{background:white;box-shadow:0 4px 18px #22295408,0 1px 3px #2229540d;border:1px solid #dfe2e9;border-radius:16px;min-width:0}.bar{position:sticky;top:66px;z-index:4;background:white;border-radius:16px 16px 0 0;padding:10px 2%;gap:2px;color:#363c4d;border-bottom:1px solid var(--line);overflow:auto;scrollbar-width:none}.bar button{height:34px;min-width:30px;padding:6px;font-size:13px}.bar i{margin:0 6px;flex:none}.bar .ai{padding:7px 11px}.bar button.active{background:#e3efd2;color:var(--blue)}
+#sky{display:block;width:100%;aspect-ratio:3.85;overflow:hidden;background:#101943}article{padding:4% 8% 12%;font:17px/1.72 "Segoe UI",Arial,sans-serif;color:#363d50;outline:0;overflow-wrap:anywhere}article>*{scroll-margin-top:141px}article small{color:var(--blue);display:flex;align-items:center;gap:11px}article small:before{content:"";width:28px;border-top:2px solid}h1,h2{font-family:Georgia,"Times New Roman",serif;color:#14192b;line-height:1.09;margin:14px 0;letter-spacing:-.045em}h1{font-size:clamp(37px,4.15vw,64px);font-weight:500}h2{font-size:33px;margin:28px 0 12px;font-weight:600;letter-spacing:-.035em}p{margin:10px 0 20px}.deck{font:italic 21px/1.48 Georgia,serif;color:#62687b}.by{gap:10px;font:13px "Segoe UI",Arial,sans-serif;padding:3px 0 20px;border-bottom:1px solid var(--line)}.by b{font-weight:600}.by svg{border-radius:50%}mark{background:#f0ebff;color:inherit;border-bottom:2px solid #a78afb;padding:1px 0;cursor:pointer}blockquote{border-left:3px solid var(--blue);background:#f4f7ff;padding:16px 20px;margin:20px 0}aside{position:relative;min-width:0}#card{position:absolute;top:0;width:100%;border:1px solid #d9cefb;border-radius:15px;background:linear-gradient(#f2efff,white 92px);padding:17px;box-shadow:0 8px 25px #4531950d,0 2px 3px #45319508;font-size:14px;line-height:1.48}#card:before{content:"";position:absolute;right:100%;top:159px;width:calc(2.3vw + 12px);border-top:1px dashed #a58ae9}#card:after{content:"";position:absolute;right:calc(100% + 2.3vw + 9px);top:156px;width:7px;height:7px;background:#8962ec;border-radius:100%}#card .row{gap:7px;color:#663dcd;font-weight:600}#card p{margin:10px 0 14px}#card button{font-size:13px}#card .primary{background:#6840d9;padding:8px 13px}#card .primary:hover{background:#5330b6}#card footer{display:flex;gap:5px;align-items:center}#card small{font-size:10px;letter-spacing:1px}del{color:#9b5263;background:#fff0f2}ins{color:#087257;background:#dcf7ed;text-decoration:none}
+#menu{position:fixed;width:min(312px,95vw);max-height:min(372px,56vh);overflow:auto;background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 42px #141f4926;padding:7px;z-index:9}#menu input{width:100%;padding:10px;border:none;border-bottom:1px solid var(--line);outline:none;margin-bottom:6px}#menu button{display:flex;width:100%;justify-content:flex-start;text-align:left;gap:11px}#menu button.active{background:#edf1ff;color:#2648da}#menu em{display:grid;place-items:center;width:34px;height:34px;background:white;border:1px solid var(--line);border-radius:8px}#menu sub{display:block;font-size:12px;color:var(--muted);margin-top:2px}#toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#1a2139;color:white;padding:12px 19px;border-radius:10px;z-index:10} [hidden]{display:none!important}
+@media(max-width:1120px){.layout{grid-template-columns:1fr 248px}nav{display:none}nav.open{display:block;position:fixed;background:white;left:12px;top:70px;z-index:7;box-shadow:0 7px 36px #19264326;border-radius:12px;padding:14px}header{gap:6px}.folder{display:none}}
+@media(max-width:820px){.layout{display:block;margin:12px auto}aside{position:fixed;right:12px;bottom:12px;width:min(320px,92vw);z-index:5}#card{position:relative}#card:before,#card:after,.crumb,header>i,header .muted{display:none}article{padding:7%;font-size:16px}header{height:56px}.bar{top:56px}strong.brand{font-size:19px;margin:0}h1{font-size:clamp(32px,7vw,52px)}.deck{font-size:18px}#card{padding:13px;font:14px/1.45 "Segoe UI",sans-serif;margin:14px 0}#card p{font-size:15px;margin:7px 0}#card footer{display:flex;align-items:center}}
+@media print{header,aside,nav,.bar,#toast,#menu{display:none!important}.layout{display:block;margin:0;padding:0}main{border:0;box-shadow:none}mark{border:0;background:none}body{background:white}}
+button:focus-visible,a:focus-visible{outline:2px solid #304fed;outline-offset:2px}#accept{background:#6142ce} @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important}}</style>
+<header><strong class="brand"><svg width="30" height="32" viewBox="0 0 30 32"><path fill="#4c5d44" d="M1 11Q1 8 4 6L17 0v8L9 12l12 6-8 4L1 16Z"/><path fill="#4c5d44" d="M29 21q0 3-3 5l-13 6v-8l8-4L9 14l8-4 12 6Z"/><path fill="#a6bf83" d="M21 2l8 4-8 4z"/></svg>snapdoc</strong><i></i><button id="toggle" title="Toggle outline" data-icon="panel"></button><span class="muted folder">Field guides　 / </span><b class="crumb" id="name">Shooting the Milky Way</b><span class="grow"></span><span class="row muted" style="gap:6px" id="status"></span><i></i><button id="review" class="ai" data-icon="spark">Review</button><button class="primary" onclick="window.print()" data-icon="export">Export PDF</button></header>
+<div class="layout"><nav><div class="row"><small>OUTLINE</small><div class="grow"></div><span data-icon="list"></span></div><div id="links"></div><footer><div id="stats"></div>Type <kbd>/</kbd> for commands</footer></nav>
+<main><div class="bar" id="bar"></div>
+<svg id="sky" viewBox="0 0 1200 312" role="img" aria-label="A glowing tent beneath the Milky Way in the mountains">
+<defs>
+<linearGradient id="night" x2="0" y2="1"><stop stop-color="#070e32"/><stop offset=".45" stop-color="#203a90"/><stop offset=".72" stop-color="#6879db"/><stop offset=".9" stop-color="#f59f95"/><stop offset="1" stop-color="#ffca83"/></linearGradient>
+<radialGradient id="mist"><stop stop-color="#b2ccff" stop-opacity=".65"/><stop offset="1" stop-color="#7764ff" stop-opacity="0"/></radialGradient>
+<filter id="grain"><feTurbulence baseFrequency=".71" numOctaves="3" stitchTiles="stitch"/></filter>
+</defs><path fill="url(#night)" d="M0 0H1200V312H0z"/><ellipse cx="544" cy="135" rx="512" ry="114" transform="rotate(-29 544 135)" fill="url(#mist)"/>
+<g id="scene"></g><path filter="url(#grain)" opacity=".17" d="M0 0H1200V312H0z"/>
+</svg>
+<article contenteditable="true" spellcheck="false" id="doc">
+<small>FIELD GUIDE　 /　 № 04</small>
+<h1>Shooting the Milky Way</h1>
+<p class="deck">How to find a dark sky, set up your camera, and bring a little of the universe home.</p>
+<div class="row by" contenteditable="false"><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" fill="#ffc293"/><path fill="#282036" d="M4 26Q2 2 16 3T28 28Z"/><path fill="#ce714b" d="M11 12q7 0 9-5l4 8-2 1q1 5-4 5v5h-6Z"/><path fill="#414ae5" d="M3 32q0-9 9-10 5 5 7 0 8 2 9 10"/><circle cx="19" cy="13" r="1"/></svg><b>Mira Shah</b><span class="muted">·　Aug 12, 2026</span></div>
+<h2>Find a dark sky</h2>
+<p>Start with a map of light pollution. <mark id="target">It’s a good idea to look for a place where there isn’t a lot of light from nearby towns.</mark> Even a small town can wash out the galactic core if it sits directly under your shot.</p>
+<blockquote>Face your camera toward the darkest part of the horizon. The glow behind you matters less than the glow in the frame.</blockquote>
+<h2>Time your trip</h2>
+<p>Look for a moonless stretch between the end of evening twilight and the first light of dawn. Check when the core will clear the ridge. In the northern hemisphere, late summer often puts it in view soon after dark.</p>
+<h2>Pack the essentials</h2>
+<p>Bring a wide, fast lens, a sturdy tripod and a spare battery. Pack a red headlamp so you can read the camera controls without losing your night vision.</p>
+<h2>Dial in the exposure</h2>
+<p>With a 20 mm lens on a full-frame camera, try 10 seconds at f/2.8 and ISO 3200. Zoom in on the brightest stars. If they look like tiny dashes, shorten the exposure.</p>
+<h2>Focus on a star</h2>
+<p>Switch to manual focus. Magnify a bright star in live view and turn the focus ring slowly until the star is a pinpoint. Take a test frame, then check the corners too.</p>
+<h2>Bring out the detail</h2>
+<p>Start with the white balance. Pull back the orange glow on the horizon and gently lift the midtones along the dust lanes. Leave a little darkness between the stars.</p>
+</article></main>
+<aside><section id="card"><div class="row"><span data-icon="spark"></span>AI review<span class="grow"></span><button title="Hide review" id="hide" data-icon="x"></button></div><small>MAKE IT CONCISE</small><p id="suggestion">Choose a spot <ins>far from the glow of nearby towns.</ins></p><footer><button class="primary" data-icon="check" id="accept">Accept</button><button id="dismiss">Dismiss</button><span class="grow"></span><button id="retry" data-icon="retry" title="Try another phrasing"></button></footer></section></aside></div>
+<div id="menu" hidden><input placeholder="Search commands…" aria-label="Search commands"><div id="items"></div></div><div id="toast" hidden role="status"></div>
+<script>
+const $=s=>document.querySelector(s), doc=$('#doc'),card=$('#card'),menu=$('#menu'),input=$('#menu input')
+const paths={flow:'M8 3h8v6H8z M12 9v4M5 16v-3h14v3M2 16h6v5H2z M16 16h6v5h-6z',panel:'M3 4h18v16H3z M9 4v16',list:'M8 6h13M8 12h9M8 18h11M3 6h.2M3 12h.2M3 18h.2',spark:'M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4Z M19 1v7M15.5 4.5h7',export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',check:'M4 12l5 5L20 6',x:'M6 6l12 12M18 6 6 18',retry:'M20 10a8 8 0 1 0 0 5 M20 4v6h-6',undo:'M4 10h10a6 6 0 0 1 0 12M9 5l-5 5 5 5',redo:'M20 10H10a6 6 0 0 0 0 12M15 5l5 5-5 5',bold:'M6 4h8a4 4 0 0 1 0 8H6zm0 8h9a4 4 0 0 1 0 8H6z',italic:'M10 4h10M4 20h10M15 4 9 20',underline:'M6 4v7a6 6 0 0 0 12 0V4M4 21h16',strike:'M18 7C17 1 5 2 6 8l2 3M3 12h18M17 14C21 21 7 23 5 17',quote:'M4 6h6v7l-5 5 2-5H4zM14 6h6v7l-5 5 2-5h-3z',link:'M10 14l4-4M8 11l-3 3a4 4 0 0 0 6 6l3-3M16 13l3-3a4 4 0 0 0-6-6l-3 3',plus:'M12 4v16M4 12h16',down:'M6 9l6 6 6-6',heading:'M4 5v14M15 5v14M4 12h11M18 14l2-1v6',type:'M4 7V4h16v3M12 4v16M8 20h8',line:'M3 12h18',cloud:'M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 1 5 5 0 0 1 0 10M9 16l3 3 6-7'}
+const icon=k=>'<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
+document.querySelectorAll('[data-icon]').forEach(b=>b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon)))
+let seed=77,r=()=>((seed=seed*16807%2147483647)/2147483647),art=''
+function star(x,y,a){art+='<circle fill="white" cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+a.toFixed(2)+'" opacity="'+(.25+r()*.75).toFixed(2)+'"/>'}
+for(let i=0;i<4200;i++){let x=r()*1200,y=i<1050?r()*300:437-x*.56+(r()+r()+r()-1.5)*93+16*Math.sin(x/56);if(y>0&&y<290)star(x,y,r()*(i<1050?1.65:1.04)+.22)}
+art+='<path stroke="#b6d5ff" stroke-opacity=".56" fill="none" d="M126 66L183 84 219 79 256 106 313 99 318 139 263 145 256 106"/>'
+for(let [x,y] of [[126,66],[183,84],[219,79],[256,106],[313,99],[318,139],[263,145],[682,51],[545,128],[1044,80]])art+='<path fill="white" transform="translate('+x+' '+y+')" d="M0-9 1.6-1.5 8 0 1.6 1.5 0 9-1.6 1.5-8 0-1.6-1.5Z"/>'
+art+='<path fill="#fff0c9" d="M910 42a31 31 0 1 0 43 37 35 35 0 1 1-43-37"/>'
+function range(points,color,noise,trees=0){let d='M0 312',j=1;for(let x=0;x<=1200;x+=2){if(x>points[j][0])j++;let [a,b]=points[j-1],[c,e]=points[j],y=Math.round(b+(e-b)*(x-a)/(c-a)+noise*(r()+.6*Math.sin(x/7)+Math.sin(x/21)));d+='L'+x+' '+y;if(trees&&r()<.33){let h=trees*(.16+r()**3);for(let k=1;k<5;k++){let w=h*k*.034,t=y-h+h*k*.25;art+='<path fill="'+color+'" d="M'+(x-w)+' '+t+'h'+2*w+'l-'+w+' -'+h*.38+'Z"/>'}}}art+='<path fill="'+color+'" d="'+d+'L1200 312Z"/>'}
+range([[0,141],[180,227],[310,198],[374,221],[462,164],[505,199],[530,187],[628,238],[745,195],[790,220],[912,178],[986,219],[1200,124]],'#4657a9',6)
+range([[0,134],[92,171],[141,154],[269,215],[360,237],[464,207],[588,261],[683,227],[782,249],[922,213],[1000,164],[1040,182],[1142,113],[1200,140]],'#25377c',4)
+range([[0,167],[124,211],[200,213],[348,267],[511,239],[710,291],[952,233],[1200,171]],'#142451',3,27)
+range([[0,218],[165,264],[389,286],[623,310],[821,267],[977,260],[1200,211]],'#080f2a',2,0)
+art+='<ellipse cx="894" cy="251" rx="99" ry="62" fill="url(#mist)" opacity=".3"/><path fill="#ff843d" d="M837 269l44-45 39 5 31 36Z"/><path fill="#ffda74" d="M837 269l44-45 25 43Z"/><path fill="#a83e2c" d="M861 268l19-36-4 35Z"/><path fill="#080f2a" d="M817 269l150-6v20H817Z"/>'
+range([[0,200],[110,244],[260,293],[410,310],[740,330],[1010,285],[1200,191]],'#070d22',3,81)
+$('#scene').innerHTML=art
+const bar=$('#bar'),nav=$('nav'),layout=$('.layout'),target=$('#target')
+let saved,choice=0,commands=[],current=[],timer
+function toast(t){$('#toast').hidden=false;$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').hidden=true,2200)}
+function restore(){doc.focus({preventScroll:true});let s=getSelection();s.removeAllRanges();if(!saved||!doc.contains(saved.startContainer)){saved=document.createRange();saved.selectNodeContents($('#doc p:not(.deck)'));saved.collapse(false)}s.addRange(saved)}
+function run(k,v){restore();document.execCommand(k,false,v);sync()}
+document.addEventListener('selectionchange',()=>{let s=getSelection();if(s.rangeCount&&doc.contains(s.anchorNode)){saved=s.getRangeAt(0).cloneRange();bar.querySelectorAll('[data-cmd]').forEach(b=>b.classList.toggle('active',document.queryCommandState(b.dataset.cmd)))}})
+commands=[['heading','Heading','Add an outline section',()=>run('formatBlock','h2')],['type','Paragraph','Plain body text',()=>run('formatBlock','p')],['list','Bullet list','Group related points',()=>run('insertUnorderedList')],['flow','Flow diagram','Open interactive study',()=>window.open('flow.html','_blank','noopener')],['quote','Quote','Highlight a field note',()=>run('formatBlock','blockquote')],['line','Divider','Separate two passages',()=>run('insertHorizontalRule')],['spark','AI review','See the suggested edit',showReview]]
+function render(){current=commands.filter(c=>c[1].toLowerCase().includes(input.value.toLowerCase()));choice=0;$('#items').innerHTML=current.map(([i,t,d],j)=>'<button class="'+(j?'':'active')+'"><em>'+icon(i)+'</em><div>'+t+'<sub>'+d+'</sub></div></button>').join('')||'<p>　No matching commands</p>';$('#items').querySelectorAll('button').forEach((b,j)=>b.onclick=()=>pick(j))}
+function pick(j){if(current[j]){menu.hidden=true;current[j][3]()}}
+function openMenu(rect){input.value='';menu.hidden=false;render();menu.style.left=Math.max(6,Math.min(rect.left,innerWidth-menu.offsetWidth-10))+'px';menu.style.top=Math.max(8,rect.bottom+menu.offsetHeight+10<innerHeight?rect.bottom+6:rect.top-menu.offsetHeight-6)+'px';input.focus({preventScroll:true})}
+input.oninput=render
+input.onkeydown=e=>{if(e.key==='Escape'){menu.hidden=true;restore()}if(e.key==='Enter')pick(choice);if(e.key.startsWith('Arrow')&&current.length){e.preventDefault();choice=(choice+(e.key==='ArrowDown'?1:-1)+current.length)%current.length;Array.from($('#items').children).forEach((b,j)=>{b.classList.toggle('active',j===choice);if(j===choice)b.scrollIntoView({block:'nearest'})})}}
+document.addEventListener('pointerdown',e=>{if(!menu.contains(e.target))menu.hidden=true})
+doc.onkeydown=e=>{if(e.key==='/'&&!e.ctrlKey){e.preventDefault();saved=getSelection().getRangeAt(0).cloneRange();let rect=saved.getBoundingClientRect();openMenu(rect.height?rect:getSelection().anchorNode.parentElement.getBoundingClientRect())}}
+for(let key of 'undo redo | type | bold italic underline strike | list quote link | plus grow spark'.split(' ')){
+if(key==='|'||key==='grow'){bar.insertAdjacentHTML('beforeend',key==='|'?'<i></i>':'<span class="grow"></span>');continue}
+let b=document.createElement('button'),cmd=({strike:'strikeThrough',list:'insertUnorderedList'})[key]||key
+b.title=({type:'Text style',plus:'Insert block (/)',spark:'AI review'})[key]||key[0].toUpperCase()+key.slice(1)
+b.innerHTML=key==='type'?'Text '+icon('down'):icon(key)+(key==='spark'?' Ask AI':'')
+if(key==='spark')b.className='ai'
+if(['bold','italic','underline','strike','list'].includes(key))b.dataset.cmd=cmd
+b.onmousedown=e=>e.preventDefault()
+b.onclick=()=>{if(['type','plus'].includes(key))openMenu(b.getBoundingClientRect());else if(key==='spark')showReview();else if(key==='link'){let u=prompt('Enter a link','https://');if(/^https?:\/\//i.test(u))run('createLink',u)}else if(key==='quote')run('formatBlock','blockquote');else run(cmd)}
+bar.append(b)}
+const reviewSlot=document.querySelector("aside");card.contentEditable="false";function position(){if(innerWidth<=820&&target.isConnected)target.closest("p").after(card);else if(card.parentElement!==reviewSlot)reviewSlot.append(card);if(!card.hidden&&target.isConnected)card.style.top=innerWidth<=820?'0':Math.max(0,target.getBoundingClientRect().top-$('aside').getBoundingClientRect().top-152)+'px'}
+function active(){let n=0;heads.forEach((h,i)=>{if(h.getBoundingClientRect().top<innerHeight*.52)n=i});if(scrollY+innerHeight>=document.documentElement.scrollHeight-2)n=heads.length-1;Array.from($('#links').children).forEach((a,i)=>a.classList.toggle('on',n===i))}
+let heads=[]
+function sync(){
+heads=Array.from(doc.querySelectorAll('h2'));$('#links').replaceChildren();heads.forEach((h,i)=>{h.id='section'+i;let a=document.createElement('a');a.href='#'+h.id;a.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>';a.append(h.textContent);a.onclick=()=>nav.classList.remove('open');$('#links').append(a)})
+$('#name').textContent=$('#doc h1')?.textContent||'Untitled'
+let clone=doc.cloneNode(true);clone.querySelector('#card')?.remove();let n=clone.textContent.trim().split(/\s+/).length;$('#stats').textContent=n+' words · '+Math.ceil(n/210)+' min read'
+if(!target.isConnected)card.hidden=true
+position();active()}
+$('#toggle').onclick=()=>{if(innerWidth<=1120){nav.hidden=false;nav.classList.toggle('open')}else{nav.hidden=!nav.hidden;layout.style.gridTemplateColumns=nav.hidden?'minmax(0,824px) minmax(248px,300px)':'';layout.style.justifyContent='center'}position()}
+let alt=false,original=target.textContent
+function showReview(){if(!target.isConnected||target.textContent!==original)return toast('No pending suggestions');card.hidden=false;position();target.scrollIntoView({block:'center',behavior:'smooth'})}
+$('#retry').onclick=()=>{$('#suggestion').innerHTML=(alt=!alt)?'Find a spot <ins>away from town lights.</ins>':'Choose a spot <ins>far from the glow of nearby towns.</ins>'}
+$('#review').onclick=target.onclick=showReview
+$('#hide').onclick=()=>card.hidden=true
+function resolve(yes){if(yes&&target.textContent!==original){card.hidden=true;return toast('Text changed · suggestion expired')}target.replaceWith(yes?$('#suggestion').textContent:target.textContent);card.hidden=true;sync();toast(yes?'Edit accepted':'Suggestion dismissed')}
+$('#accept').onclick=()=>resolve(true);$('#dismiss').onclick=()=>resolve(false)
+$('#status').innerHTML=icon('cloud')+' Local draft'
+doc.oninput=()=>{if(target.textContent!==original)card.hidden=true;sync()}
+window.onresize=()=>{if(innerWidth<=1120){layout.style.gridTemplateColumns='';nav.hidden=false}position();active()}
+window.onscroll=active
+sync()
+</script></html>
+

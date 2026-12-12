@@ -1,0 +1,205 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account activation · Snapdoc</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#242437;font:14px Inter,"Segoe UI",sans-serif;background:#fdfdfc}header,nav,button,.row,footer,.bar{display:flex;align-items:center;gap:9px}header{height:60px;padding:0 4%;border-bottom:1px solid #ebeaf0;color:#777683;background:white}strong{color:#222235}i{display:inline-flex}svg{vertical-align:middle}button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;background:transparent;border:0;padding:8px 11px;border-radius:8px;font-weight:550;font-size:13px;white-space:nowrap}button:hover,.active{background:#eeebff;color:#593bd3}button:disabled{opacity:.35;cursor:default}.primary,.primary:hover{background:#6746eb;color:white;box-shadow:inset 0 1px #ffffff40,0 2px 4px #39298a22}.primary:hover{background:#5033cb}.push{margin-left:auto}main{width:min(960px,94%);margin:6vh auto}.copy{padding:0 3%}small{color:#7253de;font-weight:700;letter-spacing:1.6px;font-size:11px}h1{font-size:clamp(32px,4vw,46px);letter-spacing:-.047em;margin:10px 0}p{color:#626270;font-size:17px;line-height:1.6;margin:0 0 24px}section{border:1px solid #d8d6e7;border-radius:19px;background:white;box-shadow:0 12px 34px #33256709,0 2px 5px #33256706;overflow:hidden}nav{padding:13px 17px;border-bottom:1px solid #ebeaf2;flex-wrap:wrap;gap:4px}.badge{padding:8px;background:#eeeaff;color:#6946de;border-radius:9px;margin-right:6px}.divider{height:19px;border-left:1px solid #dedde7;margin:0 6px}#board{position:relative;background:radial-gradient(#dfddeb .85px,transparent 1px) center/17px 17px,#fafaff;overflow:auto}#map{display:block;width:100%;min-width:680px;touch-action:none;user-select:none}.node{cursor:grab;outline:none}.node:hover .card,.node:focus .card{stroke:#7853ee;stroke-width:2}.node:active{cursor:grabbing}.edge{cursor:pointer}.edge:hover .wire{stroke:#7949ff;stroke-width:3}.linking .node{cursor:crosshair}.bar{padding:5px 17px 12px;font-size:12px;color:#727284;background:#fafaff;min-height:48px;flex-wrap:wrap}.bar button{background:white;border:1px solid #dfdeec;color:#5540b7;padding:6px 10px}.bar button:hover{border-color:#7853ee}.bar .choice{background:#6847ed;color:white}footer{border-top:1px solid #e6e3f4;padding:14px 16px;background:linear-gradient(110deg,#f5f2ff,#fff)}select{font:inherit;font-weight:600;color:#6242d3;border:0;background:transparent;cursor:pointer}input{min-width:0;border:0;outline:none;background:none;flex:1;padding:9px}footer:focus-within{box-shadow:inset 0 0 0 2px #9a82fb}#source{padding:16px;background:#f8f8fe}textarea{width:100%;height:288px;resize:vertical;background:white;line-height:1.65;font-family:Consolas,monospace;padding:14px;border:1px solid #dfddef;border-radius:10px}#edit{position:absolute;background:white;border:2px solid #7151ee;border-radius:8px;width:160px;transform:translate(-50%,-50%);text-align:center;z-index:4}#review{padding:14px;flex-wrap:wrap;background:#f4f1ff;color:#563cc7}.muted{color:#858394;font-size:12px}.logo{background:#6848ed;padding:7px;border-radius:9px;color:white}h2{font-size:23px;letter-spacing:-.6px;margin:30px 0 8px}[hidden]{display:none!important}@media(max-width:680px){header .muted,nav strong,.divider{display:none}footer{flex-wrap:wrap}footer input{order:-1;flex-basis:100%}main{margin-top:25px}nav{padding:9px}button{padding:7px}}
+body{background:#f8f6f0;color:#191d2a}header{height:66px;padding:0 2.2vw}.brand{display:flex;align-items:center;gap:8px;font-size:22px;letter-spacing:-1px}h1,h2{font-family:Georgia,serif;letter-spacing:-.04em}h1{font-size:clamp(36px,4vw,56px);font-weight:500}main small{color:#4c5d44}section{background:white}button:focus-visible{outline:2px solid #304fed}#tools button:first-child{color:#354b33;background:#e3efd2} @media(max-width:680px){nav{flex-wrap:wrap}.bar{flex-wrap:wrap;height:auto}#review{gap:6px}#board{overflow:auto}#map{min-width:650px}}</style>
+<header><strong class="brand"><svg width="30" height="32" viewBox="0 0 30 32"><path fill="#4c5d44" d="M1 11Q1 8 4 6L17 0v8L9 12l12 6-8 4L1 16Z"/><path fill="#4c5d44" d="M29 21q0 3-3 5l-13 6v-8l8-4L9 14l8-4 12 6Z"/><path fill="#a6bf83" d="M21 2l8 4-8 4z"/></svg>snapdoc</strong><span class="divider"></span>Product <i data-i="right"></i> Onboarding <span class="push muted">Local prototype</span></header>
+<main><div class="copy"><small>01 &nbsp; / &nbsp; USER JOURNEY</small><h1>Account activation</h1><p>New members verify their email before entering the workspace. An expired link should always give them a way back in.</p></div>
+<section>
+<nav><i class="badge" data-i="flow"></i><strong>Verification flow</strong><button class="push" id="undo" title="Undo" aria-label="Undo"><i data-i="undo"></i></button><span class="divider"></span><button id="add"><i data-i="plus"></i>Step</button><button id="connect"><i data-i="link"></i>Connect</button><button id="code"><i data-i="code"></i>Source</button></nav>
+<div id="board"><svg id="map" viewBox="0 0 940 320" xmlns="http://www.w3.org/2000/svg"></svg><input id="edit" hidden aria-label="Label"></div>
+<div id="source" hidden><textarea id="raw" spellcheck="false" aria-label="Flow source"></textarea><div class="row"><span id="status"></span><button class="push" id="cancel">Cancel</button><button class="primary" id="apply">Apply source</button></div></div>
+<div class="bar" id="tools"></div>
+<footer id="ask"><i data-i="star" style="color:#6846e9"></i><select id="mode" aria-label="AI action"><option>Change</option><option>Generate</option></select><input id="promptBox" aria-label="Diagram prompt" value="Add a welcome tour after activation"><button id="go" class="primary">Preview <i data-i="arrow"></i></button></footer>
+<div class="row" id="review" hidden><i data-i="star"></i><strong id="summary"></strong><button id="before" class="push">Hold for original</button><button id="reject">Discard</button><button id="accept" class="primary"><i data-i="check"></i>Accept</button></div>
+</section>
+<div class="copy"><h2>When a link expires</h2><p>Keep the email address in place. Offer a fresh link in one click, then return the member to the same verification step.</p></div></main>
+<script>
+const $=id=>document.getElementById(id),icons={
+doc:'M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6 M9 17h4',right:'M9 6l6 6-6 6',flow:'M8 3h8v6H8z M12 9v4M5 16v-3h14v3M2 16h6v5H2z M16 16h6v5h-6z',undo:'M8 4L3 9l5 5M3 9h11a6 6 0 010 12h-3',plus:'M12 5v14M5 12h14',link:'M3 16h5v5H3z M16 3h5v5h-5z M6 16V8q0-2 2-2h8',code:'M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16',star:'M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3Z M19 2v6M16 5h6',arrow:'M4 12h16M14 6l6 6-6 6',check:'M4 12l5 5L20 6',play:'M6 4l13 8-13 8z',person:'M15 8a4 4 0 11-8 0 4 4 0 118 0M3 21q0-7 8-7t8 7 M20 8v6M17 11h6',mail:'M2 5h20v14H2z M2 6l10 8L22 6',decision:'M12 2l10 10-10 10L2 12z M12 8v5m0 3v.2',retry:'M4 5v6h6M4 11a8 8 0 111 6',step:'M4 4h16v16H4zM8 12h8'}
+function icon(k){return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[k]+'"/></svg>'}
+document.querySelectorAll('[data-i]').forEach(i=>i.innerHTML=icon(i.dataset.i))
+const initial=`a 110 102 person Sign up
+b 345 102 mail Send link
+c 580 102 decision Link valid?
+d 815 102 check Activate
+e 580 248 retry Resend link
+
+a -> b
+b -> c
+c -> d Yes
+c -> e Expired
+e -> b`
+function parse(s){
+let n=[],e=[]
+for(let line of s.trim().split('\n')){
+if(!line.trim())continue
+let [id,x,y,k,...r]=line.trim().split(/\s+/)
+if(x==='->'){e.push({a:id,b:y,l:[k,...r].join(' ')});continue}
+if(!/^\w+$/.test(id)||n.some(v=>v.id===id)||!(+x>=85&&+x<=855&&+y>=35&&+y<=285)||!['person','mail','decision','check','retry','step'].includes(k)||!r.length)throw Error('Use unique ID, x (85–855), y (35–285), type and label')
+n.push({id,x:+x,y:+y,k,l:r.join(' ')})
+}
+if(!n.length||e.some(v=>v.a===v.b||![v.a,v.b].every(id=>n.some(t=>t.id===id))))throw Error('Check steps and edge endpoints')
+return {n,e}
+}
+const serialize=g=>g.n.map(v=>[v.id,v.x,v.y,v.k,v.l].join(' ')).join('\n')+'\n\n'+g.e.map(v=>(v.a+' -> '+v.b+' '+v.l).trim()).join('\n')
+const esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+let g=parse(initial),historyStack=[],draft,sel,link=false,run,drag,editing,original=false,moving=false
+const mapEl=$('map'),copy=structuredClone,find=(g,id)=>g.n.find(v=>v.id===id)
+function reset(){sel=run=null;link=moving=false;$('edit').hidden=true}
+function commit(next){historyStack.push(g);g=next;reset();draw()}
+function path(a,b){
+let dx=b.x-a.x,dy=b.y-a.y,s=Math.sign(dx),t=Math.sign(dy)
+if(Math.abs(dx)>170&&Math.abs(dy)>75)return 'M'+(a.x+s*81)+' '+a.y+' H'+(b.x-s*16)+' q'+s*16+' 0 '+s*16+' '+t*16+' V'+(b.y-t*34)
+if(Math.abs(dx)/165>Math.abs(dy)/60)return 'M'+(a.x+s*81)+' '+a.y+' C'+[(a.x+b.x)/2,a.y,(a.x+b.x)/2,b.y,b.x-s*86,b.y].join(' ')
+return 'M'+a.x+' '+(a.y+t*29)+' C'+[a.x,(a.y+b.y)/2,b.x,(a.y+b.y)/2,b.x,b.y-t*34].join(' ')
+}
+function draw(){
+let h=original?g:draft||g
+mapEl.classList.toggle('linking',link)
+let html='<defs><marker id="tip" markerWidth="7" markerHeight="8" refX="5" refY="4" orient="auto"><path d="M1 1L5 4L1 7" fill="none" stroke="#85849f" stroke-width="1.3"/></marker></defs>'
+h.e.forEach(({a,b,l},i)=>{
+let u=find(h,a),v=find(h,b),d=path(u,v),x=(u.x+v.x)/2,y=(u.y+v.y)/2,w=Math.max(36,l.length*7+14)
+html+='<g class="edge" data-edge="'+i+'"><path stroke="transparent" stroke-width="16" fill="none" d="'+d+'"/><path class="wire" id="w'+i+'" d="'+d+'" stroke="#9897af" fill="none" stroke-width="1.8" marker-end="url(#tip)"/>'
+if(l)html+='<g transform="translate('+x+' '+y+')"><rect x="'+(-w/2)+'" y="-11" width="'+w+'" height="22" rx="11" fill="'+(l==='Yes'?'#daf6ea':'#ffeadb')+'"/><text y="4" font-size="12" font-weight="600" text-anchor="middle" fill="'+(l==='Yes'?'#137558':'#a75522')+'">'+esc(l)+'</text></g>'
+html+='</g>'
+})
+for(let v of h.n){
+let {x,y,k,id,l}=v,focus=sel===id||run===id,changed=draft&&!original&&JSON.stringify(find(g,id))!==JSON.stringify(v)
+let [color,bg]=({decision:['#ac6207','#ffedc7'],check:['#097d63','#ccf6e7'],retry:['#bc5424','#ffe6d9'],mail:['#355dd6','#e1ebff']})[k]||['#6844dc','#ece6ff']
+html+='<g class="node" data-id="'+id+'" tabindex="0" transform="translate('+x+' '+y+')"><title>'+esc(l)+'</title>'
+if(focus||changed)html+='<rect x="-86" y="-34" width="172" height="68" rx="18" fill="'+(changed?'#bff4de':'#ded6ff')+'"/>'
+html+='<rect class="card" x="-81" y="-29" width="162" height="58" rx="14" style="filter:drop-shadow(0px 3px 3px #2720580c)" fill="'+(k==='decision'?'#fffbef':k==='check'?'#effdf7':'white')+'" stroke="'+(focus?'#6846ef':changed?'#12a477':k==='decision'?'#e9c375':k==='check'?'#83d9bc':'#ceccdf')+'" stroke-width="1.5"/><rect x="-69" y="-16" width="32" height="32" rx="10" fill="'+bg+'"/><g transform="translate(-62 -9)" color="'+color+'">'+icon(k)+'</g><text x="-27" y="5" fill="#27263b" font-weight="600" font-size="14" '+(l.length>13?'textLength="98" lengthAdjust="spacingAndGlyphs"':'')+'>'+esc(l)+'</text></g>'
+}
+mapEl.innerHTML=html
+controls()
+}
+function controls(){
+let busy=!!draft||!$('source').hidden
+for(let b of document.querySelectorAll('nav button'))b.disabled=busy
+$('undo').disabled=busy||!historyStack.length
+$('connect').classList.toggle('active',link)
+$('ask').hidden=busy;$('review').hidden=!draft
+let t=$('tools');t.hidden=!$('source').hidden;t.innerHTML=''
+function btn(label,fn,cls=''){let b=document.createElement('button');b.textContent=label;b.className=cls;b.onclick=fn;t.append(b);return b}
+if(draft){t.textContent=original?'Original diagram':'Preview · Changed steps glow mint';return}
+if(run){
+btn('Stop',()=>{reset();draw()})
+let out=g.e.filter(e=>e.a===run)
+t.append(moving?'Following path…':find(g,run).l+(out.length?' →':' · Finished'))
+if(!moving)for(let e of out)btn(e.l||find(g,e.b).l,()=>travel(e),'choice')
+return
+}
+if(link){t.append(sel?'Pick the destination step':'Pick the first step');btn('Cancel',()=>{reset();draw()});return}
+let b=btn('Walk the flow',()=>{reset();run=g.n[0].id;draw();advance()})
+b.innerHTML=icon('play')+'Walk the flow'
+if(sel){btn('Rename',()=>rename(find(g,sel)));btn('Remove',()=>{if(g.n.length>1)commit({n:g.n.filter(v=>v.id!==sel),e:g.e.filter(v=>v.a!==sel&&v.b!==sel)})})}
+else t.append('Drag to move · Double-click a step or arrow to rename')
+let count=document.createElement('span');count.className='push';count.textContent=g.n.length+' steps';t.append(count)
+}
+function advance(){let out=g.e.filter(e=>e.a===run);if(out.length===1&&!out[0].l)travel(out[0])}
+function travel(e){
+moving=true;controls()
+let p=$('w'+g.e.indexOf(e)),dot=document.createElementNS(mapEl.namespaceURI,'circle')
+dot.setAttribute('r',7);dot.setAttribute('fill','#7242ff');dot.setAttribute('stroke','white');mapEl.append(dot)
+let start=performance.now()
+function tick(now){
+if(!dot.isConnected)return
+let t=Math.min(1,(now-start)/850),q=p.getPointAtLength(t*p.getTotalLength())
+dot.setAttribute('cx',q.x);dot.setAttribute('cy',q.y)
+if(t<1)requestAnimationFrame(tick)
+else{run=e.b;moving=false;draw();advance()}
+}
+requestAnimationFrame(tick)
+}
+function rename(v){
+let el=$('edit'),a=v.id?v:find(g,v.a),b=v.id?v:find(g,v.b)
+editing=v;el.value=v.l;el.hidden=false;el.style.left=(a.x+b.x)/1880*mapEl.clientWidth+'px';el.style.top=(a.y+b.y)/640*mapEl.clientHeight+'px';el.focus();el.select()
+}
+$('edit').onblur=()=>{
+let el=$('edit'),l=el.value.trim();if(el.hidden)return
+el.hidden=true
+if((l||!editing.id)&&l!==editing.l){let h=copy(g);(editing.id?find(h,editing.id):h.e[g.e.indexOf(editing)]).l=l;commit(h)}
+}
+$('edit').onkeydown=e=>{if(e.key==='Enter')e.target.blur();if(e.key==='Escape')e.target.hidden=true}
+function point(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(mapEl.getScreenCTM().inverse())}
+let lastTap
+mapEl.onpointerdown=e=>{
+if(draft||run||e.button)return
+let id=e.target.closest('.node')?.dataset.id
+if(!id){if(!e.target.closest('.edge')){reset();draw()}return}
+if(link){
+if(!sel){sel=id;draw();return}
+if(sel!==id&&!g.e.some(v=>v.a===sel&&v.b===id)){let h=copy(g);h.e.push({a:sel,b:id,l:''});commit(h)}else{reset();draw()}
+return
+}
+if(lastTap?.id===id&&performance.now()-lastTap.time<450&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<6){lastTap=null;e.preventDefault();rename(find(g,id));return}
+lastTap={id,time:performance.now(),x:e.clientX,y:e.clientY}
+sel=id;let v=find(g,id),p=point(e)
+drag={v,old:copy(g),dx:v.x-p.x,dy:v.y-p.y}
+mapEl.setPointerCapture(e.pointerId);draw()
+}
+mapEl.onpointermove=e=>{
+if(!drag)return
+let p=point(e),{v,dx,dy}=drag
+v.x=Math.min(855,Math.max(85,Math.round(p.x+dx)));v.y=Math.min(285,Math.max(35,Math.round(p.y+dy)));draw()
+}
+mapEl.onpointerup=mapEl.onpointercancel=()=>{if(drag&&serialize(g)!==serialize(drag.old))historyStack.push(drag.old);drag=null;controls()}
+mapEl.ondblclick=e=>{
+if(draft||run)return
+let edge=e.target.closest('.edge')
+if(edge)rename(g.e[+edge.dataset.edge]);
+}
+mapEl.onkeydown=e=>{if(e.key==='Enter'&&!draft&&!run&&e.target.dataset.id)rename(find(g,e.target.dataset.id))}
+$('connect').onclick=()=>{run=null;link=!link;draw()}
+$('undo').onclick=()=>{g=historyStack.pop();reset();draw()}
+function append(h,l,from,k='step'){
+let i=1;while(find(h,'s'+i))i++
+let spots=[248,102,174,36].flatMap(y=>[815,580,345,110].map(x=>({x,y})))
+let pos=spots.find(p=>h.n.every(v=>Math.abs(v.x-p.x)>170||Math.abs(v.y-p.y)>66))
+if(!pos)throw Error('Make space for another step first.')
+let id='s'+i;h.n.push({...pos,id,k,l});if(from)h.e.push({a:from,b:id,l:''});return id
+}
+$('add').onclick=()=>{try{let h=copy(g),id=append(h,'New step',sel);commit(h);sel=id;draw();rename(find(g,id))}catch(e){$('tools').textContent=e.message}}
+$('code').onclick=()=>{reset();$('board').hidden=true;$('source').hidden=false;$('raw').value=serialize(g);$('status').textContent='id   x   y   type   label   ·   from -> to   label';controls()}
+$('cancel').onclick=()=>{$('board').hidden=false;$('source').hidden=true;draw()}
+$('apply').onclick=()=>{try{let h=parse($('raw').value);$('cancel').click();commit(h)}catch(e){$('status').textContent=e.message}}
+$('mode').onchange=()=>{$('promptBox').value=$('mode').selectedIndex?'Order received → Pack order → Ship → Delivered':'Add a welcome tour after activation'}
+function generate(p){
+if(/signup|sign up|verification/i.test(p)&&!p.includes('→'))return parse(initial)
+let labels=p.replace(/^(create|generate|show) (a )?(flow for )?/i,'').split(/\s*(?:→|->|,|\bthen\b)\s*/i).filter(Boolean)
+if(labels.length===1)labels=['Start',labels[0],'Done']
+if(labels.length>8)throw Error('Try up to eight steps separated by arrows.')
+return {n:labels.map((l,i)=>({id:'s'+i,x:110+235*(i<4?i:7-i),y:i<4?102:248,k:i===labels.length-1?'check':l.endsWith('?')?'decision':'step',l})),e:labels.slice(1).map((_,i)=>({a:'s'+i,b:'s'+(i+1),l:''}))}
+}
+$('go').onclick=()=>{
+let p=$('promptBox').value.trim();if(!p)return
+try{
+let h=copy(g),msg
+if($('mode').selectedIndex){h=generate(p);msg='Replace with '+h.n.length+' steps'}
+else{
+let match=p.match(/^(?:rename|change) (.+?) to (.+)$/i)
+let lookup=s=>h.n.find(v=>v.l.toLowerCase()===s.toLowerCase())
+if(match){let v=lookup(match[1]);if(!v)throw Error('Use the exact step name.');v.l=match[2];msg='Rename to '+v.l}
+else{
+let [label,after]=p.replace(/^(?:add|insert|include) (?:an? )?/i,'').split(/ after /i)
+label=label[0].toUpperCase()+label.slice(1)
+let from=after?lookup(/^activation$/i.test(after)?'Activate':after):find(h,sel)||h.n.find(v=>!h.e.some(e=>e.a===v.id))||h.n.at(-1)
+if(!from)throw Error('Use an existing step name after “after”.')
+let out=h.e.filter(e=>e.a===from.id),id=append(h,label,from.id)
+if(out.length===1)out[0].a=id
+msg='Add '+label+' after '+from.l
+}}
+reset();draft=h;$('summary').textContent=msg;draw()
+}catch(e){$('tools').textContent=e.message}
+}
+$('promptBox').onkeydown=e=>{if(e.key==='Enter')$('go').click()}
+$('before').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);original=true;draw()}
+$('before').onlostpointercapture=()=>{original=false;draw()}
+$('reject').onclick=()=>{draft=null;original=false;draw()}
+$('accept').onclick=()=>{let h=draft;draft=null;original=false;commit(h)}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(draft)$('reject').click();else $('cancel').click();reset();draw()}})
+draw()
+</script></html>
+

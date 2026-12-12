@@ -1,0 +1,55 @@
+﻿<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Process map · Snapdoc</title><link rel="stylesheet" href="base.css"><script src="sample.js"></script><script src="icons.js"></script><script src="scene.js"></script>
+<style>
+main{width:min(1080px,94vw);margin:45px auto}.canvas{background:radial-gradient(#dce5e2 .8px,transparent .9px) 0 0/18px 18px,white;margin:22px 0 16px;overflow:hidden}.canvas>.row{padding:14px 20px;background:white;border-bottom:1px solid var(--line)}#board{padding:30px 3%;overflow:auto;touch-action:none}#board svg{display:block;min-width:690px;width:100%}[data-id]{cursor:grab}[data-id]:hover rect{stroke:#695aca}#controls{padding:16px;background:white;border-top:1px solid var(--line)}#source{height:420px;font:14px/1.6 Consolas,monospace}#review{padding:18px;background:#f0edff}#prompt{padding:12px}#prompt input{border:none}#status{color:var(--green)}@media(max-width:740px){main{margin:22px auto}#board{touch-action:auto}input{flex-basis:140px}}
+</style><body><header><a href="editor.html"><i data-i="back"></i> Editor</a><span class="wide muted">/　 SSO onboarding　 /</span><b>Process map</b><button class="push" onclick="undo()"><i data-i="undo"></i>Undo</button><a class="primary wide" href="pdf.html">PDF preview</a></header>
+<main><div class="row"><h1>SSO rollout</h1><button class="push soft" id="generate"><i data-i="map"></i>Generate from steps</button><button class="primary" id="play"><i data-i="play"></i>Walkthrough</button></div><small>Linked to 3 steps　 ·　 Markdown block</small>
+<section class="card canvas"><div class="row"><button id="visual" class="on">Visual</button><button id="code"><i data-i="source"></i>Source</button><button class="push" id="add"><i data-i="plus"></i>Add node</button><button id="connect">Connect</button></div><div id="board"></div><div id="raw" hidden><textarea id="source" spellcheck="false"></textarea><button class="primary" id="apply">Apply source</button><span id="error"></span></div>
+<div id="controls" class="row"></div><div id="review" hidden class="row"></div></section>
+<div class="row card" id="prompt"><i data-i="ai"></i><input aria-label="Map instruction" id="ask" placeholder="Change this map… e.g. add an IT review before enforcement"><button class="ai" id="change">Change map</button><button id="new">Generate from prompt</button></div></main>
+<script>
+let g=graph(),selected='metadata',stack=[],pending,link,drag,walk,frame,preview=false
+const board=$('#board'),controls=$('#controls'),review=$('#review'),ask=$('#ask'),node=()=>g.nodes.find(n=>n.id===selected)
+function render(){
+ board.innerHTML=scene(pending&&!preview?pending:g,selected)
+ controls.innerHTML=walk?'<b id="status">'+esc(node().label)+'</b><span>'+esc(steps.find(s=>s.id===selected)?.title||'Follow the pilot decision')+'</span><button class="push" onclick="stop()">Stop</button>':link?'<span>Select a destination for '+esc(node().label)+'</span><button onclick="stop()">Cancel</button>':'<small>Node label</small><input id="label" maxlength="24" value="'+esc(node()?.label||'')+'"><button onclick="rename()">Rename</button><small class="wide">Drag to move　 ·　 Arrow keys to nudge</small>'
+ $('#connect').classList.toggle('on',!!link)
+ all('#add,#connect,#generate,#change,#new,#play,#code,#controls input,#controls button').forEach(b=>b.disabled=!!pending||board.hidden||!!walk&&b.id!=='')
+}
+function stop(){clearInterval(walk);walk=link=pending=null;preview=false;review.hidden=true;render()}
+function commit(next){clearInterval(walk);stack.push(g);g=next;if(!node())selected=g.nodes[0].id;stop();show(board)}
+function undo(){if(board.hidden)return;if(pending)return stop();if(stack.length){g=stack.pop();selected=g.nodes[0].id;stop()}else notify('No earlier edits')}
+function rename(){let v=$('#label').value.trim();if(v){let n=structuredClone(g);n.nodes.find(k=>k.id===selected).label=v;commit(n)}}
+function add(n,label='New step'){
+ for(let i=0;i<12;i++){let x=100+i%4*200,y=80+160*Math.floor(i/4);if(!n.nodes.some(k=>k.x===x&&k.y===y)){let id='node'+i;while(n.nodes.some(k=>k.id===id))id+='a';n.nodes.push({id,label,kind:'step',x,y});return id}}
+}
+$('#add').onclick=()=>{let n=structuredClone(g),id=add(n);if(id){selected=id;commit(n);$('#label').select()}else notify('All cells occupied')}
+$('#connect').onclick=()=>{stop();link=selected;render()}
+board.addEventListener('pointermove',e=>{
+ if(!link)return
+ let svg=$('#board svg'),wire=$('#ghost'),p=point(e)
+ if(!wire){wire=document.createElementNS(svg.namespaceURI,'path');wire.id='ghost';wire.style='pointer-events:none;stroke:#6454cf;stroke-width:2;stroke-dasharray:5 4';svg.append(wire)}
+ wire.setAttribute('d','M'+node().x+' '+node().y+' L'+p.x+' '+p.y)
+})
+function choose(id){if(link){if(id!==link&&!g.edges.some(e=>e.from===link&&e.to===id))commit({...g,edges:[...g.edges,{from:link,to:id}]});else stop()}else{selected=id;render()}}
+function point(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform($('#board svg').getScreenCTM().inverse())}
+board.onpointerdown=e=>{let id=e.target.closest('[data-id]')?.dataset.id;if(!id||pending||walk)return;if(link)return choose(id);choose(id);board.setPointerCapture(e.pointerId);drag=point(e)}
+board.onpointermove=e=>{if(!drag)return;let p=point(e),n=node();cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(drag)$('#board [data-id="'+selected+'"]').setAttribute('transform','translate('+(n.x+p.x-drag.x)+' '+(n.y+p.y-drag.y)+')')})}
+function move(x,y){if(x<100||x>700||y<80||y>400||g.nodes.some(n=>n.x===x&&n.y===y))return render();let n=structuredClone(g);Object.assign(n.nodes.find(k=>k.id===selected),{x,y});commit(n)}
+board.onpointerup=e=>{if(drag){let p=point(e),n=node(),d=drag;drag=null;move(n.x+200*Math.round((p.x-d.x)/200),n.y+160*Math.round((p.y-d.y)/160))}}
+board.onpointercancel=()=>{drag=null;render()}
+onkeydown=e=>{if(e.key==='Escape'){drag=null;stop()}let id=e.target.dataset.id;if(!id||pending||walk)return;let k=e.key;if(k==='Enter')choose(id);else if(k.startsWith('Arrow')){e.preventDefault();selected=id;move(node().x+200*((k==='ArrowRight')-(k==='ArrowLeft')),node().y+160*((k==='ArrowDown')-(k==='ArrowUp')))}else return;$('#board [data-id="'+id+'"]').focus()}
+const fence=String.fromCharCode(96).repeat(3)
+$('#code').onclick=()=>{stop();$('#source').value=fence+'snapdoc-flow\n'+JSON.stringify(g,null,2)+'\n'+fence;$('#raw').hidden=false;board.hidden=controls.hidden=true;$('#code').className='on';$('#visual').className='';render()}
+$('#visual').onclick=()=>{$('#raw').hidden=true;board.hidden=controls.hidden=false;$('#code').className='';$('#visual').className='on';render()}
+$('#apply').onclick=()=>{try{let lines=$('#source').value.trim().split('\n');if(lines.shift()!==fence+'snapdoc-flow'||lines.pop()!==fence)throw Error();let n=JSON.parse(lines.join('\n')),ids=new Set(n.nodes.map(k=>k.id));if(n.v!==1||!ids.size||ids.size!==n.nodes.length||ids.size>12||!n.nodes.every(k=>/^[a-z][a-z0-9_]*$/.test(k.id)&&typeof k.label==='string'&&k.label.trim()&&k.label.length<=32&&[100,300,500,700].includes(k.x)&&[80,240,400].includes(k.y))||!n.edges.every(e=>ids.has(e.from)&&ids.has(e.to)))throw Error();$('#error').textContent='';$('#visual').click();commit(n)}catch{$('#error').textContent=' Check fence, JSON, IDs and grid positions.'}}
+function propose(n){
+ pending=n;preview=false;render();review.hidden=false;review.innerHTML='<b>Proposed · '+n.nodes.length+' nodes · '+n.edges.length+' links</b><button class="push" id="compare">Original</button><button onclick="stop()">Discard</button><button class="primary" onclick="commit(pending)">Accept</button>';$('#compare').onclick=e=>{preview=!preview;e.target.textContent=preview?'Proposed':'Original';render()};show(review)
+ if(!reduced.matches)all('#board [data-id]').forEach((el,i)=>el.animate([{opacity:0},{opacity:1}],{duration:320,delay:75*i,fill:'backwards'}))
+}
+$('#generate').onclick=()=>propose(graph())
+$('#new').onclick=()=>{let labels=ask.value.split(/,|→|->| then /).map(s=>s.trim()).filter(Boolean);if(!labels.length)return notify('Separate steps with commas');let n={v:1,nodes:[],edges:[]},last;labels.slice(0,4).forEach(l=>{let id=add(n,l.slice(0,24));if(last)n.edges.push({from:last,to:id});last=id});propose(n)}
+$('#change').onclick=()=>{let n=structuredClone(g),id=add(n,ask.value.replace(/^add /i,'').split(' before ')[0].slice(0,24)||'IT review');if(!id)return notify('All cells occupied');let e=n.edges.find(e=>e.to==='live');if(e){let live=n.nodes.find(k=>k.id==='live');if(live.x===700&&live.y===240&&!n.nodes.some(k=>k.x===700&&k.y===400)){live.y=400;Object.assign(n.nodes.find(k=>k.id===id),{x:700,y:240})}e.to=id;n.edges.push({from:id,to:'live'})}else n.edges.push({from:selected,to:id});propose(n)}
+$('#play').onclick=()=>{stop();let i=0,route=[],k=g.nodes[0].id;while(k&&!route.includes(k)){route.push(k);k=g.edges.find(e=>e.from===k)?.to}function next(){if(i===route.length)return stop();selected=route[i++];render();show(controls)}walk=setInterval(next,1550);next()}
+render();if(location.search==='?walk')$('#play').click();if(location.search==='?generate')$('#generate').click()
+</script></body></html>
+

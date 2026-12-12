@@ -1,0 +1,133 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Orbit · Snapdoc</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192039;background:#faf9f6;font:14px Arial,sans-serif}header,nav,footer,.line{display:flex;align-items:center;gap:10px}header{padding:0 4%;height:54px;border-bottom:1px solid #dedfdc;color:#64687a;font-size:13px}header b{color:#171d32;font-size:17px;letter-spacing:-.6px}header svg{width:24px}.push{margin-left:auto}main{width:min(1040px,94%);margin:32px auto 70px}article{max-width:810px;margin:auto}small,.tag{font:600 11px monospace;letter-spacing:1.7px;color:#505bb1}h1,h2,p{font-family:Georgia,serif;font-weight:400}h1{letter-spacing:-2.6px;font-size:clamp(40px,5vw,65px);margin:7px 0}em{color:#4754b7}p{font-size:19px;line-height:1.5;margin:8px 0 22px;color:#535669}h2{font-size:29px;margin:27px 0 0}section{border-radius:20px;background:#0b1127;color:white;overflow:hidden;box-shadow:0 13px 28px -18px #07133280}nav,footer{padding:12px 20px;min-height:62px;flex-wrap:wrap}nav{border-bottom:1px solid #ffffff19}footer{border-top:1px solid #ffffff19;background:#131a34;color:#bdc7e4}button,input{font:600 13px Arial;border:none;border-radius:30px;background:#ffffff0e;color:inherit;padding:10px 16px;cursor:pointer;transition:background .16s,transform .16s}button:hover{background:#ffffff23}button:active{transform:scale(.96)}button:disabled{opacity:.35;cursor:default}button.primary{background:#c1ffde;color:#10283a}button.ai{background:#cbd1ff;color:#222759}button.primary:hover,button.ai:hover{background:white}:focus-visible{outline:3px solid #f7bd70;outline-offset:2px}.tag{color:#abb7ec}#scroll{overflow:auto;background:radial-gradient(ellipse at 49% 56%,#253367 0,#111b3a 50%,#090e22 100%)}#sky{display:block;width:100%;min-width:785px;user-select:none}.star{cursor:grab;touch-action:none;outline:none}.star:hover .halo,.star:focus-visible .halo,.selected .halo{stroke:#fff;stroke-width:2}.star:focus-visible .halo{stroke:#ffc484;stroke-width:4}.star text{paint-order:stroke;stroke:#101933;stroke-width:5;stroke-linejoin:round}.star:hover .orb{transform:scale(1.08)}.orb{transition:transform .2s}.ghost{opacity:.28}.new{filter:drop-shadow(0 0 8px #64ffd5)}#bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%}input{cursor:text;background:#080f25;width:170px}#live{font-size:13px}nav strong{font:20px Georgia} .line{gap:16px} @media(max-width:700px){header span,nav strong,.wide{display:none}main{margin-top:20px}article{padding:0 8px}nav,footer{padding:10px;gap:5px}button{padding:12px}p{font-size:17px}#sky{min-width:755px}.tag{letter-spacing:1px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(min-width:900px) and (max-height:860px){main{margin-top:16px}h1{font-size:48px}p{margin-bottom:13px;font-size:18px}header{height:45px}nav,footer{min-height:54px;padding-block:9px}body{zoom:.94}}
+@media(min-width:900px) and (max-height:755px){body{zoom:.88}}
+</style>
+<header><svg viewBox="0 0 24 24" fill="#4956bf"><path d="M1 6 15 1v12L1 18zM9 18l9-3V6l5-2v14L9 23z"/></svg><b>Snapdoc</b><span>　/　 Field notes　 /</span> Night shift.md <span class=push>✓　Local draft</span></header>
+<main><article><small>OBSERVATORY MANUAL　 /　 04</small><h1>When the sky <em>clears</em></h1><p>Give your eyes twenty minutes in the dark. Before you open the dome, check the western horizon. A thin veil of cloud can cost you an entire exposure.</p></article>
+<section><nav><span class=tag>FIG. 04</span><strong>Exposure sequence</strong><button id=undo class=push>↶ Undo</button><button id=build>✧ Generate</button><button class=primary id=walk>▷　Walk</button></nav>
+<div id=scroll><svg id=sky viewBox="0 0 1000 422" aria-label="Exposure sequence" xmlns="http://www.w3.org/2000/svg">
+<defs><radialGradient id=glow><stop stop-color="#92acff" stop-opacity=".48"/><stop offset="1" stop-color="#8faaff" stop-opacity="0"/></radialGradient><pattern id=hatch width="4" height="4" patternTransform="rotate(35)" patternUnits="userSpaceOnUse"><path stroke="#a6bbff" d="M0 0v4"/></pattern></defs>
+<g id=field></g><g id=guides></g><g id=tracks></g><g id=stars></g><g id=light></g></svg></div>
+<footer><div id=bar></div></footer></section>
+<article><h2>Waiting out the haze</h2><p>Keep the dome closed between checks. Log the time and the cloud cover so the next observer can pick up where you left off.</p></article></main>
+<script>
+const $=id=>document.getElementById(id),sky=$('sky'),bar=$('bar'),reduce=()=>matchMedia('(prefers-reduced-motion:reduce)').matches,
+sleep=ms=>new Promise(r=>setTimeout(r,ms)),copy=structuredClone
+let seed=13,rand=()=> (seed=seed*16807%2147483647)/2147483647
+function spark(x,y,r){return '<path transform="translate('+x+' '+y+') scale('+r+')" fill="currentColor" stroke="none" d="M0-1Q.07-.07.8 0Q.07.07 0 1Q-.07.07-.8 0Q-.07-.07 0-1"/>'}
+let dust=''
+for(let i=0;i<550;i++){let x=rand()*1000,y=rand()*422;dust+='<g color="#d9e1ff" opacity="'+(.17+rand()*.65)+'">'+(i%26?sDot(x,y,rand()*1.1+.2):spark(x,y,rand()*4+2))+'</g>'}
+function sDot(x,y,r){return '<circle fill="currentColor" cx="'+x+'" cy="'+y+'" r="'+r+'"/>'}
+$('field').innerHTML=dust+'<g transform="translate(620 110)" fill="none" stroke="#93aaff" opacity=".16">'+[85,128,192,260,365,460].map((r,i)=>'<circle r="'+r+'" stroke-dasharray="'+(i%2?'2 6':'none')+'"/>').join('')+Array.from({length:72},(_,i)=>'<path transform="rotate('+i*5+')" d="M0 250v'+(i%3?5:12)+'"/>').join('')+'</g>'
+const art=[
+'<path fill="url(#hatch)" d="M7-23A24 24 0 1 0 23 8Q-7 11 7-23Z"/>'+spark(16,-12,8)+spark(3,-3,4),
+'<path fill="url(#hatch)" d="M-25 15A25 25 0 0 1 25 15Z"/><path d="M-30 16h60M-23 21h46M-10 15Q-10-10 0-10Q10-10 10 15M0-16v-8M-27-9l-5-4M27-9l5-4"/>'+spark(0,-24,4),
+'<circle r="13" fill="url(#hatch)"/><path d="M-31 0Q0-36 31 0Q0 36-31 0Z"/>'+spark(0,0,11)+spark(0,-26,5)+spark(0,26,5),
+'<g transform="rotate(-27)"><path fill="url(#hatch)" d="M-19-7H20V7H-19Z"/><path d="M-29-4h10v8h-10ZM20-10h6v20h-6ZM12-7V7"/></g><path d="M0 8l-15 17M0 8v17M0 8l15 17"/>'+spark(-17,-17,7),
+'<circle r="23"/><path d="M0-17V0L12 7M0-29h-6h12M0-29v6"/><path fill="url(#hatch)" d="M0-17A17 17 0 0 1 15 8L0 0Z"/>',
+'<path fill="url(#hatch)" d="M-21 10a10 10 0 1 1 4-19a17 17 0 0 1 33 1a10 10 0 1 1 4 18Z"/><path d="M-19 16h31M-7 22h29"/>'+spark(22,-20,7),
+'<path d="M-21-18h42v37h-42ZM-15-24h30M-14-6h28M-14 1H7M-14 8H0"/>'+spark(17,15,12)]
+const init={cells:[0,1,2,3,5,6],names:['Nightfall','Check dome','Clear sky?','Expose','Wait 10 min','Cloud cover'],edges:[[0,1],[1,2],[2,3,'Yes'],[2,5,'No'],[5,4],[4,1,'Check again']]}
+let g=copy(init),past=[],mode='',sel=-1,preview,before=false,drag,token=0,visited=[],taken=[],loose,link=false,session=0
+const pos=c=>[125+250*(c%4),110+196*Math.floor(c/4)],graph=()=>preview&&!before?preview:g
+function route(a,b,h){
+let [x,y]=loose?.i===a?loose.p:pos(h.cells[a]),[u,v]=loose?.i===b?loose.p:pos(h.cells[b])
+let dx=u-x,dy=v-y,d=Math.hypot(dx,dy)||1,n=dx/d,m=dy/d,k=dy===0?(dx>0?-29:30):dx===0?(-78):32
+let X=x+n*54-m*k*.55,Y=y+m*54+n*k*.55,U=u-n*58-m*k*.55,V=v-m*58+n*k*.55
+if(!dx){X=x-m*k*.65;U=X;Y=y+m*22;V=v-m*26}let cx=(x+u)/2-m*k*1.55,cy=(y+v)/2+n*k*1.55
+return ['M'+X+' '+Y+' Q'+cx+' '+cy+' '+U+' '+V,U,V,Math.atan2(V-cy,U-cx)*180/Math.PI,(X+2*cx+U)/4,(Y+2*cy+V)/4]}
+function lines(){
+let h=graph()
+$('tracks').innerHTML=h.edges.map(([a,b,l],j)=>{
+let [d,x,y,r,u,v]=route(a,b,h),on=taken.includes(j)||mode==='walk'&&a===sel,extra=preview&&!before&&j>=g.edges.length,c=on||extra?'#9bffcf':'#acbfff'
+return '<g opacity="'+(mode==='walk'&&!on?.3:1)+'"><path id="e'+j+'" d="'+d+'" fill="none" stroke="'+c+'" stroke-width="'+(on?2.6:1.7)+'"/><path fill="'+c+'" transform="translate('+x+' '+y+') rotate('+r+')" d="M3 0l-12-5 3 5-3 5Z"/>'+(l?'<g transform="translate('+u+' '+v+')"><rect x="'+(-l.length*3.6-9)+'" y="-12" width="'+(l.length*7.2+18)+'" height="24" rx="12" fill="#182548" stroke="'+c+'" stroke-opacity=".45"/><text fill="'+c+'" text-anchor="middle" y="4" font-size="13">'+l+'</text></g>':'')+'</g>'}).join('')
+}
+function draw(){
+lines()
+let h=graph()
+$('stars').innerHTML=h.cells.map((c,i)=>{
+let active=sel===i,added=preview&&!before&&i>=g.cells.length,col=active||added?'#a1ffcf':i===2?'#ffce96':'#d4deff'
+return '<g class="star '+(active?'selected ':'')+(added?'new ':'')+(mode==='walk'&&!visited.includes(i)&&!h.edges.some(([a,b])=>a===sel&&b===i)?'ghost':'')+'" data-i="'+i+'" id="n'+i+'" role="button" tabindex="0" transform="translate('+pos(c)+')" color="'+col+'"><g class="orb"><circle r="85" fill="url(#glow)"/><circle class="halo" r="49" fill="#111d3a" stroke="currentColor" stroke-dasharray="'+(active?'none':'1 4')+'"/><circle r="43" fill="#192749" stroke="currentColor" stroke-opacity=".55"/><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+art[i]+'</g>'+spark(0,-49,active?10:5)+'</g><text text-anchor="middle" fill="currentColor" y="76" font-family="Georgia" font-size="21"></text></g>'}).join('')
+h.names.forEach((s,i)=>$('n'+i).lastChild.textContent=s)
+controls()
+}
+function btn(s,fn,cls=''){let b=document.createElement('button');b.textContent=s;b.onclick=fn;b.className=cls;bar.append(b);return b}
+function controls(msg){
+bar.innerHTML='<span role="status" id="live"></span><span class="push"></span>'
+let say=s=>$('live').textContent=msg||s
+$('undo').disabled=!past.length||!!mode;$('build').disabled=$('walk').disabled=!!mode
+if(mode==='generate'){say('Plotting the exposure sequence…');btn('Cancel',reset);return}
+if(mode==='review'){say('+ Add a stop & log branch at Cloud cover');btn(before?'Show proposal':'Show original',()=>{before=!before;draw();reveal(before?5:6);bar.querySelector('button').focus()});btn('Discard',reset);btn('Accept',()=>commit(preview),'primary');return}
+if(mode==='walk'){
+say(visited.map(i=>g.names[i]).slice(-4).join('  ›  '))
+if(taken.length)btn('← Back',()=>{taken.pop();visited.pop();sel=visited.at(-1);draw();reveal(sel)})
+g.edges.forEach(([a,b,l],j)=>{if(a===sel)btn(l||g.names[b],()=>travel(j),'primary')})
+btn('Finish',reset);return}
+if(link){say('Pick a destination from '+g.names[sel]);btn('Cancel',reset);return}
+if(sel>=0){say(g.names[sel]);btn('Rename',rename);btn('Connect',()=>{link=true;controls()});btn('Done',reset)}
+else{say(g.names.length===6?'✧　AI suggestion　 ·　 Add a stop & log branch for cloudy nights':'Drag a star to move it　 ·　 Select to connect');if(g.names.length===6)btn('Preview change　↗',suggest,'ai')}
+}
+function clear(){token++;drag=loose=preview=null;before=link=false;mode='';sel=-1;taken=[];visited=[];$('light').replaceChildren();$('guides').replaceChildren();sky.getAnimations({subtree:true}).forEach(a=>a.cancel())}
+function reset(){clear();draw()}
+function commit(h){past.push(g);g=h;reset()}
+$('undo').onclick=()=>{if(past.length){g=past.pop();reset()}}
+function reveal(i){let el=$('scroll'),x=pos(graph().cells[i])[0]*sky.clientWidth/1000;if(x<el.scrollLeft+85||x>el.scrollLeft+el.clientWidth-85)el.scrollTo({left:x-el.clientWidth/2,behavior:reduce()?'instant':'smooth'})}
+function bloom(i,delay=0){if(!reduce())$('n'+i).firstChild.animate([{opacity:0,transform:'scale(.35)'},{opacity:1,transform:'scale(1.14)',offset:.72},{transform:'scale(1)'}],{duration:480,delay,fill:'backwards',easing:'ease-out'})}
+function ink(j,delay=0){let p=$('e'+j),d=p.getTotalLength();if(!reduce()){p.style.strokeDasharray=d;p.animate([{strokeDashoffset:d},{strokeDashoffset:0}],{duration:390,delay,fill:'backwards'});for(let el of [...p.parentNode.children].slice(1))el.animate([{opacity:0},{opacity:1}],{duration:180,delay:delay+265,fill:'backwards'})}}
+function suggest(){if(mode)return;clear();preview=copy(g);preview.names.push('Log conditions');preview.cells.push([7,4,6,5,3,2,1,0].find(c=>!g.cells.includes(c)));preview.edges.push([5,6,'Stop']);mode='review';draw();reveal(6);ink(g.edges.length);bloom(6,240)}
+$('build').onclick=async()=>{clear();let t=token;mode='generate';preview=copy(init);draw();$('scroll').scrollLeft=0
+if(!reduce()){[0,1,2,3,5,4].forEach((i,j)=>{bloom(i,j*290);$('n'+i).lastChild.animate([{opacity:0},{opacity:1}],{duration:240,delay:j*290+180,fill:'backwards'})});init.edges.forEach((_,j)=>ink(j,160+j*290));await sleep(2050)}
+if(t===token){mode='replace';controls();bar.innerHTML='<span>Replace with the six-step field guide?</span><span class=push></span>';btn('Discard',reset);btn('Use sequence',()=>commit(preview),'primary')}}
+$('walk').onclick=()=>{clear();mode='walk';sel=0;visited=[0];draw();reveal(0);bloom(0);bar.querySelector('.primary')?.focus({preventScroll:true})}
+async function travel(j){if(mode!=='walk')return;
+let t=++token,p=$('e'+j),dest=g.edges[j][1];mode='flight';bar.innerHTML='<span>Following the route…</span><span class=push></span>';btn('Stop',reset)
+let d=p.getTotalLength(),start=performance.now()
+while(!reduce()&&performance.now()-start<600){
+if(token!==t)return
+let f=Math.min(1,(performance.now()-start)/600)
+$('light').innerHTML=Array.from({length:11},(_,i)=>{let {x,y}=p.getPointAtLength(d*Math.max(0,f-i*.018));return '<g color="#a1ffcf" opacity="'+(1-i/11)+'">'+(i?sDot(x,y,4-i*.3):spark(x,y,13))+'</g>'}).join('')
+await new Promise(requestAnimationFrame)}
+if(t!==token)return
+$('light').replaceChildren();mode='walk';sel=dest;visited.push(sel);taken.push(j);draw();reveal(sel);bloom(sel);bar.querySelector('.primary,button:last-child')?.focus({preventScroll:true})
+}
+function rename(){if(sel<0||mode)return;mode='rename';controls();bar.innerHTML='<input aria-label="Step name" maxlength=16>';let input=bar.firstChild;input.value=g.names[sel];input.select();function save(){if(input.value.trim()){let h=copy(g);h.names[sel]=input.value.trim();commit(h)}}btn('Save',save,'primary');btn('Cancel',reset);input.onkeydown=e=>{if(e.key==='Enter')save()}}
+function pick(i){
+if(mode==='walk'){let j=g.edges.findIndex(([a,b])=>a===sel&&b===i);if(j>=0)travel(j);else controls('Choose a connected destination');return}
+if(mode)return
+if(link){if(i===sel||g.edges.some(([a,b])=>a===sel&&b===i)){controls('Choose a different, unlinked star');return}let h=copy(g);h.edges.push([sel,i]);commit(h);return}
+sel=i;draw()}
+const point=e=>{let p=new DOMPoint(e.clientX,e.clientY).matrixTransform(sky.getScreenCTM().inverse());return [p.x,p.y]}
+function move(i,c){if(c<0||c>7||g.cells.includes(c)){draw();controls('That place is occupied or outside the chart');bloom(i);return}let h=copy(g);h.cells[i]=c;commit(h);sel=i;draw();bloom(i)}
+sky.addEventListener('touchstart',e=>{if(!mode&&e.target.closest('.star')&&e.touches.length===1)e.preventDefault()},{passive:false})
+sky.onpointerdown=e=>{let n=e.target.closest('.star');if(!n||!e.isPrimary||e.button)return;let i=+n.dataset.i;if(mode||link){pick(i);return}drag={i,start:point(e),id:e.pointerId};sky.setPointerCapture(e.pointerId)}
+sky.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;let {i,start}=drag,[x,y]=point(e),[a,b]=pos(g.cells[i]);x+=a-start[0];y+=b-start[1];if(!loose&&Math.hypot(x-a,y-b)<6)return
+let c=Math.max(0,Math.min(3,Math.round((x-125)/250)))+(y>208?4:0),[u,v]=pos(c)
+loose={i,p:[Math.abs(x-u)<15?u:x,Math.abs(y-v)<15?v:y],c};$('n'+i).setAttribute('transform','translate('+loose.p+')');lines()
+$('guides').innerHTML='<path stroke="'+(g.cells.includes(c)&&g.cells[i]!==c?'#ff907a':'#9bffcf')+'" stroke-dasharray="4 5" d="M0 '+v+'h1000M'+u+' 0v422"/><circle cx="'+u+'" cy="'+v+'" r="52" stroke="#fff" fill="none"/>'}
+sky.onpointerup=e=>{if(!drag||drag.id!==e.pointerId)return;let {i}=drag,c=loose?.c;drag=loose=null;$('guides').replaceChildren();if(c!=null&&c!==g.cells[i])move(i,c);else pick(i)}
+sky.onpointercancel=()=>{if(drag)reset()}
+sky.ondblclick=e=>{if(e.target.closest('.star'))rename()}
+sky.onkeydown=e=>{let i=+e.target.dataset.i;if(!Number.isInteger(i))return
+if(e.key==='Enter'||e.key===' '){e.preventDefault();if(sel===i&&!mode&&!link)rename();else pick(i);$('n'+i)?.focus()}
+let d={ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4}[e.key];if(d&&!mode){e.preventDefault();let c=g.cells[i]+d;if(Math.abs(d)===4||Math.floor(c/4)===Math.floor(g.cells[i]/4))move(i,c);$('n'+i).focus()}}
+document.onkeydown=e=>{if(e.key==='Escape'){session++;reset()}}
+window.onblur=()=>{if(drag)reset()}
+draw()
+async function shift(id){
+let [x,y]=pos(5);drag={i:4,start:[x,y],id:-1}
+for(let i=1;i<=22;i++){if(session!==id||!drag)return;let p=new DOMPoint(x-125*(1-Math.cos(i*Math.PI/22)),y-30*Math.sin(i*Math.PI/22)).matrixTransform(sky.getScreenCTM());sky.onpointermove({pointerId:-1,clientX:p.x,clientY:p.y});if(!reduce())await sleep(24)}
+if(id===session)sky.onpointerup({pointerId:-1})
+}
+window.demo=async function(){
+let id=++session;g=copy(init);past=[];reset()
+const click=s=>[...bar.querySelectorAll('button')].find(b=>b.textContent===s)?.click()
+for(let [ms,fn] of [[350,()=>$('build').click()],[2450,()=>click('Use sequence')],[400,()=>shift(id)],[670,()=>$('undo').click()],[500,()=>$('walk').click()],[530,()=>travel(0)],[900,()=>travel(1)],[1050,()=>travel(3)],[940,()=>travel(4)],[970,()=>travel(5)],[1000,reset],[430,suggest],[1250,()=>click('Show original')],[740,()=>click('Show proposal')],[940,()=>click('Accept')],[620,()=>{}]]){await sleep(ms);if(session!==id)return;await fn()}}
+function interrupt(){session++;if(drag?.id===-1)reset()}document.addEventListener('pointerdown',interrupt,true);document.addEventListener('keydown',interrupt,true)
+</script></html>
+
+
+
+
+

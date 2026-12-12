@@ -1,0 +1,141 @@
+﻿<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Snapdoc · Pressroom</title>
+<style>
+*{box-sizing:border-box}body{--ink:#1d1c18;--paper:#faf7ec;--red:#e83b12;--yellow:#ffcd34;--white:#fffdf6;--rule:#c9c5b9;--pop:3px 3px 0 var(--ink);background:var(--paper);color:var(--ink);font:15px Inter,Arial,sans-serif;margin:0}
+:focus-visible{outline:3px solid #3053ee;outline-offset:3px}::selection{background:#ffe399;color:#171614}
+[hidden]{display:none!important}button,input,textarea,select,.btn{font:inherit;color:inherit;border:1.4px solid var(--ink);background:var(--white);border-radius:4px;padding:8px 12px;min-height:36px;min-width:0}
+button,.btn,a{cursor:pointer;text-decoration:none;color:inherit}button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:13px;font-weight:650;white-space:nowrap;transition:transform .13s}
+button:hover:not(:disabled),.btn:hover{background:#ffe29b;color:var(--ink);box-shadow:2px 2px var(--ink)}button:active:not(:disabled),.btn:active{transform:translate(2px,2px) scale(.97);box-shadow:none}
+button:disabled{opacity:.45;cursor:default}.dark{background:var(--ink);color:var(--white)}.hot,[aria-pressed=true]{background:var(--yellow);color:var(--ink);box-shadow:2px 2px var(--ink)}.flat{background:none;border-color:transparent}
+header,.row,nav{display:flex;align-items:center;gap:10px}header{height:68px;border-bottom:1.5px solid;padding:0 3.2%;position:sticky;top:0;background:var(--paper);z-index:8}.brand{display:flex;align-items:center;gap:8px;font-size:24px;font-weight:850;letter-spacing:-1.55px}.brand svg{width:32px;height:32px}.grow{flex:1}.crumb{border-left:1px solid var(--rule);padding-left:20px;margin-left:10px;font-size:13px}
+small,.mono{font: bold 11px/1.5 'Courier New',monospace;letter-spacing:1px;text-transform:uppercase}.red{color:#b82e0b}
+h1,h2,h3,p{margin:0}h1,h2{font-weight:850;letter-spacing:-.065em;line-height:.96}h1{font-size:clamp(38px,5vw,78px)}h2{font-size:32px}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+.panel,dialog{background:var(--white);border:1.5px solid var(--ink);box-shadow:var(--pop);padding:18px;border-radius:6px}
+dialog{color:inherit;max-width:min(94vw,480px);width:100%}dialog::backdrop{background:#19171160}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:12px 18px;z-index:20;border-radius:5px;width:max-content;max-width:92vw;font-size:14px}#toast button{margin-left:16px;color:var(--ink)}
+.enter,dialog[open]{animation:enter .22s cubic-bezier(.2,.8,.2,1)}@keyframes enter{from{opacity:0;transform:translateY(7px)}}
+@media(max-width:800px){header{height:58px;gap:6px}.crumb,.wide{display:none}.brand{font-size:19px}.brand svg{width:24px}button,.btn{padding:7px 9px}h2{font-size:27px}.row,nav{gap:6px;flex-wrap:wrap}}
+@media(pointer:coarse){button,.btn{min-height:44px}}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+@media print{header,nav,button,#toast,.noprint{display:none!important}body{background:white}}
+</style>
+<header><a class=brand href="shell.html"><svg viewBox="0 0 32 32" aria-hidden=true><path fill="#ed4015" d="M2 8 16 1v8L9 13l14 7-8 4L2 17z"/><path fill="currentColor" d="M30 24 16 31v-7l7-4-14-7 8-4 13 7z"/></svg>snapdoc</a><span class=crumb>Studio &nbsp; / &nbsp; <b>Night Express.md</b></span><span class=grow></span><small id=status role=status>✓ Local draft</small><button class=flat id=hist data-i=history>History</button><button class=dark id=export data-i=export>Export PDF</button></header>
+<div id=toast hidden role=status></div>
+<script>
+const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)],wait=t=>new Promise(r=>setTimeout(r,t)),reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function move(el,frames,duration=240,delay=0){if(!el||reduced.matches)return;return el.animate(frames,{duration,delay,fill:'backwards',easing:'cubic-bezier(.2,.8,.2,1)'})}
+function pop(el){return move(el,[{opacity:0,transform:'translateY(7px)'},{opacity:1,transform:'translateY(0)'}],180)}
+reduced.onchange=()=>{if(reduced.matches)document.getAnimations().forEach(a=>a.cancel())}
+let timer
+function toast(msg,undo){let t=$('toast');clearTimeout(timer);t.textContent=msg;t.hidden=false;move(t,[{opacity:0},{opacity:1}]);if(undo){let b=document.createElement('button');b.textContent='Undo';b.onclick=()=>{t.hidden=true;undo()};t.append(b)}else timer=setTimeout(()=>t.hidden=true,3200)}
+const paths={flow:'M8 3h8v6H8z M12 9v4M5 16v-3h14v3M2 16h6v5H2z M16 16h6v5h-6z',panel:'M3 4h18v16H3z M9 4v16',list:'M8 6h13M8 12h9M8 18h11M3 6h.2M3 12h.2M3 18h.2',spark:'M10 4Q11 13 19 14Q11 15 10 23Q9 15 1 14Q9 13 10 4Z M19 1v7M15.5 4.5h7',export:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',check:'M4 12l5 5L20 6',x:'M6 6l12 12M18 6 6 18',retry:'M20 10a8 8 0 1 0 0 5 M20 4v6h-6',undo:'M4 10h10a6 6 0 0 1 0 12M9 5l-5 5 5 5',redo:'M20 10H10a6 6 0 0 0 0 12M15 5l5 5-5 5',bold:'M6 4h8a4 4 0 0 1 0 8H6zm0 8h9a4 4 0 0 1 0 8H6z',italic:'M10 4h10M4 20h10M15 4 9 20',underline:'M6 4v7a6 6 0 0 0 12 0V4M4 21h16',strike:'M18 7C17 1 5 2 6 8l2 3M3 12h18M17 14C21 21 7 23 5 17',quote:'M4 6h6v7l-5 5 2-5H4zM14 6h6v7l-5 5 2-5h-3z',link:'M10 14l4-4M8 11l-3 3a4 4 0 0 0 6 6l3-3M16 13l3-3a4 4 0 0 0-6-6l-3 3',plus:'M12 4v16M4 12h16',down:'M6 9l6 6 6-6',heading:'M4 5v14M15 5v14M4 12h11M18 14l2-1v6',type:'M4 7V4h16v3M12 4v16M8 20h8',line:'M3 12h18',cloud:'M6 18a5 5 0 0 1-1-10 7 7 0 0 1 13 1 5 5 0 0 1 0 10M9 16l3 3 6-7',history:'M3 12a9 9 0 1 0 2-6L3 9m0-6v6h6m3-2v6l4 2',play:'M6 4v16l13-8z',up:'M4 14l8-8 8 8',image:'M3 4h18v16H3z M3 17l6-6 7 7m-4-4 4-4 5 5M8 8h.1',scan:'M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M2 12h20'}
+function icons(){all('[data-i]').forEach(b=>{b.insertAdjacentHTML('afterbegin','<svg class=ico aria-hidden=true viewBox="0 0 24 24"><path d="'+paths[b.dataset.i]+'"/></svg>');b.removeAttribute('data-i')})}
+</script><style>
+main{max-width:1200px;margin:44px auto;display:grid;grid-template-columns:34% 1fr;gap:8%;padding:0 3%}
+aside{position:sticky;top:95px;align-self:start}figure{margin:0;position:relative;background:#fffdf6;padding:13px;border:1.5px solid;box-shadow:4px 4px;transform:rotate(-2deg)}figure .btn{position:absolute;top:24px;right:22px}
+#index{margin-top:35px}#index button{width:100%;justify-content:start;border:none;border-radius:0;border-top:1px solid var(--rule);padding-left:0;background:none;font-size:14px}
+#index button[aria-current=true]{color:#ae2b0b}#index button[aria-current=true]:after{content:'→';margin-left:auto}
+nav{position:sticky;top:67px;padding:7px 0;background:var(--paper);border-block:1px solid;gap:3px;z-index:3}
+nav button{padding:7px 9px}article{min-width:0}h1{font-size:clamp(54px,6.8vw,103px);margin:20px 0;line-height:.88;letter-spacing:-.078em}h1 span{color:var(--red)}
+.deck,p{font:20px/1.5 Georgia,serif}.deck{font-size:22px;max-width:510px;margin:24px 0 30px}
+section{padding:28px 0 22px;border-top:1px solid;scroll-margin-top:125px;position:relative}
+h2{display:flex;align-items:center;gap:14px;margin-bottom:16px}h2 small{background:var(--yellow);border:1px solid;padding:6px 7px}
+.grip{position:absolute;right:0;top:23px;display:flex}.grip button{padding:6px;min-width:31px}
+p:empty:before{content:'Start typing or press /';color:#766f65}p{margin-bottom:15px}p:focus{outline:2px solid #315fed;outline-offset:4px}
+mark{background:#ffe591;border-bottom:2px solid var(--red)}#review{position:absolute;top:22%;left:2%;width:99%;transform:rotate(1deg);box-shadow:5px 5px;z-index:4}
+#review p{font-size:21px;margin:20px 0}#menu,#float,#queue{position:fixed;z-index:10}#menu{width:min(320px,95vw);padding:9px}#menu input,#menu button{width:100%}#menu button{justify-content:start;border:0;margin-top:5px}#float{padding:4px}#queue{right:3%;top:66px;width:min(340px,94vw)}#history{margin:0 0 0 auto;height:100dvh;max-height:none;padding:30px;border-radius:0}#history p{margin:22px 0}#meter{background:var(--red);height:6px;margin:18px 0;transform-origin:left}
+@media(max-width:800px){main{display:flex;flex-direction:column;margin:22px auto;gap:24px;padding:0 5%}aside{position:static;width:100%;display:flex;gap:20px;align-items:center}figure{width:42%;padding:5px}#index{margin:0;flex:1}#index button{font-size:12px;white-space:normal;text-align:left}figure .btn{right:4px;top:4px;min-height:32px}#review{position:fixed;inset:auto 3% 14px;width:94%;transform:none}nav{top:57px}nav button{padding:5px}h2{font-size:23px;padding-right:60px}p,.deck{font-size:18px}#status{display:none}}
+</style>
+<main><aside><figure><svg viewBox="0 0 400 460" role=img aria-label="Night Express, two-colour railway poster" style="width:100%;display:block"><defs><pattern id=grain width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><circle cx="1" cy="1" r=".95" fill="#181814"/></pattern><pattern id=tracks width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path stroke="#f9f3df" stroke-width="3" d="M0 0V10"/></pattern></defs>
+<path fill="#ffce3d" d="M0 0h400v460H0z"/><circle cx="262" cy="159" r="130" fill="#f14217"/>
+<path fill="url(#grain)" d="M0 191L70 102l31 35 71-83 110 154 75-55 43 49v124H0Z"/>
+<path fill="#faf4df" d="M0 201l51-30 32 5 86-102 40 62-31-19 8 30-21-20-45 52 30-22-25 35 59-32-33 49-151 39Z"/>
+<path fill="#1c1b17" d="M0 221l71-25 44 6 60-30-33 33 114-31-39 32 100-46 83 28v272H0Z"/>
+<path fill="#ef4217" d="M0 309l400-100v19L0 334z"/>
+<g transform="translate(15 224) skewY(-10)"><path fill="#fff6da" stroke="#191914" stroke-width="4" d="M400-5H98Q60-5 24 24L0 44q-12 20 29 18h371z"/><path d="M71 3h36L79 22H37ZM0 45l81-12h320v8H80Z" fill="#ed4112"/><path d="M30 26L50 11h42L69 26" fill="#191914"/><rect x="102" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="125" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="148" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="171" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="194" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="217" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="240" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="263" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="286" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="309" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="332" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="355" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="378" y="9" width="17" height="14" rx="3" fill="#191914"/><rect x="401" y="9" width="17" height="14" rx="3" fill="#191914"/><path d="M223-5l-26-18 29-12m-54 0h81M211 0v58m7-58v58" stroke="#191914" stroke-width="3" fill="none"/></g>
+<path stroke="#181814" stroke-width="2" d="M0 184L400 106M0 199l400-72M331 0v176m8-176v174M304 105h77m-74 0 25-31"/>
+<path fill="url(#tracks)" d="M0 337l400-103v15L0 353Z"/>
+<g fill="#fff7df" font-family="Arial Black,Arial" font-weight="1000" font-style="italic" letter-spacing="-4"><text x="17" y="393" font-size="68">NIGHT</text><text x="17" y="444" font-size="66" textLength="359" lengthAdjust="spacingAndGlyphs">EXPRESS</text></g>
+<g font-family="monospace" font-size="11" font-weight="bold"><text x="16" y="22">SD • 025</text><text x="16" y="37">LIMITED RUN</text><text fill="#fff7df" x="282" y="367">23:48 → 06:12</text><text fill="#fff7df" x="282" y="384">TOKYO • KYOTO</text></g></svg><a class=btn href=annotate.html data-i=image>Annotate</a></figure>
+<div id=index><small>In this guide</small></div>
+<div class=panel id=review hidden><div class=row><small data-i=spark>AI demo · tighten</small><span class=grow></span><button id=original>Original</button></div><p id=proof aria-live=polite></p><div class=row><button id=accept class=hot data-i=check>Accept</button><button id=dismiss>Dismiss</button><button id=retry class=flat data-i=retry>Retry</button></div></div>
+</aside><article><nav id=bar><button class=flat data-i=undo title=Undo id=undo></button><button class=flat data-i=bold title=Bold></button><button class=flat data-i=italic title=Italic></button><button class=flat data-i=underline title=Underline></button><button class=flat data-i=plus id=insert>Insert</button><span class=grow></span><button id=ai onmousedown="event.preventDefault()" class=hot data-i=spark>Tighten</button></nav>
+<div style="margin-top:32px" class="row mono"><span class=red>Workshop notes</span> &nbsp; / &nbsp; 04 <span class=grow></span> 4 min read</div>
+<h1 contenteditable>Printing the<br><span>night train.</span></h1>
+<p class=deck contenteditable>A field guide to printing the Night Express poster, one layer of ink at a time.</p>
+<div id=blocks></div>
+</article></main>
+<div id=menu class=panel hidden><input id=query placeholder="Find a block…" aria-label="Filter blocks"><div id=options></div></div>
+<div id=float class=panel hidden><button data-i=bold title=Bold></button> <button id=short onmousedown="event.preventDefault()" data-i=spark>Tighten</button></div>
+<dialog id=history><div class=row><h2>History</h2><span class=grow></span><button id=closeH>Close</button></div><hr><p>Current draft</p><small>Yesterday · 19:42</small><p>Before the title change</p><h2>Night Express</h2><p>The rest of the guide stays as it is.</p><button class=hot id=restore>Restore 19:42</button></dialog>
+<div id=queue class=panel hidden><b>Night Express.pdf</b><div id=meter></div><div class=row><span id=stage role=status></span><span class=grow></span><button id=print hidden>Print / Save PDF</button><button id=hideQ>Close</button></div></div>
+<script>
+const sections=[['Separate the inks','Start with the sun. Print the yellow disc first and leave a clean edge where the mountain meets the sky.','It’s a good idea to wait until the first layer of ink is completely dry before you go ahead and print the next one.'],['Pull a proof','Feed a single sheet through the press. Look at the windows of the train under a loupe.','If the colour slips past the frame, shift the side guide and pull another proof.'],['Check the run','Lay the first, middle and last sheets together. Compare the red band along the carriage.','Set aside any sheet where the band touches a window.'],['Sign the edition','Number the prints in soft pencil, from the left margin. Keep the approved proof beside the stack.','Wrap the edition in clean paper once the ink has cured.']]
+const blocks=$('blocks'),title=document.querySelector('h1')
+function block(name,a='',b=''){let s=document.createElement('section');s.innerHTML='<h2><small></small><span contenteditable>'+esc(name)+'</span></h2><div class=grip><button class=flat title="Move up" data-i=up></button><button class=flat title="Move down" data-i=down></button></div><p contenteditable>'+esc(a)+'</p>'+(b?'<p contenteditable>'+esc(b)+'</p>':'')
+s.querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>{let n=i?s.nextElementSibling:s.previousElementSibling;if(!n)return
+const y=s.offsetTop,z=n.offsetTop;i?n.after(s):n.before(s);index();for(const [el,old] of [[s,y],[n,z]])move(el,[{transform:'translateY('+(old-el.offsetTop)+'px)'},{transform:'none'}]);btn.focus();save()})
+return s}
+sections.forEach(a=>blocks.append(block(...a)))
+blocks.children[1].insertAdjacentHTML('beforeend','<a href=flow.html class="btn dark" data-i=flow>Open proofing flow →</a>')
+blocks.children[2].insertAdjacentHTML('beforeend','<a href=annotate.html class=btn data-i=image>Annotate print settings</a>')
+function transfer(from,to){
+ if(reduced.matches)return
+ let a=from.getBoundingClientRect(),b=to.getBoundingClientRect()
+ let el=document.createElement('div')
+ el.setAttribute('aria-hidden','true')
+ Object.assign(el.style,{position:'fixed',pointerEvents:'none',zIndex:16,background:'#ffcd34',height:'5px',left:a.left+'px',top:a.bottom+'px',width:a.width+'px',transformOrigin:'left'})
+ document.body.append(el)
+ move(el,[{opacity:1,transform:'none'},{opacity:.9,offset:.72,transform:'translate('+(b.left-a.left)+'px,'+(b.bottom-a.bottom)+'px) scaleX('+(b.width/a.width)+')'},{opacity:0,transform:'translate('+(b.left-a.left)+'px,'+(b.bottom-a.bottom)+'px) scaleX('+(b.width/a.width)+')'}],360).finished.catch(()=>{}).then(()=>el.remove())
+}
+let paragraphs=all('section p'),current=paragraphs[1],range,stamp,rollback,seq=0,activeProof,rec,alternate=false
+function index(){$('index').innerHTML='<small>In this guide</small>';all('section').forEach((s,i)=>{let n=String(i+1).padStart(2,'0');s.querySelector('small').textContent=n;let b=document.createElement('button');b.innerHTML='<small>'+n+'</small>'+esc(s.querySelector('h2 span').textContent);b.onclick=()=>s.scrollIntoView({behavior:reduced.matches?'instant':'smooth'});$('index').append(b)});icons();spy()}
+function spy(){let i=all('section').findLastIndex(s=>s.getBoundingClientRect().top<innerHeight*.48);if(innerHeight+scrollY>=document.body.offsetHeight-2)i=blocks.children.length-1;all('#index button').forEach((b,j)=>b.setAttribute('aria-current',j===Math.max(0,i)))}
+window.onscroll=spy;index()
+function save(){clearTimeout(stamp);$('status').textContent='Saving…';stamp=setTimeout(()=>{$('status').textContent='✓ Saved · demo';pop($('status'))},750)}
+document.oninput=e=>{if(e.target.isContentEditable){rollback=null;$('toast').hidden=true;save();if(e.target.closest('h2'))index();if(activeProof)endProof()}}
+document.onfocusin=e=>{if(e.target.matches('section p'))current=e.target}
+document.onselectionchange=()=>{let sel=getSelection();$('float').hidden=true;if(!sel.rangeCount||!sel.anchorNode.parentElement?.closest('article'))return;range=sel.getRangeAt(0).cloneRange();if(!range.collapsed&&range.toString().trim()){let r=range.getBoundingClientRect();place($('float'),r.left,r.top-58)}}
+function place(el,x,y){el.hidden=false;el.style.left=Math.max(6,Math.min(x,innerWidth-el.offsetWidth-8))+'px';el.style.top=Math.max(65,Math.min(y,innerHeight-el.offsetHeight-8))+'px';pop(el)}
+for(let b of all('button[title=Bold],button[title=Italic],button[title=Underline]')){b.onmousedown=e=>e.preventDefault();b.onclick=()=>document.execCommand(b.title.toLowerCase())}
+function endProof(){seq++;$('review').hidden=true;activeProof=null;all('mark').forEach(m=>m.replaceWith(...m.childNodes))}
+function propose(){
+if(activeProof){let p=activeProof.parentNode;let saved=document.createRange();saved.selectNode(activeProof);endProof();current=p;range=saved}
+let p=current,r=range?.cloneRange();if(!r||r.collapsed||!p.contains(r.commonAncestorContainer)){r=document.createRange();r.selectNodeContents(p)}
+let raw=r.toString();if(!raw.trim())return toast('Select a passage first')
+let m=document.createElement('mark');m.append(r.extractContents());r.insertNode(m);getSelection().removeAllRanges();range=null;activeProof=m
+let text=raw===sections[0][2]?(alternate?'Let the ink dry before the next pass.':'Let the first layer dry completely before printing the next.') :raw.replace(/\b(really|very|completely|just|actually) /gi,'').split('. ')[0].replace(/\.?$/,'.')
+if(text===raw)text=raw.split(' ').slice(0,Math.max(1,Math.ceil(raw.split(' ').length*.75))).join(' ').replace(/[.,]$/,'')+'.'
+let id=++seq,proof=$('proof'),show=false
+$('review').hidden=false;pop($('review'));proof.textContent='';$('accept').disabled=$('original').disabled=true;$('original').textContent='Original'
+;(async()=>{for(let w of text.split(' ')){if(id!==seq)return;proof.append(w+' ');if(!reduced.matches)await wait(68)}if(id===seq){$('accept').disabled=$('original').disabled=false;proof.innerHTML='<ins>'+esc(text)+'</ins>'}})()
+$('original').onclick=()=>{show=!show;proof.textContent=show?raw:text;$('original').textContent=show?'Proposal':'Original';pop(proof)}
+$('accept').onclick=()=>{let span=document.createElement('span');span.textContent=text;m.replaceWith(span);transfer(proof,span);endProof();move(span.parentNode,[{opacity:.35},{opacity:1}]);save();rollback=()=>{span.replaceWith(...m.childNodes);pop(p);save()};toast('Revision applied',undo);p.focus({preventScroll:true})}
+$('retry').onclick=()=>{alternate=!alternate;propose()}
+$('dismiss').onclick=()=>{let ghost=$('review').cloneNode(true),r=$('review').getBoundingClientRect();ghost.removeAttribute('id');ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.inert=true;Object.assign(ghost.style,{position:'fixed',top:r.top+'px',left:r.left+'px',width:r.width+'px',zIndex:5});if(!reduced.matches){document.body.append(ghost);move(ghost,[{opacity:1},{opacity:0,transform:'translateY(-12px)'}],150).finished.catch(()=>{}).then(()=>ghost.remove())}endProof();p.focus({preventScroll:true});pop(p)}}
+$('ai').onclick=$('short').onclick=propose
+function undo(){if(rollback){rollback();rollback=null;toast('Original restored')}else document.execCommand('undo')}
+$('undo').onclick=undo
+
+const items=[['heading','New section',()=>{let s=block('Untitled');current.closest('section').after(s);index();pop(s);s.querySelector('span').focus();save()}],['flow','Flow diagram',()=>location.href='flow.html'],['image','Annotate image',()=>location.href='annotate.html'],['type','Paragraph',()=>{let p=document.createElement('p');p.contentEditable=true;current.after(p);p.focus();pop(p);save()}]]
+let idx=0
+function render(){let opts=$('options');opts.innerHTML='';items.filter(a=>a[1].toLowerCase().includes($('query').value.toLowerCase())).forEach(([i,n,f])=>{let b=document.createElement('button');b.dataset.i=i;b.textContent=n;b.onclick=()=>{$('menu').hidden=true;f()};opts.append(b)});if(!opts.childElementCount)opts.textContent='No blocks found. Try “flow”.';idx=0;highlight();icons()}
+function highlight(){all('#options button').forEach((b,i)=>b.className=i===idx?'hot':'flat')}
+$('query').oninput=render
+$('query').onkeydown=e=>{let bs=all('#options button');if(e.key==='Enter'||e.key==='Tab'&&bs.length){e.preventDefault();bs[idx]?.click()};if(e.key.startsWith('Arrow')){e.preventDefault();idx=(idx+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length;highlight()}}
+function openMenu(){if(activeProof)endProof();let r=range?.getBoundingClientRect();if(!r?.width&&!r?.height)r=$('insert').getBoundingClientRect();$('query').value='';render();place($('menu'),r.left,r.bottom+6);$('query').focus()}
+$('insert').onclick=openMenu
+document.onpointerdown=e=>{if(!e.target.closest('#menu'))$('menu').hidden=true}
+document.onkeydown=e=>{if($('history').open)return;if(e.key==='Escape'){endProof();$('menu').hidden=$('queue').hidden=true;current.focus({preventScroll:true});if(range?.startContainer.isConnected){getSelection().removeAllRanges();getSelection().addRange(range)}}if(e.key==='/'&&!e.target.matches('input')&&!e.isComposing){e.preventDefault();openMenu()}if((e.metaKey||e.ctrlKey)&&e.key==='z'&&rollback){e.preventDefault();undo()}}
+$('hist').onclick=()=>{$('history').showModal();move($('history'),[{transform:'translateX(100%)'},{transform:'none'}],260)}
+async function closeHistory(){await move($('history'),[{transform:'none'},{transform:'translateX(100%)'}],180)?.finished.catch(()=>{});$('history').close()}
+$('history').oncancel=e=>{e.preventDefault();closeHistory()}
+$('closeH').onclick=closeHistory
+$('restore').onclick=async()=>{let old=title.innerHTML;await closeHistory();title.textContent='Night Express';rollback=()=>{title.innerHTML=old;save()};save();toast('Restored yesterday’s title',undo)}
+$('export').onclick=async()=>{let q=$('queue');q.hidden=false;pop(q);$('print').hidden=true;let run=rec=Date.now();for(let [stage,f] of [['Queued',.1],['Rendering · demo',.6],['Ready to print',1]]){if(run!==rec)return;$('stage').textContent=stage;$('meter').style.transition='transform .4s';$('meter').style.transform='scaleX('+f+')';await wait(550)}$('print').hidden=false}
+$('print').onclick=()=>{$('queue').hidden=true;window.print()}
+$('hideQ').onclick=()=>$('queue').hidden=true
+window.demo=async()=>{propose();await wait(1350);$('original').click();await wait(600);$('original').click();await wait(560);$('accept').click();await wait(750);undo();await wait(600);openMenu();for(let c of 'flow'){$('query').value+=c;render();await wait(160)}await wait(560);$('menu').hidden=true;$('hist').click();await wait(900);$('restore').click();await wait(900);undo();$('export').click();await wait(2000)}
+</script>
+</html>
