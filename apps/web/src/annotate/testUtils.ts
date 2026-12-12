@@ -16,7 +16,7 @@ export const rectItem = (id: string, x = 10, y = 10): EditItem => ({
 /** An item type this build does not know, with extra fields that must survive. */
 export const futureItem = (id = 'future1'): EditItem => ({
   id,
-  type: 'spotlight',
+  type: 'laser',
   box: { x: 1, y: 2, w: 30, h: 40 },
   dim: 0.6,
   extra: { nested: [1, 2, 3] },

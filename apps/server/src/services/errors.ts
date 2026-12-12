@@ -15,6 +15,8 @@ export type DomainErrorCode =
   | 'gone'
   | 'busy'
   | 'ai_unavailable'
+  | 'ocr_unavailable'
+  | 'ocr_failed'
   | 'forbidden';
 
 export class DomainError extends Error {

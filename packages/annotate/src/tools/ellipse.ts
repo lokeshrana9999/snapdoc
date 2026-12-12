@@ -7,6 +7,7 @@ import {
   boxFromPoints,
   normaliseBox,
   resetState,
+  restyleStroke,
   translateBox,
 } from './common';
 
@@ -21,8 +22,10 @@ export type EllipseItem = z.infer<typeof schema>;
 
 export const ellipse = defineTool<EllipseItem>({
   type: 'ellipse',
+  order: 20,
   label: 'Ellipse',
   hotkey: 'O',
+  icon: 'M4 12a8 6 0 1016 0a8 6 0 10-16 0',
   handles: 'box',
   schema,
   create({ id, from, to, defaults }) {
@@ -48,4 +51,5 @@ export const ellipse = defineTool<EllipseItem>({
   bounds: (item) => item.box,
   translate: (item, dx, dy) => ({ ...item, box: translateBox(item.box, dx, dy) }),
   resize: (item, box) => ({ ...item, box: normaliseBox(box) }),
+  restyle: restyleStroke,
 });

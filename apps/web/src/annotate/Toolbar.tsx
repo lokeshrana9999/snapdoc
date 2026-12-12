@@ -1,38 +1,31 @@
 /**
  * Left tool rail, undo/redo and zoom controls. Drawing tools come from the registry
- * (label and hotkey), so a new tool shows up here without touching this file; only its
- * icon is optional.
+ * (label, hotkey, icon, order), so a new tool shows up here without touching this file.
  */
-import type { ReactNode } from 'react';
 import { tools } from '@snapdoc/annotate';
 import { canRedo, canUndo } from './history';
 import { CROP, resolveStateView, SELECT } from './store';
 import { useEditor, useEditorStore } from './useEditor';
 
-const ICONS: Record<string, ReactNode> = {
-  [SELECT]: <path d="M5 3l14 8-6.5 1.8L10 19.5z" />,
-  rect: <rect x="4" y="6" width="16" height="12" rx="1" />,
-  ellipse: <ellipse cx="12" cy="12" rx="8" ry="6" />,
-  arrow: <path d="M5 19L19 5M9 5h10v10" />,
-  text: <path d="M5 6h14M12 6v13M9 19h6" />,
-  blur: (
-    <>
-      <rect x="4" y="4" width="16" height="16" rx="1" />
-      <path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16" />
-    </>
-  ),
-  [CROP]: <path d="M7 3v14h14M3 7h14v14" />,
+/** Icons of the editor modes; tools bring their own (ToolDef.icon). */
+const MODE_ICONS: Record<string, string> = {
+  [SELECT]: 'M5 3l14 8-6.5 1.8L10 19.5z',
+  [CROP]: 'M7 3v14h14M3 7h14v14',
+};
+const ICONS: Record<string, string | undefined> = {
+  ...MODE_ICONS,
+  ...Object.fromEntries(tools.map((t) => [t.type, t.icon])),
 };
 
 const btnBase =
   'group relative flex h-10 w-10 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-neutral-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent';
 
 function Icon({ id, label }: { id: string; label: string }) {
-  const body = ICONS[id];
-  if (!body) return <span className="text-sm font-semibold">{label.slice(0, 1)}</span>;
+  const d = ICONS[id];
+  if (!d) return <span className="text-sm font-semibold">{label.slice(0, 1)}</span>;
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      {body}
+      <path d={d} />
     </svg>
   );
 }

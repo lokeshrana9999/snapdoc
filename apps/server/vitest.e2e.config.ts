@@ -2,7 +2,8 @@ import { defineConfig } from 'vitest/config';
 
 // Browser end-to-end suites: serve the BUILT web app (npm run build first) and drive it with
 // the playwright library. One suite file at a time; every suite boots its own server and
-// data dir. Version history has its own verify suite (vitest.history.config.ts).
+// data dir. Version history and smart redaction have their own verify suites
+// (vitest.history.config.ts, vitest.redact.config.ts).
 export const E2E_TEST = {
   environment: 'node',
   testTimeout: 180_000,
@@ -15,6 +16,6 @@ export default defineConfig({
   test: {
     ...E2E_TEST,
     include: ['test/e2e/*.e2e-suite.ts'],
-    exclude: ['test/e2e/history.e2e-suite.ts', '**/node_modules/**'],
+    exclude: ['test/e2e/history.e2e-suite.ts', 'test/e2e/redact.e2e-suite.ts', '**/node_modules/**'],
   },
 });

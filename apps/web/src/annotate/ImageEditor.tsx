@@ -11,6 +11,8 @@ import type { DocId, EditLayer, ImageName } from '@snapdoc/contracts';
 import { getEdit } from '../api';
 import { CropBar } from './CropOverlay';
 import { Inspector } from './Inspector';
+import { SuggestButton } from './RedactionPanel';
+import { useRedactions } from './useRedactions';
 import { createSaver, persistLayer, whenWritesSettled, writeKey, type SaverState } from './saveLayer';
 import { EditorStage } from './Stage';
 import { createEditorStore, preservedItemCount } from './store';
@@ -232,6 +234,7 @@ function Ready({
     void saver.flush();
   }, [saver]);
   useHotkeys(store, { close: requestClose, save: flush });
+  const suggest = useRedactions(store, docId, name);
 
   return (
     <EditorStoreContext.Provider value={store}>
@@ -244,6 +247,8 @@ function Ready({
           <HistoryButtons />
           <div className="h-5 w-px bg-neutral-700" />
           <ZoomControls />
+          <div className="h-5 w-px bg-neutral-700" />
+          <SuggestButton onSuggest={() => void suggest()} />
           <div className="flex flex-1 items-center justify-end gap-3">
             <SaveBadge state={save} onRetry={flush} />
             <button type="button" onClick={() => void requestClose()} disabled={closing} className={primary}>
@@ -268,7 +273,7 @@ function Ready({
               </div>
             )}
           </main>
-          <Inspector preserved={preserved} />
+          <Inspector preserved={preserved} onSuggest={() => void suggest()} />
         </div>
       </Shell>
     </EditorStoreContext.Provider>

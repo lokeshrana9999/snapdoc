@@ -51,6 +51,8 @@ const DOMAIN_STATUS: Record<DomainErrorCode, number> = {
   gone: 410,
   busy: 429,
   ai_unavailable: 503,
+  ocr_unavailable: 503,
+  ocr_failed: 502,
   forbidden: 403,
 };
 

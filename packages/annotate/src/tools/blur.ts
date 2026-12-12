@@ -135,8 +135,10 @@ function drawMosaic(ctx: Ctx2D, item: BlurItem, env: DrawEnv): void {
 
 export const blur = defineTool<BlurItem>({
   type: 'blur',
+  order: 50,
   label: 'Blur',
   hotkey: 'B',
+  icon: 'M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16',
   handles: 'box',
   schema,
   create({ id, from, to, defaults }) {
@@ -166,4 +168,22 @@ export const blur = defineTool<BlurItem>({
   bounds: (item): Box => item.box,
   translate: (item, dx, dy) => ({ ...item, box: translateBox(item.box, dx, dy) }),
   resize: (item, box) => ({ ...item, box: snapBoxOut(normaliseBox(box)) }),
+  // A redaction fails closed: a malformed or newer-build blur with a usable box is a solid box.
+  failClosed(raw) {
+    const box = usableBox((raw as { box?: unknown }).box);
+    return box ? { id: String(raw.id ?? 'blur'), type: 'blur', box, mode: 'solid' } : null;
+  },
 });
+
+function usableBox(value: unknown): Box | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { x, y, w, h } = value as Record<string, unknown>;
+  if (
+    typeof x !== 'number' || typeof y !== 'number' || typeof w !== 'number' || typeof h !== 'number' ||
+    !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) ||
+    w === 0 || h === 0
+  ) {
+    return null;
+  }
+  return { x: w < 0 ? x + w : x, y: h < 0 ? y + h : y, w: Math.abs(w), h: Math.abs(h) };
+}

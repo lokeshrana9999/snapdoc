@@ -6,6 +6,9 @@ import type { ApiError } from '@snapdoc/contracts';
 import { ClaudeCliAdapter } from './adapters/ai-claude-cli.js';
 import { FakeAiAdapter } from './adapters/ai-fake.js';
 import { NoneAiAdapter } from './adapters/ai-none.js';
+import { FakeOcrAdapter } from './adapters/ocr-fake.js';
+import { NoneOcrAdapter } from './adapters/ocr-none.js';
+import { TesseractOcrAdapter } from './adapters/ocr-tesseract.js';
 import { FsDocFiles } from './adapters/fs-doc-files.js';
 import { FsExportFiles } from './adapters/fs-export-files.js';
 import { FsImageFiles } from './adapters/fs-image-files.js';
@@ -16,7 +19,7 @@ import { SqliteRepo } from './adapters/sqlite-repo.js';
 import { SqliteVersionStore } from './adapters/sqlite-version-store.js';
 import { cryptoIds, nodeLagMonitor, systemClock, systemTimers } from './adapters/system.js';
 import { installErrorHandling } from './http.js';
-import type { AiPort, AiTimeouts, AppDeps, Clock, Deps, Ids, Renderer, Timers } from './ports.js';
+import type { AiPort, AiTimeouts, AppDeps, Clock, Deps, Ids, OcrPort, Renderer, Timers } from './ports.js';
 import { aiRoutes } from './routes/ai.js';
 import { docsRoutes } from './routes/docs.js';
 import { editRoutes } from './routes/edits.js';
@@ -24,6 +27,7 @@ import { eventRoutes } from './routes/events.js';
 import { exportRoutes } from './routes/exports.js';
 import { healthRoutes } from './routes/health.js';
 import { imageRoutes } from './routes/images.js';
+import { redactionRoutes } from './routes/redactions.js';
 import { versionRoutes } from './routes/versions.js';
 import { AiStatusService } from './services/ai.js';
 import { AiLimiter } from './services/ai-limiter.js';
@@ -32,6 +36,7 @@ import { recordCurrent } from './services/versions.js';
 import { reconcileDocs } from './services/docs.js';
 import { versionRenderInput } from './services/export.js';
 import { ExportQueue, type ExportQueueOptions } from './services/export-queue.js';
+import { RedactionService } from './services/redact/suggest.js';
 import { openDb, openJobsDb } from './store/db.js';
 
 export interface BuildAppOptions {
@@ -58,6 +63,27 @@ export interface BuildAppOptions {
   /** Quiet time before an idle auto-version. Default VERSION_IDLE_MS, else 60 s. */
   versionIdleMs?: number;
   timers?: Timers;
+  /**
+   * OCR for "Suggest redactions". `null` disables it; an injected port wins; otherwise
+   * OCR_ADAPTER=tesseract|fake|none decides, and unset means tesseract (local, no network; the
+   * worker starts on the first request, never at boot).
+   */
+  ocr?: OcrPort | null;
+}
+
+/** Pick the OCR provider: injected port, else OCR_ADAPTER (tesseract | fake | none; unknown means none). */
+export function selectOcr(
+  opts: Pick<BuildAppOptions, 'ocr' | 'dataDir'>,
+  env: Env,
+  warn: (message: string) => void,
+): OcrPort {
+  if (opts.ocr === null) return new NoneOcrAdapter();
+  if (opts.ocr) return opts.ocr;
+  const name = env.OCR_ADAPTER?.trim().toLowerCase();
+  if (!name || name === 'tesseract') return new TesseractOcrAdapter({ cacheDir: path.join(opts.dataDir, 'ocr-cache') });
+  if (name === 'fake') return new FakeOcrAdapter();
+  if (name !== 'none') warn(`Unknown OCR_ADAPTER "${name.slice(0, 40)}": OCR is disabled (use tesseract, fake or none)`);
+  return new NoneOcrAdapter();
 }
 
 /** VERSION_IDLE_MS when it is a positive number of ms; otherwise 60 s. */
@@ -171,6 +197,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
     (message) => app.log.warn(message),
   );
   base.changes = autoVersions;
+  const ocr = selectOcr(opts, process.env, (message) => app.log.warn(message));
   const deps: AppDeps = {
     ...base, queue, events, exportFiles, lag, rendererVersion: renderer.version ?? 'unknown',
   };
@@ -184,6 +211,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
       await settled;
     } finally {
       lag.stop();
+      await ocr.close().catch(() => undefined);
       jobsDb.close();
       db.close();
     }
@@ -196,6 +224,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
   imageRoutes(app, deps);
   editRoutes(app, deps);
   versionRoutes(app, deps);
+  redactionRoutes(app, new RedactionService(base, ocr));
   exportRoutes(app, deps);
   eventRoutes(app, deps);
 

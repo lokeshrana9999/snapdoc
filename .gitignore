@@ -10,3 +10,8 @@ assignment/markdown-editor-samples.zip
 
 # proof suites (npm run verify)
 /verify-logs/
+
+# annotate extension proof scratch copy (packages/annotate/test/extend.test.ts)
+.extend-tmp/
+# vitest browser-mode attachments (failure screenshots)
+.vitest/

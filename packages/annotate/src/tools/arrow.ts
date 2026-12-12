@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Box } from '@snapdoc/contracts';
 import { defineTool } from '../define';
-import { PtSchema, StyleSchema, resetState, translatePt } from './common';
+import { PtSchema, StyleSchema, resetState, restyleStroke, translatePt } from './common';
 
 const schema = z.looseObject({
   id: z.string().min(1),
@@ -18,8 +18,10 @@ const HEAD_HALF_WIDTH = 0.5;
 
 export const arrow = defineTool<ArrowItem>({
   type: 'arrow',
+  order: 30,
   label: 'Arrow',
   hotkey: 'A',
+  icon: 'M5 19L19 5M9 5h10v10',
   handles: 'line',
   schema,
   create({ id, from, to, defaults }) {
@@ -76,4 +78,5 @@ export const arrow = defineTool<ArrowItem>({
   }),
   getPoints: (item) => [{ ...item.from }, { ...item.to }],
   setPoints: (item, from, to) => ({ ...item, from: { ...from }, to: { ...to } }),
+  restyle: restyleStroke,
 });
