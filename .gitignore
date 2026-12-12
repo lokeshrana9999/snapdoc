@@ -19,3 +19,9 @@ assignment/markdown-editor-samples.zip
 # Playwright MCP scratch (token capture)
 .playwright-mcp/
 .tmp-data/
+# product-use recording: raw takes and the data dir (the mp4 is committed only if small)
+film/out/raw/
+film/.data/
+film/out/server.log
+film/out/frames/
+film/out/frame-review.md
