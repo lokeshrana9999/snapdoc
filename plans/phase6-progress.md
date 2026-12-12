@@ -17,3 +17,6 @@ Design:
 - [x] E2E + verify: redact.e2e-suite.ts (real OCR on sample 03: 3/3 targets covered >=95%, nothing drawn before accept, Blur all = one undo step, saved; N/N/S hotkeys place steps 1,2 and a spotlight), vitest.redact.config.ts, verify suites `extend` and `redact`, 3 new brief lines. redact 2/2 green on first run. Commit 3c0123c.
 - docs: README tools and redaction section, DECISIONS rows (d7dd094)
 - review (plans/phase6-review.md, opus): all 10 findings fixed: card fail-open, tesseract close/hung start, secrets, merge, cache key, route guard, undo/crop/step colour (c9972a9)
+- [x] Gates on 1bf35bf: typecheck 0, npm test 0 (1251/0), verify 0 (13/13 suites, 21 brief lines PASS).
+
+READY: PR #18 https://github.com/lokeshrana9999/snapdoc/pull/18
