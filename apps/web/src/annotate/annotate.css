@@ -1,0 +1,588 @@
+/*
+ * Screenshot studio chrome (Trace, prototypes/final-r3/annotate.html). Presentation only: white
+ * header, toolbar and inspector with hairline rules around a --t-surround stage. The image and
+ * everything drawn on it keep their own colours; only the editor chrome and the editing overlays
+ * (handles, candidate boxes) are themed. Colours come from the Trace tokens in index.css.
+ * Motion is transform and opacity only; the global reduced-motion rule in index.css zeroes it.
+ */
+.snap-an {
+  --snap-an-mask: #263638; /* an accepted mask; no token for it */
+  --snap-an-inspector: 288px;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--t-surround);
+  color: var(--t-ink);
+  font-family: var(--font-sans);
+  outline: none;
+}
+
+/* Header ---------------------------------------------------------------------------------- */
+.snap-an-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: var(--t-header-h);
+  padding: 8px 20px;
+  background: var(--t-paper);
+  border-bottom: 1px solid var(--t-rule);
+}
+.snap-an-title {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+}
+.snap-an-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-an-alt {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--t-quiet);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-an-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.snap-an-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--t-rule);
+}
+.snap-an-end {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.snap-an-percent {
+  min-width: 48px;
+  color: var(--t-quiet);
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Body: stage and toolbar on the left, inspector on the right ------------------------------ */
+.snap-an-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.snap-an-work {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.snap-an-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--t-surround);
+}
+/* The checkerboard behind a transparent image (Stage.tsx): quiet on the light surround. */
+.snap-an-stage > div > div[aria-hidden='true'] {
+  box-shadow: 0 0 0 1px var(--t-rule-strong), var(--t-shadow) !important;
+  background-color: var(--t-paper) !important;
+  background-image: conic-gradient(var(--t-hover) 25%, transparent 0 50%, var(--t-hover) 0 75%, transparent 0) !important;
+}
+
+/* Toolbar: a white card below the stage, so activating a tool never shifts the image ------ */
+.snap-an-tools {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 4px auto 16px;
+  padding: 6px;
+  background: var(--t-paper);
+  border: 1px solid var(--t-rule);
+  border-radius: var(--t-card-r);
+  box-shadow: var(--t-shadow);
+}
+.snap-an-tool {
+  position: relative;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 62px;
+  height: 54px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+.snap-an nav .snap-an-tool[aria-pressed='true']:not(:disabled) {
+  background: var(--t-action-tint);
+  color: var(--t-action);
+  border-color: var(--t-action-tint);
+}
+.snap-an-tool .snap-kbd {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 0;
+  padding: 0 3px;
+  border-width: 1px;
+  border-radius: 3px;
+  color: var(--t-quiet);
+  font-size: 9px;
+  line-height: 12px;
+  background: transparent;
+}
+.snap-an-tool[aria-pressed='true'] .snap-kbd {
+  border-color: var(--t-action);
+  color: var(--t-action);
+}
+
+@media (pointer: coarse) {
+  .snap-an .t-btn {
+    min-width: var(--t-touch);
+  }
+}
+
+/* Small tooltip for the icon-only controls. */
+.snap-an-tipped {
+  position: relative;
+}
+.snap-an-tip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--t-ink);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity var(--t-release) var(--t-ease) 300ms;
+}
+.snap-an-tip kbd {
+  font: 500 10px var(--font-mono);
+  color: #cfd9d6;
+}
+.snap-an-tipped:hover .snap-an-tip,
+.snap-an-tipped:focus-visible .snap-an-tip {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .snap-an-tip {
+    display: none;
+  }
+}
+
+/* Save state: a verb and an icon next to the colour. */
+.snap-an-save {
+  white-space: nowrap;
+}
+
+/* Inspector -------------------------------------------------------------------------------- */
+.snap-an-inspector {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--snap-an-inspector);
+  overflow-y: auto;
+  background: var(--t-paper);
+  border-left: 1px solid var(--t-rule);
+  color: var(--t-ink);
+}
+.snap-an-inspector-head {
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--t-rule);
+}
+.snap-an-inspector-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+.snap-an-hint {
+  margin: 4px 0 0;
+  color: var(--t-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.snap-an-section {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--t-rule);
+}
+.snap-an-section h3 {
+  margin: 0 0 10px;
+  color: var(--t-quiet);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.snap-an-slider {
+  display: block;
+}
+.snap-an-slider-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  color: var(--t-ink-2);
+  font-size: 13px;
+}
+.snap-an-slider-row span:last-child {
+  color: var(--t-quiet);
+  font-variant-numeric: tabular-nums;
+}
+.snap-an input[type='range'],
+.snap-an input[type='checkbox'] {
+  accent-color: var(--t-action);
+}
+.snap-an input[type='range'] {
+  width: 100%;
+  min-height: 24px;
+}
+.snap-an-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin-top: 12px;
+  color: var(--t-ink-2);
+  font-size: 13px;
+}
+.snap-an-check input {
+  width: 16px;
+  height: 16px;
+}
+@media (pointer: coarse) {
+  .snap-an-check {
+    min-height: var(--t-touch);
+  }
+  .snap-an-check input {
+    width: 22px;
+    height: 22px;
+  }
+}
+.snap-an-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.snap-an-swatch {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--t-paper);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--t-rule-strong);
+  cursor: pointer;
+  transition: transform var(--t-release) var(--t-ease);
+}
+.snap-an-swatch:hover {
+  transform: scale(1.1);
+}
+.snap-an-swatch[aria-checked='true'] {
+  box-shadow: 0 0 0 2px var(--t-action);
+}
+@media (pointer: coarse) {
+  .snap-an-swatch {
+    width: var(--t-touch);
+    height: var(--t-touch);
+  }
+}
+.snap-an-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+.snap-an-preset {
+  flex-direction: column;
+  gap: 5px;
+  height: auto;
+  min-height: 48px;
+  padding: 7px 4px;
+  border-color: var(--t-rule);
+  font-size: 12px;
+}
+.snap-an-preset[aria-checked='true'] {
+  border-color: var(--t-action);
+  background: var(--t-action-tint);
+  color: var(--t-action);
+}
+.snap-an-segment {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-bottom: 12px;
+  padding: 3px;
+  border-radius: var(--t-btn-r);
+  background: var(--t-hover);
+}
+.snap-an-segment .t-btn {
+  height: 30px;
+  text-transform: capitalize;
+}
+.snap-an-segment [aria-checked='true'] {
+  background: var(--t-paper);
+  color: var(--t-action);
+  box-shadow: 0 1px 2px #1734361a;
+}
+.snap-an-note {
+  margin: 8px 0 0;
+  color: var(--t-quiet);
+  font-size: 12px;
+  line-height: 18px;
+}
+.snap-an-footer {
+  margin-top: auto;
+  padding: 14px 18px;
+  color: var(--t-quiet);
+  font-size: 12px;
+}
+.snap-an-footer p {
+  margin: 0 0 6px;
+}
+.snap-an-delete {
+  width: 100%;
+  justify-content: space-between;
+}
+
+/* Redaction: the three marks stay distinct without any animation ------------------------------
+ * candidate   a translucent caution box, dashed border, a "Candidate" label (also drawn on the
+ *             image by SuggestionNodes);
+ * accepted    an opaque dark mask;
+ * step pin    a filled action circle with a white numeral.
+ * They differ in shape, fill and label, never in motion. */
+.snap-an-redact {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--t-rule);
+}
+.snap-an-redact h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--t-caution);
+  font-size: 12px;
+  font-weight: 600;
+}
+.snap-an-redact p {
+  margin: 0 0 10px;
+  color: var(--t-ink-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.snap-an-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.snap-an-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--t-rule);
+  font-size: 13px;
+}
+.snap-an-row:last-child {
+  border-bottom: 0;
+}
+.snap-an-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snap-an-small {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+.snap-an-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  color: var(--t-quiet);
+  font-size: 12px;
+}
+.snap-an-key li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.snap-an-swatch-candidate,
+.snap-an-swatch-mask {
+  display: inline-block;
+  flex: none;
+  width: 22px;
+  height: 14px;
+  border-radius: 3px;
+}
+.snap-an-swatch-candidate {
+  border: 1.5px dashed var(--t-caution);
+  background: color-mix(in srgb, var(--t-caution) 12%, transparent);
+}
+.snap-an-swatch-mask {
+  background: var(--snap-an-mask);
+}
+.snap-an-wide {
+  width: 100%;
+}
+.snap-an-error {
+  color: var(--t-danger);
+}
+
+/* Crop bar and error banner: white cards over the surround ------------------------------------ */
+.snap-an-float {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--t-paper);
+  border: 1px solid var(--t-rule);
+  border-radius: var(--t-card-r);
+  box-shadow: var(--t-shadow-lift);
+}
+.snap-an-crop {
+  top: 12px;
+  left: 50%;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100% - 24px);
+  translate: -50% 0;
+}
+.snap-an-crop-size {
+  padding: 0 6px;
+  color: var(--t-ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.snap-an-banner {
+  bottom: 16px;
+  left: 50%;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100% - 24px);
+  padding: 10px 14px;
+  border-color: var(--t-danger);
+  background: var(--t-danger-tint);
+  color: var(--t-danger);
+  font-size: 13px;
+  translate: -50% 0;
+}
+
+/* Loading, error and stale-edits states */
+.snap-an-center {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.snap-an-dialog {
+  max-width: 440px;
+  padding: 24px;
+  text-align: left;
+}
+.snap-an-dialog h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  line-height: 27px;
+  letter-spacing: -0.65px;
+}
+.snap-an-dialog p {
+  margin: 0 0 18px;
+  color: var(--t-ink-2);
+  font-size: 15px;
+  line-height: 26px;
+}
+.snap-an-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Text being edited on the image: a selection outline in the action colour. */
+.snap-an-text,
+.snap-an-text:focus-visible {
+  outline: 2px solid var(--t-action);
+  outline-offset: 2px;
+}
+
+/* Narrow screens: the inspector stacks under the stage and the page scrolls ------------------- */
+@media (max-width: 768px) {
+  .snap-an-head {
+    padding: 8px 12px;
+  }
+  .snap-an-title {
+    order: 1;
+  }
+  .snap-an-alt {
+    display: none;
+  }
+  .snap-an-end {
+    order: 2;
+    flex: none;
+  }
+  .snap-an-group {
+    order: 3;
+  }
+  .snap-an-sep {
+    display: none;
+  }
+  .snap-an-body {
+    flex-direction: column;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .snap-an-work {
+    flex: none;
+  }
+  .snap-an-stage {
+    flex: none;
+    height: clamp(240px, 46vh, 520px);
+  }
+  .snap-an-tools {
+    margin-bottom: 12px;
+  }
+  .snap-an-inspector {
+    flex: none;
+    width: auto;
+    overflow-y: visible;
+    border-top: 1px solid var(--t-rule);
+    border-left: 0;
+  }
+}

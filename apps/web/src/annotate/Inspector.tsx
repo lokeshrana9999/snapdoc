@@ -6,6 +6,7 @@
 import type { ReactNode } from 'react';
 import { DEFAULT_COLOR, defaultsForImage, getTool, minMosaicBlock, PRESET_LIST } from '@snapdoc/annotate';
 import type { EditItem } from '@snapdoc/contracts';
+import { Icon } from '../shell/Icon';
 import { RedactionSection } from './RedactionPanel';
 import { SELECT } from './store';
 import { useEditor, useEditorStore, useLayer } from './useEditor';
@@ -45,8 +46,8 @@ export function withColor(item: EditItem, color: string): EditItem {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-b border-neutral-800 px-4 py-3">
-      <h3 className="mb-2 text-xs font-medium uppercase tracking-wide text-neutral-400">{title}</h3>
+    <section className="snap-an-section">
+      <h3>{title}</h3>
       {children}
     </section>
   );
@@ -55,10 +56,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Slider(props: { label: string; value: number; min: number; max: number; step: number; unit?: string; onChange(v: number): void }) {
   const { label, value, min, max, step, unit = 'px', onChange } = props;
   return (
-    <label className="block">
-      <span className="mb-1 flex justify-between text-sm text-neutral-200">
-        {label}
-        <span className="tabular-nums text-neutral-400">
+    <label className="snap-an-slider">
+      <span className="snap-an-slider-row">
+        <span>{label}</span>
+        <span>
           {Math.round(value * 10) / 10} {unit}
         </span>
       </span>
@@ -69,7 +70,6 @@ function Slider(props: { label: string; value: number; min: number; max: number;
         step={step}
         value={Math.min(max, Math.max(min, value))}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-blue-500"
       />
     </label>
   );
@@ -77,7 +77,7 @@ function Slider(props: { label: string; value: number; min: number; max: number;
 
 function Swatches({ value, onPick }: { value: string | undefined; onPick(color: string): void }) {
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Colour">
+    <div className="snap-an-swatches" role="radiogroup" aria-label="Colour">
       {SWATCHES.map((c) => (
         <button
           key={c}
@@ -86,9 +86,7 @@ function Swatches({ value, onPick }: { value: string | undefined; onPick(color: 
           aria-checked={value?.toLowerCase() === c}
           aria-label={c}
           onClick={() => onPick(c)}
-          className={`h-7 w-7 rounded-full border-2 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-            value?.toLowerCase() === c ? 'border-white' : 'border-neutral-600'
-          }`}
+          className="snap-an-swatch"
           style={{ background: c }}
         />
       ))}
@@ -99,7 +97,7 @@ function Swatches({ value, onPick }: { value: string | undefined; onPick(color: 
 /** Preset buttons: pick the style for new shapes; with a shape selected, restyle it too. */
 function Presets({ active, onPick, applies }: { active: string; onPick(id: string): void; applies: boolean }) {
   return (
-    <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Style preset">
+    <div className="snap-an-presets" role="radiogroup" aria-label="Style preset">
       {PRESET_LIST.map((p) => (
         <button
           key={p.id}
@@ -108,11 +106,9 @@ function Presets({ active, onPick, applies }: { active: string; onPick(id: strin
           aria-checked={active === p.id}
           title={applies ? `Apply ${p.label} to the selection and new shapes` : `${p.label} for new shapes`}
           onClick={() => onPick(p.id)}
-          className={`flex flex-col items-center gap-1 rounded-md border px-1 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
-            active === p.id ? 'border-white text-white' : 'border-neutral-700 text-neutral-300 hover:bg-neutral-800'
-          }`}
+          className="t-btn snap-an-preset"
         >
-          <span className="block h-1 w-8 rounded-full" style={{ background: p.color, height: Math.max(2, 3 * p.strokeScale) }} />
+          <span className="block w-8 rounded-full" style={{ background: p.color, height: Math.max(2, 3 * p.strokeScale) }} />
           {p.label}
         </button>
       ))}
@@ -145,11 +141,11 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
   const showColor = !item || color !== undefined;
 
   return (
-    <aside aria-label="Inspector" className="flex w-64 shrink-0 flex-col overflow-y-auto border-l border-neutral-700 bg-neutral-900 text-neutral-100">
-      <div className="border-b border-neutral-800 px-4 py-3">
-        <h2 className="text-sm font-semibold">{toolDef ? toolDef.label : 'Properties'}</h2>
-        {!item && <p className="mt-1 text-xs leading-relaxed text-neutral-400">Pick a tool and drag on the image, or select a shape to change its style.</p>}
-        {item?.type === 'text' && <p className="mt-1 text-xs text-neutral-400">Double-click the text to edit it.</p>}
+    <aside aria-label="Inspector" className="snap-an-inspector t-rise">
+      <div className="snap-an-inspector-head">
+        <h2>{toolDef ? toolDef.label : 'Properties'}</h2>
+        {!item && <p className="snap-an-hint">Pick a tool and drag on the image, or select a shape to change its style.</p>}
+        {item?.type === 'text' && <p className="snap-an-hint">Double-click the text to edit it.</p>}
       </div>
 
       <RedactionSection onRetry={onSuggest} />
@@ -189,7 +185,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
             step={1}
             onChange={(size) => change('size', (it) => ({ ...it, size }))}
           />
-          <label className="mt-3 flex items-center gap-2 text-sm text-neutral-200">
+          <label className="snap-an-check">
             <input
               type="checkbox"
               checked={Boolean(item.plate)}
@@ -199,7 +195,6 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
                   return e.target.checked ? { ...rest, plate: plateFor(it.color as string) } : rest;
                 })
               }
-              className="h-4 w-4 accent-blue-500"
             />
             Background plate
           </label>
@@ -208,7 +203,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
 
       {item?.type === 'blur' && (
         <Section title="Blur">
-          <div className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-neutral-800 p-1" role="radiogroup" aria-label="Blur mode">
+          <div className="snap-an-segment" role="radiogroup" aria-label="Blur mode">
             {(['mosaic', 'solid'] as const).map((mode) => (
               <button
                 key={mode}
@@ -216,7 +211,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
                 role="radio"
                 aria-checked={item.mode === mode}
                 onClick={() => change('mode', (it) => ({ ...it, mode }))}
-                className={`rounded-md px-2 py-1 text-sm capitalize ${item.mode === mode ? 'bg-neutral-600 text-white' : 'text-neutral-300 hover:bg-neutral-700'}`}
+                className="t-btn"
               >
                 {mode}
               </button>
@@ -232,7 +227,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
                 step={1}
                 onChange={(block) => change('block', (it) => ({ ...it, block }))}
               />
-              <p className="mt-2 text-xs leading-relaxed text-neutral-400">
+              <p className="snap-an-note">
                 Cells never go below {minMosaicBlock(width, height)} px: fine pixelation of text can be reversed.
               </p>
             </>
@@ -241,24 +236,22 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
       )}
 
       {item && (
-        <div className="px-4 py-3">
-          <button
-            type="button"
-            onClick={() => store.getState().removeItem(item.id)}
-            className="w-full rounded-md border border-neutral-600 px-3 py-1.5 text-sm text-red-300 hover:bg-red-950/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
-          >
-            Delete <kbd className="ml-1 font-mono text-[10px] text-neutral-400">Del</kbd>
+        <div className="snap-an-section">
+          <button type="button" onClick={() => store.getState().removeItem(item.id)} className="t-btn t-danger snap-an-delete">
+            <span>Delete</span>
+            <kbd className="snap-kbd">Del</kbd>
           </button>
         </div>
       )}
 
-      <div className="mt-auto space-y-1 px-4 py-3 text-xs text-neutral-500">
+      <div className="snap-an-footer">
         <p className="tabular-nums">
           Image {width} x {height} px
           {layer.crop && ` | crop ${layer.crop.w} x ${layer.crop.h}`}
         </p>
         {preserved > 0 && (
-          <p className="text-amber-300/90">
+          <p className="t-chip t-chip--caution">
+            <Icon name="alert" size={14} />
             {preserved} {preserved === 1 ? 'item' : 'items'} from a newer version {preserved === 1 ? 'is' : 'are'} preserved
           </p>
         )}
