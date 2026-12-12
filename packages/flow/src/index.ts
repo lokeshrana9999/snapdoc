@@ -3,4 +3,4 @@ export * from './model';
 export * from './types';
 export { measure, wrap, type Weight, type Wrapped } from './text';
 export { place } from './layout';
-export { scene } from './scene';
+export { scene, sceneFromLayout } from './scene';
