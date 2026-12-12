@@ -103,7 +103,22 @@ describe('test:perf scenarios', () => {
       await caretInParagraph(page, 300);
       await page.keyboard.press('Enter');
       await reset(page);
+      // PERF_PROFILE=<dir>: CPU profile of the key that opens the menu (diagnosis).
+      const profileDir = process.env.PERF_PROFILE;
+      const cdp = profileDir ? await page.context().newCDPSession(page) : null;
+      if (cdp) {
+        await cdp.send('Profiler.enable');
+        await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+        await cdp.send('Profiler.start');
+      }
       await page.keyboard.type('/');
+      if (cdp) {
+        await page.getByTestId('slash-menu').waitFor();
+        await page.waitForTimeout(100);
+        const { profile } = await cdp.send('Profiler.stop');
+        mkdirSync(profileDir!, { recursive: true });
+        writeFileSync(`${profileDir}/slash-open.cpuprofile`, JSON.stringify(profile));
+      }
       const rows = page.getByTestId('slash-menu').locator('[data-command]');
       await rows.first().waitFor();
       const n = await rows.count();
@@ -111,6 +126,23 @@ describe('test:perf scenarios', () => {
       for (let i = n - 1; i >= 0; i--) await rows.nth(i).hover();
       await page.keyboard.press('Escape');
       return { 'rows hovered': 2 * n };
+    });
+  });
+
+  it('slash menu filtering', async () => {
+    await scenario('slash menu: type a 6-char query with it open', LONG, async (page) => {
+      await caretInParagraph(page, 300);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' some words /');
+      await page.getByTestId('slash-menu').waitFor();
+      await page.waitForTimeout(200);
+      await reset(page);
+      // Paced like typing, so each key's cost is its own (the menu re-filters on every key).
+      for (const ch of 'rewrit') {
+        await page.keyboard.press(ch);
+        await page.waitForTimeout(60);
+      }
+      await page.waitForTimeout(200);
     });
   });
 

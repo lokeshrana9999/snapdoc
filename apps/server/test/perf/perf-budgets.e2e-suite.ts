@@ -30,6 +30,14 @@ export const SCROLL_FRAME_MAX_BUDGET_MS = 33.4;
  * (whole document every save); 1.3 measured with the per-block cache. ~4x headroom for slow runners.
  */
 export const SERIALISE_MAX_BUDGET_MS = 5;
+/**
+ * Main-thread time per key with the slash menu open (Event Timing), typing a query. 12 ms p50 / 16.3
+ * p95 before the AI rows shared one eligibility pass; 9.3 / 12.9 after (plain typing is ~8). Budget
+ * is the after p95 plus a frame's worth of headroom.
+ */
+export const SLASH_FILTER_MAIN_P95_BUDGET_MS = 20;
+/** Main-thread time of the `/` that opens the menu: ~30 ms measured (ProseMirror input + menu mount). */
+export const SLASH_OPEN_MAIN_BUDGET_MS = 45;
 
 let server: PerfServer;
 beforeAll(async () => {
@@ -133,6 +141,31 @@ describe('perf budgets', () => {
       expect(m['serialise calls'], 'saves were serialised').toBeGreaterThan(0);
       expect(m['serialise max ms']).toBeLessThanOrEqual(SERIALISE_MAX_BUDGET_MS);
       expect(m['long frames (>50 ms)'] ?? 0, 'long animation frames while typing').toBe(0);
+    });
+  });
+
+  it(`slash menu: opening within ${SLASH_OPEN_MAIN_BUDGET_MS} ms and each query key within ${SLASH_FILTER_MAIN_P95_BUDGET_MS} ms of main-thread time (p95)`, async () => {
+    await onPage(LONG, async (page) => {
+      await caretInParagraph(page, 300);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' some words ');
+      await page.waitForTimeout(200);
+      await reset(page);
+      await page.keyboard.press('/');
+      await page.getByTestId('slash-menu').waitFor();
+      await page.waitForTimeout(200);
+      const open = await collect(page);
+      expect(open['key main-thread p95 ms'] ?? 0, 'opening key').toBeLessThanOrEqual(SLASH_OPEN_MAIN_BUDGET_MS);
+      await reset(page);
+      for (const ch of 'rewrit') {
+        await page.keyboard.press(ch);
+        await page.waitForTimeout(60);
+      }
+      await page.waitForTimeout(200);
+      const filter = await collect(page);
+      expect(filter['keys with main-thread timing'] ?? 0, 'query keys timed').toBeGreaterThan(0);
+      expect(filter['key main-thread p95 ms']).toBeLessThanOrEqual(SLASH_FILTER_MAIN_P95_BUDGET_MS);
+      expect(filter['slash:aiEligibility'], 'one eligibility pass per feature per key, at most').toBeLessThanOrEqual(4 * 6);
     });
   });
 
