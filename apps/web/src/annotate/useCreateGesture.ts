@@ -58,13 +58,14 @@ export function useCreateGesture(
       const win = stageWindow(state.history.present, false);
       const start = pointerToNative(stage, down);
       if (!insideBox(start, win)) return;
-      const defaults = creationDefaults(state.history.present, state.drawColor);
+      const defaults = creationDefaults(state.history.present, state.drawColor, state.preset);
+      const items = state.history.present.items;
       const from = start;
       let to = from;
       let draft: Konva.Shape | null = null;
 
       const preview = () => {
-        const item = tool.create({ id: DRAFT_ID, from, to, defaults });
+        const item = tool.create({ id: DRAFT_ID, from, to, defaults, items });
         if (!item) {
           draft?.visible(false);
         } else if (draft) {
@@ -100,7 +101,7 @@ export function useCreateGesture(
         const end = clampToBox(pointerToNative(stage, e), win);
         finish();
         const id = newId();
-        const item = tool.create({ id, from, to: end, defaults });
+        const item = tool.create({ id, from, to: end, defaults, items: store.getState().history.present.items });
         if (!item) return; // a click or a too-small drag means nothing for this tool
         const isText = item.type === 'text';
         // Text is created and typed as one undo step: the textarea opens right away.

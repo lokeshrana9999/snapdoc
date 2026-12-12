@@ -22,6 +22,7 @@ import {
   isDrawable,
   isKnown,
   normaliseBox,
+  orderTools,
   outputWindow,
   readSourcePixels,
   snapBoxOut,
@@ -90,19 +91,30 @@ function expectGolden(name: string, canvas: CanvasLike): void {
 }
 
 describe('registry', () => {
-  it('lists the five tools with unique types and hotkeys R O A T B', () => {
-    expect(tools.map((t) => t.type)).toEqual(['rect', 'ellipse', 'arrow', 'text', 'blur']);
-    expect(tools.map((t) => t.hotkey)).toEqual(['R', 'O', 'A', 'T', 'B']);
+  it('lists the seven tools in toolbar order with unique hotkeys R O A T B N S (V and C are editor modes)', () => {
+    expect(tools.map((t) => t.type)).toEqual(['rect', 'ellipse', 'arrow', 'text', 'blur', 'step', 'spotlight']);
+    expect(tools.map((t) => t.hotkey)).toEqual(['R', 'O', 'A', 'T', 'B', 'N', 'S']);
     expect(getToolByHotkey('r')?.type).toBe('rect');
+    expect(getToolByHotkey('n')?.type).toBe('step');
+    expect(getToolByHotkey('S')?.type).toBe('spotlight');
+    expect(getToolByHotkey('V')).toBeUndefined();
     expect(isKnown('blur')).toBe(true);
-    expect(isKnown('spotlight')).toBe(false);
+    expect(isKnown('spotlight')).toBe(true);
+    expect(isKnown('laser')).toBe(false);
     expect(getTool('nope')).toBeUndefined();
+    for (const t of tools) expect(t.icon, `${t.type} icon`).toMatch(/^M/);
+  });
+
+  it('orderTools keeps only tool definitions and sorts by order, then type', () => {
+    const fake = (type: string, order?: number) => ({ ...getTool('rect')!, type, order });
+    const out = orderTools([fake('b'), 42, 'x', null, fake('z', 5), fake('a'), { type: 'not-a-tool' }]);
+    expect(out.map((t) => t.type)).toEqual(['z', 'a', 'b']);
   });
 
   it('create() returns null for a click-sized gesture and never mutates on translate', () => {
     const d = defaultsForImage(2560);
     const p = { x: 10, y: 10 };
-    for (const t of tools.filter((x) => x.type !== 'text')) {
+    for (const t of tools.filter((x) => x.handles !== 'point')) {
       expect(t.create({ id: 'x', from: p, to: p, defaults: d })).toBeNull();
     }
     const made = getTool('rect')!.create({ id: 'x', from: { x: 5, y: 5 }, to: { x: 105, y: 55 }, defaults: d });
@@ -204,7 +216,7 @@ describe('transparent source', async () => {
 describe('unknown and invalid items', async () => {
   const billing = await load(BILLING);
 
-  const unknown: EditItem = { id: 'u1', type: 'spotlight', box: { x: 1, y: 2, w: 3, h: 4 }, dim: 0.5, extra: { n: [1, 2] } };
+  const unknown: EditItem = { id: 'u1', type: 'laser', box: { x: 1, y: 2, w: 3, h: 4 }, dim: 0.5, extra: { n: [1, 2] } };
   const broken: EditItem = { id: 'bad', type: 'rect', box: { x: 0, y: 0, w: -5, h: 10 }, style: { color: 'red' } };
 
   it('survive parse -> modify -> serialise untouched, and are skipped by compose', () => {
@@ -393,7 +405,7 @@ describe('B1: redaction fails closed', async () => {
   it('isDrawable / drawableItem: known+valid, unknown, invalid non-blur', () => {
     expect(isDrawable(ITEMS['rect']!)).toBe(true);
     expect(drawableItem(ITEMS['rect']!)).toBe(ITEMS['rect']);
-    expect(isDrawable({ id: 'u', type: 'spotlight' })).toBe(false);
+    expect(isDrawable({ id: 'u', type: 'laser' })).toBe(false);
     expect(isDrawable({ id: 'r', type: 'rect', box: { x: 0, y: 0, w: -5, h: 10 }, style: { color: 'red' } })).toBe(false);
     expect(drawableItem({ id: 'b', type: 'blur', box: { x: 10, y: 20, w: -4, h: 6 }, mode: 'x' })).toMatchObject({
       type: 'blur',

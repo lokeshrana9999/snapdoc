@@ -68,6 +68,28 @@ export const ITEMS: Record<string, EditItem> = {
     mode: 'solid',
     block: 8,
   },
+  step: {
+    id: 's1',
+    type: 'step',
+    at: { x: 620.5, y: 450.5 },
+    n: 3,
+    size: 82,
+    color: RED,
+  },
+  'step-wide': {
+    id: 's2',
+    type: 'step',
+    at: { x: 760, y: 600 },
+    n: 128,
+    size: 64,
+    color: '#f5a524',
+  },
+  spotlight: {
+    id: 'p1',
+    type: 'spotlight',
+    box: { x: 700.4, y: 450.6, w: 300.2, h: 120.3 },
+    dim: 0.55,
+  },
 };
 
 export function layerOf(
@@ -81,6 +103,7 @@ export function layerOf(
 /** One of everything, for the parity test (non-overlapping enough to read, overlapping enough to test order). */
 export function allToolsItems(): EditItem[] {
   return [
+    ITEMS['spotlight']!,
     ITEMS['blur-mosaic']!,
     ITEMS['rect']!,
     ITEMS['rect-fill']!,
@@ -89,5 +112,7 @@ export function allToolsItems(): EditItem[] {
     ITEMS['text']!,
     ITEMS['text-plain']!,
     { ...ITEMS['blur-solid']!, id: 'b3', box: { x: 1100, y: 420, w: 200, h: 40 } },
+    ITEMS['step']!,
+    ITEMS['step-wide']!,
   ];
 }

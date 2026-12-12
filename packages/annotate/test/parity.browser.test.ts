@@ -5,7 +5,7 @@
 import Konva from 'konva';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { EditLayer } from '@snapdoc/contracts';
-import { createEnv, outputWindow, readSourcePixels } from '../src/index';
+import { createEnv, outputWindow, readSourcePixels, tools } from '../src/index';
 import { compose } from '../src/compose';
 import type { CanvasLike, SourcePixels } from '../src/index';
 import {
@@ -141,7 +141,7 @@ describe('Konva stage vs compose(): 0 differing pixels', () => {
 
   it('invalid, unknown and malformed-blur items agree between Konva and compose()', () => {
     const extra = [
-      { id: 'u1', type: 'spotlight', box: { x: 600, y: 400, w: 100, h: 100 }, dim: 0.5 },
+      { id: 'u1', type: 'laser', box: { x: 600, y: 400, w: 100, h: 100 }, dim: 0.5 },
       { id: 'bad', type: 'rect', box: { x: 700, y: 420, w: -50, h: 30 }, style: { color: 'red' } },
       { id: 'mb1', type: 'blur', box: { x: 560, y: 520, w: 200, h: 40 }, mode: 'gaussian', block: 0 },
       { id: 'mb2', type: 'blur', box: { x: 1000, y: 700, w: -120, h: 30 }, mode: 'solid' },
@@ -195,8 +195,6 @@ describe('Konva stage vs compose(): 0 differing pixels', () => {
   });
 
   it('the layer contains every registered tool (so the test cannot silently shrink)', () => {
-    expect(new Set(layer.items.map((i) => i.type))).toEqual(
-      new Set(['rect', 'ellipse', 'arrow', 'text', 'blur']),
-    );
+    expect(new Set(layer.items.map((i) => i.type))).toEqual(new Set(tools.map((t) => t.type)));
   });
 });

@@ -102,6 +102,17 @@ export interface CreateInput {
   from: Pt;
   to: Pt;
   defaults: ToolDefaults;
+  /** The layer's current items, for tools that depend on them (step numbers count up). */
+  items?: readonly EditItem[];
+}
+
+/** A style picked from a preset, already scaled to the image. Tools take what applies to them. */
+export interface StyleInput {
+  color: string;
+  strokeWidth: number;
+  fontSize: number;
+  /** Text-like tools: draw a contrasting plate behind the text. */
+  plate: boolean;
 }
 
 export interface ToolDef<T extends EditItem = EditItem> {
@@ -111,6 +122,10 @@ export interface ToolDef<T extends EditItem = EditItem> {
   label: string;
   /** Single uppercase letter; the UI binds it when no input has focus. */
   hotkey?: string;
+  /** Toolbar position, lower first (default: after every tool that sets one). */
+  order?: number;
+  /** Toolbar icon: SVG path data in a 24x24 box, stroked. Without one the toolbar shows the label's first letter. */
+  icon?: string;
   handles: Handles;
   /** Full item schema (envelope + tool fields). Used to validate items before drawing. */
   schema: z.ZodType<T>;
@@ -127,6 +142,31 @@ export interface ToolDef<T extends EditItem = EditItem> {
   /** handles === 'line': the two endpoints, and a copy with new endpoints. */
   getPoints?(item: T): [Pt, Pt];
   setPoints?(item: T, from: Pt, to: Pt): T;
+  /** Return a copy in this style (style presets). Tools without style (spotlight) leave it out. */
+  restyle?(item: T, style: StyleInput): T;
+  /**
+   * For tools whose job is to hide pixels: the item to draw when `raw` FAILS the schema, or null
+   * to draw nothing. A redaction must fail closed, so blur turns any item with a usable box into a
+   * solid box. Called only for items of this tool's type.
+   */
+  failClosed?(raw: EditItem): T | null;
+}
+
+/** A named style for new and selected items (the inspector's preset buttons). */
+export interface StylePreset {
+  id: string;
+  label: string;
+  color: string;
+  /** Multiplies the image's default stroke width. */
+  strokeScale: number;
+  /** Multiplies the image's default font size. */
+  fontScale: number;
+  plate: boolean;
+}
+
+/** Identity function for a preset file; adding a preset = one file in src/presets/ + one line in its index. */
+export function definePreset(preset: StylePreset): StylePreset {
+  return preset;
 }
 
 /**

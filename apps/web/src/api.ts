@@ -7,8 +7,10 @@ import {
   ApiErrorSchema,
   CreateVersionResponseSchema,
   DocDetailSchema,
+  RedactionResponseSchema,
   RestoreResponseSchema,
   VersionDetailSchema,
+  type RedactionResponse,
   VersionSummarySchema,
   type CreateVersionRequest,
   type CreateVersionResponse,
@@ -139,6 +141,15 @@ export function putEdit(
 export async function deleteEdit(id: DocId, name: ImageName): Promise<void> {
   const res = await fetch(api.edit(id, name), { method: 'DELETE' });
   if (!res.ok && res.status !== 404) await fail(res);
+}
+
+/**
+ * Suggested redaction boxes for an image (server-side OCR of the original). Throws ApiError:
+ * 503 `ocr_unavailable`, 429 `busy`, 502 `ocr_failed`, 404.
+ */
+export function suggestRedactions(id: DocId, name: ImageName, signal?: AbortSignal): Promise<RedactionResponse> {
+  // No body and no Content-Type: Fastify would reject an empty JSON body.
+  return fetch(api.redactions(id, name), { method: 'POST', signal }).then((r) => json(r, RedactionResponseSchema));
 }
 
 // --- Exports (async PDF jobs) ------------------------------------------------------------

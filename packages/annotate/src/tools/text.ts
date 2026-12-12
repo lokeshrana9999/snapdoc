@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Box } from '@snapdoc/contracts';
 import { defineTool } from '../define';
 import type { DrawEnv } from '../define';
-import { PtSchema, resetState, translatePt } from './common';
+import { PtSchema, contrastColor, resetState, translatePt } from './common';
 
 const schema = z.looseObject({
   id: z.string().min(1),
@@ -38,8 +38,10 @@ export function textLines(value: string): string[] {
 
 export const text = defineTool<TextItem>({
   type: 'text',
+  order: 40,
   label: 'Text',
   hotkey: 'T',
+  icon: 'M5 6h14M12 6v13M9 19h6',
   handles: 'point',
   schema,
   create({ id, from, defaults }) {
@@ -80,4 +82,8 @@ export const text = defineTool<TextItem>({
     };
   },
   translate: (item, dx, dy) => ({ ...item, at: translatePt(item.at, dx, dy) }),
+  restyle(item, style) {
+    const { plate: _drop, ...rest } = item;
+    return { ...rest, color: style.color, size: style.fontSize, ...(style.plate ? { plate: contrastColor(style.color) } : {}) };
+  },
 });

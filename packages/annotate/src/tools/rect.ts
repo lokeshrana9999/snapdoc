@@ -7,6 +7,7 @@ import {
   boxFromPoints,
   normaliseBox,
   resetState,
+  restyleStroke,
   translateBox,
 } from './common';
 
@@ -21,8 +22,10 @@ export type RectItem = z.infer<typeof schema>;
 
 export const rect = defineTool<RectItem>({
   type: 'rect',
+  order: 10,
   label: 'Rectangle',
   hotkey: 'R',
+  icon: 'M5 6h14a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1z',
   handles: 'box',
   schema,
   create({ id, from, to, defaults }) {
@@ -46,4 +49,5 @@ export const rect = defineTool<RectItem>({
   bounds: (item) => item.box,
   translate: (item, dx, dy) => ({ ...item, box: translateBox(item.box, dx, dy) }),
   resize: (item, box) => ({ ...item, box: normaliseBox(box) }),
+  restyle: restyleStroke,
 });

@@ -9,9 +9,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Layer, Stage } from 'react-konva';
 import type Konva from 'konva';
+import type { RedactionSuggestion } from '@snapdoc/contracts';
 import { ITEM_NAME, usesTransformer } from '@snapdoc/annotate/konva';
 import { CropNodes } from './CropOverlay';
 import { Handles } from './Handles';
+import { SuggestionNodes } from './RedactionPanel';
 import { TextOverlay } from './TextOverlay';
 import { CROP, SELECT, stageWindow } from './store';
 import { useEditor, useEditorStore, useLayer } from './useEditor';
@@ -19,6 +21,8 @@ import type { ImageAssets } from './useImageAssets';
 import { useCreateGesture } from './useCreateGesture';
 import { useItemShapes } from './useItemShapes';
 import { resolveView, stagePosition } from './view';
+
+const NO_SUGGESTIONS: RedactionSuggestion[] = [];
 
 const CHECKERBOARD: React.CSSProperties = {
   backgroundColor: '#fff',
@@ -36,6 +40,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
   const viewport = useEditor((s) => s.viewport);
   const viewState = useEditor((s) => s.view);
   const cropDraft = useEditor((s) => s.cropDraft);
+  const suggestions = useEditor((s) => (s.redaction.status === 'ready' ? s.redaction.suggestions : NO_SUGGESTIONS));
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -162,6 +167,11 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
           clipWidth={win.w}
           clipHeight={win.h}
         />
+        {!cropMode && suggestions.length > 0 && (
+          <Layer listening={false}>
+            <SuggestionNodes suggestions={suggestions} scale={view.scale} />
+          </Layer>
+        )}
         <Layer>
           {cropMode && cropDraft ? (
             <CropNodes

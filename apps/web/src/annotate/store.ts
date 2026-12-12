@@ -7,14 +7,19 @@
  * `history.commit`. Items of unknown type are never touched, only carried along.
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { Box, EditItem, EditLayer, Pt } from '@snapdoc/contracts';
+import type { Box, EditItem, EditLayer, Pt, RedactionSuggestion } from '@snapdoc/contracts';
 import {
+  applyPreset,
   clampCrop,
   defaultsForImage,
   DEFAULT_COLOR,
+  getPreset,
+  getTool,
   isDrawable,
   isFullCrop,
   outputWindow,
+  presetDefaults,
+  PRESET_LIST,
   type ToolDefaults,
 } from '@snapdoc/annotate';
 import {
@@ -38,8 +43,18 @@ export interface TextEditing {
   fresh: boolean;
 }
 
+/** "Suggest redactions": server OCR results waiting for the user to accept or dismiss. */
+export type RedactionState =
+  | { status: 'idle' }
+  | { status: 'scanning' }
+  | { status: 'ready'; suggestions: RedactionSuggestion[]; found: number }
+  | { status: 'error'; message: string };
+
 export interface EditorState {
   history: History;
+  /** Style preset for new shapes (and the one last applied). */
+  preset: string;
+  redaction: RedactionState;
   selectedId: string | null;
   tool: ToolId;
   editing: TextEditing | null;
@@ -62,6 +77,14 @@ export interface EditorState {
   resetCrop(): void;
   cancelCrop(): void;
   setDrawColor(color: string): void;
+  /** Pick a preset: new shapes use it, and the selected item (if any) is restyled as one undo step. */
+  applyPresetById(id: string): void;
+  /** Add several items as ONE undo step (accept all suggestions). */
+  addItems(items: EditItem[]): void;
+  setRedaction(state: RedactionState): void;
+  /** Turn suggestions into blur items (one undo step) and drop them from the list. */
+  acceptSuggestions(ids: string[]): void;
+  dismissSuggestion(id: string): void;
   undo(): void;
   redo(): void;
   replaceLayer(layer: EditLayer): void;
@@ -97,8 +120,26 @@ export function resolveStateView(s: Pick<EditorState, 'history' | 'tool' | 'view
   return resolveView(s.viewport, stageWindow(s.history.present, s.tool === CROP), s.view);
 }
 
-export function creationDefaults(layer: EditLayer, color: string): ToolDefaults {
-  return { ...defaultsForImage(layer.source.width), color };
+export const DEFAULT_PRESET = PRESET_LIST[0]!.id;
+
+/** Defaults for create(): the preset's scaled stroke and font size, in the current draw colour. */
+export function creationDefaults(layer: EditLayer, color: string, presetId: string = DEFAULT_PRESET): ToolDefaults {
+  const base = defaultsForImage(layer.source.width);
+  const preset = getPreset(presetId);
+  return { ...(preset ? presetDefaults(preset, base) : base), color };
+}
+
+/** A blur item over a suggested box, built by the blur tool itself (its own mosaic defaults). */
+export function suggestionToBlur(s: RedactionSuggestion, layer: EditLayer, id: string): EditItem | null {
+  const blur = getTool('blur');
+  if (!blur) return null;
+  const { box } = s;
+  return blur.create({
+    id,
+    from: { x: box.x, y: box.y },
+    to: { x: box.x + box.w, y: box.y + box.h },
+    defaults: defaultsForImage(layer.source.width),
+  });
 }
 
 const FIT: ViewState = { zoom: null, origin: null };
@@ -119,6 +160,8 @@ export function createEditorStore(initial: EditLayer): EditorStore {
 
     return {
       history: createHistory(initial),
+      preset: DEFAULT_PRESET,
+      redaction: { status: 'idle' },
       selectedId: null,
       tool: SELECT,
       editing: null,
@@ -221,6 +264,44 @@ export function createEditorStore(initial: EditLayer): EditorStore {
       cancelCrop: () => get().setTool(SELECT),
 
       setDrawColor: (drawColor) => set({ drawColor }),
+
+      applyPresetById(id) {
+        const preset = getPreset(id);
+        if (!preset) return;
+        set({ preset: id, drawColor: preset.color });
+        const { selectedId } = get();
+        if (selectedId) {
+          const base = defaultsForImage(layerOf().source.width);
+          get().updateItem(selectedId, (item) => applyPreset(item, preset, base));
+        }
+      },
+
+      addItems(items) {
+        if (items.length === 0) return;
+        const layer = layerOf();
+        commitLayer({ ...layer, items: [...layer.items, ...items] });
+        set({ selectedId: items.length === 1 ? items[0]!.id : null });
+      },
+
+      setRedaction: (redaction) => set({ redaction }),
+
+      acceptSuggestions(ids) {
+        const r = get().redaction;
+        if (r.status !== 'ready') return;
+        const wanted = new Set(ids);
+        const layer = layerOf();
+        const picked = r.suggestions.filter((s) => wanted.has(s.id));
+        const items = picked.map((s) => suggestionToBlur(s, layer, newId())).filter((i): i is EditItem => i !== null);
+        if (get().tool !== SELECT) get().setTool(SELECT);
+        get().addItems(items);
+        set({ redaction: { ...r, suggestions: r.suggestions.filter((s) => !wanted.has(s.id)) } });
+      },
+
+      dismissSuggestion(id) {
+        const r = get().redaction;
+        if (r.status !== 'ready') return;
+        set({ redaction: { ...r, suggestions: r.suggestions.filter((s) => s.id !== id) } });
+      },
 
       undo: () =>
         set((s) => {

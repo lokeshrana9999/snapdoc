@@ -4,8 +4,9 @@
  * changes of one control (a slider drag) coalesce into one undo step.
  */
 import type { ReactNode } from 'react';
-import { DEFAULT_COLOR, defaultsForImage, getTool, minMosaicBlock } from '@snapdoc/annotate';
+import { DEFAULT_COLOR, defaultsForImage, getTool, minMosaicBlock, PRESET_LIST } from '@snapdoc/annotate';
 import type { EditItem } from '@snapdoc/contracts';
+import { RedactionSection } from './RedactionPanel';
 import { SELECT } from './store';
 import { useEditor, useEditorStore, useLayer } from './useEditor';
 
@@ -88,12 +89,37 @@ function Swatches({ value, onPick }: { value: string | undefined; onPick(color: 
   );
 }
 
-export function Inspector({ preserved }: { preserved: number }) {
+/** Preset buttons: pick the style for new shapes; with a shape selected, restyle it too. */
+function Presets({ active, onPick, applies }: { active: string; onPick(id: string): void; applies: boolean }) {
+  return (
+    <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label="Style preset">
+      {PRESET_LIST.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          role="radio"
+          aria-checked={active === p.id}
+          title={applies ? `Apply ${p.label} to the selection and new shapes` : `${p.label} for new shapes`}
+          onClick={() => onPick(p.id)}
+          className={`flex flex-col items-center gap-1 rounded-md border px-1 py-1.5 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+            active === p.id ? 'border-white text-white' : 'border-neutral-700 text-neutral-300 hover:bg-neutral-800'
+          }`}
+        >
+          <span className="block h-1 w-8 rounded-full" style={{ background: p.color, height: Math.max(2, 3 * p.strokeScale) }} />
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function Inspector({ preserved, onSuggest }: { preserved: number; onSuggest(): void }) {
   const store = useEditorStore();
   const layer = useLayer();
   const tool = useEditor((s) => s.tool);
   const selectedId = useEditor((s) => s.selectedId);
   const drawColor = useEditor((s) => s.drawColor);
+  const preset = useEditor((s) => s.preset);
   const item = tool === SELECT ? layer.items.find((i) => i.id === selectedId) : undefined;
   const toolDef = item ? getTool(item.type) : undefined;
   const { width, height } = layer.source;
@@ -118,6 +144,14 @@ export function Inspector({ preserved }: { preserved: number }) {
         {!item && <p className="mt-1 text-xs leading-relaxed text-neutral-400">Pick a tool and drag on the image, or select a shape to change its style.</p>}
         {item?.type === 'text' && <p className="mt-1 text-xs text-neutral-400">Double-click the text to edit it.</p>}
       </div>
+
+      <RedactionSection onRetry={onSuggest} />
+
+      {(!item || toolDef?.restyle) && (
+        <Section title={item ? 'Style' : 'Style for new shapes'}>
+          <Presets active={preset} applies={Boolean(item)} onPick={(id) => store.getState().applyPresetById(id)} />
+        </Section>
+      )}
 
       {showColor && (
         <Section title={item ? 'Colour' : 'Colour for new shapes'}>

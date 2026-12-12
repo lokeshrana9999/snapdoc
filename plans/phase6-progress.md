@@ -12,3 +12,4 @@ Design:
 - Tools: `step` (N, auto-numbered via `CreateInput.items`), `spotlight` (S, dims outside a box). Presets: `presets/` registry, three files, applied through optional `ToolDef.restyle`. Toolbar icon from `ToolDef.icon`. Blur fail-closed moves to `ToolDef.failClosed` (review finding 14).
 - Verify: `redact` (Playwright on sample 03, real tesseract, 3/3) and `extend` (copies the annotate source, adds one tool file + one index line, checks registry/hotkey/compose pick it up).
 
+- [x] Server: contracts (RedactionSuggestion/Response, api.redactions), OcrPort + tesseract/fake/none adapters (OCR_ADAPTER), pure patterns (email, IBAN mod-97, card Luhn, PAN, key-like), RedactionService (sha cache, shared in-flight run), route, error mapping 503/429/502. Real OCR smoke on sample 03: 5 suggestions incl. 3/3 targets, 2.5 s. Tests: 25 new. Commit 7d91d34.

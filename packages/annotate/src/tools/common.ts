@@ -41,6 +41,20 @@ export function translatePt(p: Pt, dx: number, dy: number): Pt {
   return { x: p.x + dx, y: p.y + dy };
 }
 
+/** Near-black on light colours, white on dark ones, so text over `color` stays readable. */
+export function contrastColor(color: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(color);
+  if (!m) return '#ffffff';
+  const n = parseInt(m[1] as string, 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? '#111111' : '#ffffff';
+}
+
+/** Copy of an item's `style` with a preset's colour and stroke width (rect, ellipse, arrow). */
+export function restyleStroke<T extends { style: Style }>(item: T, style: { color: string; strokeWidth: number }): T {
+  return { ...item, style: { ...item.style, color: style.color, width: style.strokeWidth } };
+}
+
 /**
  * Put the context into a known state before a tool draws, so the same draw() gives the same
  * pixels whether it runs on a fresh compose() canvas or on a Konva canvas that has had
