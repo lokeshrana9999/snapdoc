@@ -475,6 +475,50 @@ ol.ai-ins {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Shell toolbar (Source, AI instruction) and live status: only while the block is active. */
+.flow-view .flow-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.6rem;
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+.flow-view .flow-toolbar button,
+.flow-view .flow-toolbar input {
+  min-height: 36px;
+  padding: 0 0.8rem;
+  border: 1px solid #DFE6E3;
+  border-radius: 9px;
+  background: #fff;
+  color: #202F32;
+  font: inherit;
+  font-weight: 500;
+}
+.flow-view .flow-toolbar button[aria-pressed="true"] { background: #E6F4EF; border-color: #086C5E; }
+.flow-view .flow-toolbar button.ai { background: #F2EFFF; border-color: #6551BF; color: #3F2F96; }
+.flow-view .flow-toolbar button:disabled { opacity: 0.5; }
+.flow-view .flow-ask { display: flex; flex: 1 1 260px; gap: 0.5rem; min-width: 0; }
+.flow-view .flow-ask input { flex: 1 1 auto; min-width: 0; }
+.flow-view .flow-status {
+  display: block;
+  min-height: 1.2em;
+  margin-top: 0.3rem;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #637373;
+}
+/* One focus treatment for every flow control: 2 px violet ring, 3 px offset. */
+.flow-focus:focus-visible,
+.flow-view :is(button, input, textarea):focus-visible {
+  outline: 2px solid #6551BF;
+  outline-offset: 3px;
+}
+@media (pointer: coarse) {
+  .flow-view .flow-toolbar button,
+  .flow-view .flow-toolbar input { min-height: 44px; }
+}
 .ProseMirror-selectednode > .flow-view,
 .ProseMirror-selectednode > .raw-view,
 .ProseMirror-selectednode.raw-inline,
