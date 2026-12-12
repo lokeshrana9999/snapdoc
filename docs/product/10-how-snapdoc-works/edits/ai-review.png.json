@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "source": {
+    "sha256": "6e4fcaa8234acf991bb29637a625a2428fd5ee2895912478b85099bea5db93a8",
+    "width": 1400,
+    "height": 900
+  },
+  "crop": null,
+  "items": [
+    {
+      "id": "s1",
+      "type": "step",
+      "at": {
+        "x": 338.6,
+        "y": 568.4
+      },
+      "n": 1,
+      "size": 44.8,
+      "color": "#6551bf"
+    },
+    {
+      "id": "s2",
+      "type": "step",
+      "at": {
+        "x": 1061.4,
+        "y": 636
+      },
+      "n": 2,
+      "size": 44.8,
+      "color": "#6551bf"
+    }
+  ]
+}

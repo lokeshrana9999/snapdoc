@@ -14,6 +14,7 @@
     "test:demo": "vitest run --config vitest.demo.config.ts",
     "test:flow-editor": "vitest run --config vitest.flow-editor.config.ts",
     "test:motion": "vitest run --config vitest.motion.config.ts",
+    "docs:shots": "vitest run --config vitest.shots.config.ts",
     "test:maintenance": "vitest run --config vitest.maintenance.config.ts",
     "test:paper": "vitest run --config vitest.pdf.config.ts test/pdf/paper.pdf-suite.ts",
     "test:product-docs": "tsx ../../scripts/check-product-docs.ts && vitest run --config vitest.pdf.config.ts test/pdf/product-docs.pdf-suite.ts",
