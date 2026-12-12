@@ -2,7 +2,7 @@
 import type { DiffLine, TextDiff } from '@snapdoc/contracts';
 
 /** Past this many edits (D) the diff stops and reports `truncated`: the preview stays responsive. */
-export const MAX_EDITS = 4000;
+export const MAX_EDITS = 2000;
 
 function splitLines(text: string): string[] {
   if (text === '') return [];
@@ -17,11 +17,12 @@ function myers(a: string[], b: string[], maxEdits: number): DiffLine[] | null {
   const m = b.length;
   const max = Math.min(n + m, maxEdits);
   const offset = max + 1;
-  let v = new Int32Array(2 * max + 3);
+  // Step d reads only diagonals of the other parity, so v updates in place. Before each step the
+  // trace keeps just the window step d reads (k in [-d-1, d+1]): memory is O(D²), not O(D·(N+M)).
+  const v = new Int32Array(2 * max + 3);
   const trace: Int32Array[] = [];
   for (let d = 0; d <= max; d++) {
-    trace.push(v.slice());
-    const next = v.slice();
+    trace.push(v.slice(offset - d - 1, offset + d + 2));
     for (let k = -d; k <= d; k += 2) {
       const down = k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!);
       let x = down ? v[offset + k + 1]! : v[offset + k - 1]! + 1;
@@ -30,24 +31,24 @@ function myers(a: string[], b: string[], maxEdits: number): DiffLine[] | null {
         x++;
         y++;
       }
-      next[offset + k] = x;
-      if (x >= n && y >= m) return backtrack(a, b, [...trace, next].slice(1), offset, d);
+      v[offset + k] = x;
+      if (x >= n && y >= m) return backtrack(a, b, trace, d);
     }
-    v = next;
   }
   return null;
 }
 
-function backtrack(a: string[], b: string[], trace: Int32Array[], offset: number, dEnd: number): DiffLine[] {
+/** Walks the trace back from (N, M); trace[d] is the window of v before step d, read at k + d + 1. */
+function backtrack(a: string[], b: string[], trace: Int32Array[], dEnd: number): DiffLine[] {
   const out: DiffLine[] = [];
   let x = a.length;
   let y = b.length;
   for (let d = dEnd; d > 0; d--) {
-    const v = trace[d - 1]!; // state after step d-1
+    const w = trace[d]!;
     const k = x - y;
-    const down = k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!);
+    const down = k === -d || (k !== d && w[k - 1 + d + 1]! < w[k + 1 + d + 1]!);
     const prevK = down ? k + 1 : k - 1;
-    const prevX = v[offset + prevK]!;
+    const prevX = w[prevK + d + 1]!;
     const prevY = prevX - prevK;
     while (x > prevX && y > prevY) out.push({ op: 'eq', text: a[--x]! }), y--;
     if (down) out.push({ op: 'add', text: b[--y]! });

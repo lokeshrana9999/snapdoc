@@ -112,14 +112,28 @@ export function getVersionDetail(deps: Deps, docId: string, versionId: string): 
     layer: loadLayer(deps, entry.layerSha),
     originalMatches: entry.sha256 !== null && deps.images.find(docId, entry.name)?.info.sha256 === entry.sha256,
   })) ?? null;
+  // Only what restore would actually apply (same rule as restoreVersion).
   const imageChanges: ImageChange[] = [];
-  for (const image of images ?? []) {
-    const currentSha = deps.repo.getEdit(docId, image.name)?.layer_sha ?? null;
-    if (currentSha === image.layerSha) continue;
-    const change = imageChange(image.name, loadLayer(deps, currentSha), image.layer);
+  for (const entry of restorableImages(deps, docId, entries)) {
+    const currentSha = deps.repo.getEdit(docId, entry.name)?.layer_sha ?? null;
+    const layer = images?.find((image) => image.name === entry.name)?.layer ?? null;
+    const change = imageChange(entry.name, loadLayer(deps, currentSha), layer);
     if (change) imageChanges.push(change);
   }
   return { version: toSummary(row), markdown, images, diff: diffLines(current.markdown, markdown), imageChanges };
+}
+
+/**
+ * The version's image entries a restore would apply: the layer differs from the current one, and
+ * the original is unchanged since the version. A layer drawn on other pixels would land in the
+ * wrong place (and fail export), so an image whose original changed keeps its current edits.
+ */
+function restorableImages(deps: Deps, docId: string, entries: ReturnType<typeof versionImages>) {
+  return (entries ?? []).filter((entry) => {
+    const currentSha = deps.repo.getEdit(docId, entry.name)?.layer_sha ?? null;
+    if (currentSha === entry.layerSha) return false;
+    return (deps.images.find(docId, entry.name)?.info.sha256 ?? null) === entry.sha256;
+  });
 }
 
 /** POST /api/docs/:id/versions/:vid/restore. */
@@ -131,30 +145,35 @@ export function restoreVersion(deps: Deps, docId: string, versionId: string): Re
   const { repo, docs, clock } = deps;
 
   return repo.transaction(() => {
-    const before = recordCurrent(deps, docId, { kind: 'auto', label: 'before restore' }, current).row;
     const now = clock.now().toISOString();
+    const pending = restorableImages(deps, docId, entries);
+    const textChanged = !text.bytes.equals(current.bytes);
+    if (!textChanged && pending.length === 0) {
+      // Nothing to change: no rows, and "undo" is the version itself (it already matches).
+      const row = current.row;
+      return { changed: false, rev: row.rev, updatedAt: row.updated_at, markdown: text.markdown, version: null, undoVersionId: target.id, images: [] };
+    }
+
+    // The before-snapshot also covers images only the target draws, so Undo puts their layers back
+    // exactly even when the current text no longer shows them.
+    const textSha = storeOriginal(deps, current.bytes, current.lossy);
+    const before = recordSnapshot(deps, {
+      docId, markdown: current.markdown, textSha, kind: 'auto', label: 'before restore',
+      extraImages: (entries ?? []).map((entry) => entry.name),
+    }).row;
 
     const images: RestoreResponse['images'] = [];
-    for (const entry of entries ?? []) {
-      const currentSha = repo.getEdit(docId, entry.name)?.layer_sha ?? null;
-      if (currentSha === entry.layerSha) continue;
-      // A layer drawn on other pixels would land in the wrong place (and fail export): when the
-      // original changed since the version, the image keeps its current edits.
-      if ((deps.images.find(docId, entry.name)?.info.sha256 ?? null) !== entry.sha256) continue;
+    for (const entry of pending) {
       const layer = loadLayer(deps, entry.layerSha); // throws (rolls back) if the blob is gone
       if (entry.layerSha) repo.upsertEdit(docId, entry.name, entry.layerSha, now);
       else repo.deleteEdit(docId, entry.name);
       images.push({ name: entry.name, layer });
     }
 
-    const textChanged = !text.bytes.equals(current.bytes);
     let row: DocRow = current.row;
     if (textChanged) {
       row = { id: docId, title: deriveTitle(text.markdown, docId), rev: row.rev + 1, md_sha: sha256(text.bytes), updated_at: now };
       repo.updateDoc(row);
-    }
-    if (!textChanged && images.length === 0) {
-      return { changed: false, rev: row.rev, updatedAt: row.updated_at, markdown: text.markdown, version: null, undoVersionId: before.id, images };
     }
 
     const label = `restored version from ${target.created_at}`;

@@ -226,7 +226,49 @@ describe('restore', () => {
     const layerSha = deps.repo.getEdit(DOC3, NAME)!.layer_sha;
     restoreVersion(deps, DOC3, plain.id);
     expect(deps.repo.getEdit(DOC3, NAME)?.layer_sha).toBe(layerSha);
-    expect(getVersionDetail(deps, DOC3, plain.id).images!.find((i) => i.name === NAME)!.originalMatches).toBe(false);
+    const detail = getVersionDetail(deps, DOC3, plain.id);
+    expect(detail.images!.find((i) => i.name === NAME)!.originalMatches).toBe(false);
+    expect(detail.imageChanges).toEqual([]); // the preview lists only what restore would apply
+  });
+
+  it('records nothing for an older version that already matches the document', () => {
+    const plain = listVersions(deps, DOC3)[0]!;
+    const base = getDoc(deps, DOC3).markdown;
+    save(DOC3, '# Later\n');
+    createVersion(deps, DOC3, { kind: 'manual' });
+    save(DOC3, base); // back to the imported text by hand; the import is no longer the newest version
+    const before = count();
+    const result = restoreVersion(deps, DOC3, plain.id);
+    expect(result).toMatchObject({ changed: false, version: null, undoVersionId: plain.id });
+    expect(count()).toBe(before);
+  });
+
+  it('undo puts back the layer of an image the current text no longer shows', () => {
+    const base = getDoc(deps, DOC3).markdown;
+    saveEdit(deps, DOC3, NAME, layerWith([blur('b1')]));
+    const earlier = createVersion(deps, DOC3, { kind: 'manual' }).version;
+    // Later: the image is dropped from the text, but its (different) layer stays in the db.
+    const without = base.split('\n').filter((line) => !line.includes(NAME)).join('\n');
+    expect(without).not.toBe(base);
+    save(DOC3, without);
+    saveEdit(deps, DOC3, NAME, layerWith([blur('b2')]));
+    const laterSha = deps.repo.getEdit(DOC3, NAME)!.layer_sha;
+
+    const restored = restoreVersion(deps, DOC3, earlier.id);
+    expect(deps.repo.getEdit(DOC3, NAME)?.layer_sha).not.toBe(laterSha);
+    const undone = restoreVersion(deps, DOC3, restored.undoVersionId);
+    expect(undone.markdown).toBe(without);
+    expect(deps.repo.getEdit(DOC3, NAME)?.layer_sha).toBe(laterSha);
+  });
+
+  it('dedupes against the newest snapshot even when a rejected save came after it', () => {
+    const rev = getDoc(deps, DOC3).rev;
+    save(DOC3, '# Saved\n');
+    const manual = createVersion(deps, DOC3, { kind: 'manual' });
+    expect(manual.created).toBe(true);
+    expect(saveDoc(deps, { id: DOC3, baseRev: rev, markdown: '# Rejected\n' }).kind).toBe('conflict');
+    expect(listVersions(deps, DOC3)[0]!.kind).toBe('conflict');
+    expect(createVersion(deps, DOC3, { kind: 'auto' })).toEqual({ created: false, version: manual.version });
   });
 
   it('writes back the exact bytes of a file that was not valid UTF-8', () => {

@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DocId, RestoreResponse, VersionDetail, VersionSummary } from '@snapdoc/contracts';
-import { createVersion, getVersion, listVersions, restoreVersion } from '../api';
+import { createVersion, getVersion, listVersions } from '../api';
 import { useToast } from '../shell/Toast';
 import { foldDiff, imageChangeText, relativeTime, statsLine, versionTitle } from './describe';
 import { previewHtml } from './preview';
@@ -16,7 +16,12 @@ export interface HistoryDrawerProps {
   onClose(): void;
   /** Send pending edits; false when the server could not take them. */
   settle(): Promise<boolean>;
-  /** A restore succeeded: the parent loads it and offers Undo. */
+  /**
+   * Restore a version: the parent locks the editor, sends pending edits, restores and loads the
+   * result. Null when the result was not applied (the user switched documents).
+   */
+  restore(versionId: string): Promise<RestoreResponse | null>;
+  /** A restore succeeded and was loaded: the parent closes the drawer and offers Undo. */
   onRestored(result: RestoreResponse, from: VersionSummary): void;
 }
 
@@ -68,7 +73,7 @@ function Changes({ detail }: { detail: VersionDetail }) {
   const nothing = diff.added === 0 && diff.removed === 0 && imageChanges.length === 0;
   return (
     <div className="flex flex-col gap-4">
-      {nothing && <p className="text-sm" style={{ color: 'var(--ink-soft)' }}>This version matches the current document.</p>}
+      {nothing && !diff.truncated && detail.version.manifestSha !== null && <p className="text-sm" style={{ color: 'var(--ink-soft)' }}>This version matches the current document.</p>}
       {imageChanges.length > 0 && (
         <section aria-label="Image changes">
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ink-faint)' }}>Images</h3>
@@ -152,7 +157,7 @@ function Tab({ active, onClick, children }: { active: boolean; onClick(): void; 
   );
 }
 
-export function HistoryDrawer({ docId, title, onClose, settle, onRestored }: HistoryDrawerProps) {
+export function HistoryDrawer({ docId, title, onClose: close, settle, restore: runRestore, onRestored }: HistoryDrawerProps) {
   const toast = useToast();
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -165,6 +170,12 @@ export function HistoryDrawer({ docId, title, onClose, settle, onRestored }: His
   // The parent's settle changes identity with its session; the drawer wants the latest, once.
   const settleRef = useRef(settle);
   settleRef.current = settle;
+  // A restore in flight must finish where it started: no Escape, backdrop or Close meanwhile.
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const onClose = useCallback(() => {
+    if (busyRef.current !== 'restore') close();
+  }, [close]);
 
   const refresh = useCallback(async (select?: string) => {
     try {
@@ -219,10 +230,11 @@ export function HistoryDrawer({ docId, title, onClose, settle, onRestored }: His
   const restore = async () => {
     if (!detail) return;
     setBusy('restore');
+    busyRef.current = 'restore';
     try {
-      if (!(await settleRef.current())) throw new Error('your latest changes are not saved yet');
-      const result = await restoreVersion(docId, detail.version.id);
-      onRestored(result, detail.version);
+      const result = await runRestore(detail.version.id);
+      if (result) onRestored(result, detail.version);
+      else setBusy(null);
     } catch (e) {
       toast.show(`Could not restore: ${message(e)}`, 'error');
       setBusy(null);

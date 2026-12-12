@@ -76,31 +76,52 @@ function Shell() {
   }, [activeId]);
 
   const { settle, applyRestore } = controls;
-  const onRestored = useCallback((result: RestoreResponse, from: VersionSummary) => {
-    setHistoryOpen(false);
-    void applyRestore(result).then(() => {
-      refresh();
-      if (result.changed) setRestored({ undoVersionId: result.undoVersionId, when: from.createdAt });
-      else toast.show('The document already matches that version');
-    });
-  }, [applyRestore, refresh, toast]);
+  const activeRef = useRef(activeId);
+  activeRef.current = activeId;
+  /** While true the editor takes no typing: nothing can land between "send pending edits" and the restore. */
+  const [restoring, setRestoring] = useState(false);
 
-  const undoRestore = useCallback(async () => {
-    if (!ready || !restored) return;
-    setUndoing(true);
+  /**
+   * Restore a version of the open document: lock the editor, send what was typed, restore, load the
+   * result. Returns null when the user switched documents meanwhile (the result is then not applied).
+   */
+  const runRestore = useCallback(async (versionId: string): Promise<RestoreResponse | null> => {
+    if (!ready) throw new Error('no document is open');
+    const { docId } = ready;
+    setRestoring(true);
     try {
       if (!(await settle())) throw new Error('your latest changes are not saved yet');
-      const result = await restoreVersion(ready.docId, restored.undoVersionId);
-      await applyRestore(result);
-      setRestored(null);
+      const result = await restoreVersion(docId, versionId);
+      if (activeRef.current !== docId) return null;
+      // Nothing changed on the server: keep the editor (and its undo history) as it is.
+      if (result.changed) await applyRestore(result);
       refresh();
-      toast.show('Restore undone');
+      return result;
+    } finally {
+      setRestoring(false);
+    }
+  }, [ready, settle, applyRestore, refresh]);
+
+  const onRestored = useCallback((result: RestoreResponse, from: VersionSummary) => {
+    setHistoryOpen(false);
+    if (result.changed) setRestored({ undoVersionId: result.undoVersionId, when: from.createdAt });
+    else toast.show('The document already matches that version');
+  }, [toast]);
+
+  const undoRestore = useCallback(async () => {
+    if (!restored) return;
+    setUndoing(true);
+    try {
+      if (await runRestore(restored.undoVersionId)) {
+        setRestored(null);
+        toast.show('Restore undone');
+      }
     } catch (e) {
       toast.show(`Could not undo the restore: ${e instanceof Error ? e.message : String(e)}`, 'error');
     } finally {
       setUndoing(false);
     }
-  }, [ready, restored, settle, applyRestore, refresh, toast]);
+  }, [restored, runRestore, toast]);
 
   /** Closing the image editor after a change is a natural checkpoint: version text and image together. */
   const closeImageEditor = useCallback((wrote: boolean) => {
@@ -139,7 +160,7 @@ function Shell() {
           <Banner
             tone="info"
             actions={[
-              { label: undoing ? 'Undoing…' : 'Undo', primary: true, onClick: () => void undoRestore() },
+              { label: undoing ? 'Undoing…' : 'Undo', primary: true, onClick: () => void (!undoing && undoRestore()) },
               { label: 'Dismiss', onClick: () => setRestored(null) },
             ]}
           >
@@ -176,6 +197,7 @@ function Shell() {
             markdown={ready.load.markdown}
             setPending={controls.setPending}
             onEditImage={editImage}
+            readOnly={restoring}
           />
         )}
         {session.status === 'loading' && <p className="p-10 text-sm" style={{ color: 'var(--ink-faint)' }}>Opening document...</p>}
@@ -193,7 +215,14 @@ function Shell() {
       {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />}
       {ready && historyOpen && (
         <Suspense fallback={null}>
-          <HistoryDrawer docId={ready.docId} title={title} settle={settle} onClose={() => setHistoryOpen(false)} onRestored={onRestored} />
+          <HistoryDrawer
+            docId={ready.docId}
+            title={title}
+            settle={settle}
+            restore={runRestore}
+            onClose={() => setHistoryOpen(false)}
+            onRestored={onRestored}
+          />
         </Suspense>
       )}
     </div>

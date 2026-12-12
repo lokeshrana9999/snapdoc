@@ -62,9 +62,14 @@ export function snapshotOf(docId: string, markdown: string, images: readonly Man
   };
 }
 
-/** The images the text draws as they are now, without the export checks: history must never refuse. */
-export function currentImages(deps: Pick<Deps, 'repo' | 'images'>, docId: string, markdown: string): ManifestImage[] {
-  return printImageNames(markdown).map((name) => ({
+/**
+ * The images the text draws (plus `extra` names) as they are now, without the export checks:
+ * history must never refuse.
+ */
+export function currentImages(
+  deps: Pick<Deps, 'repo' | 'images'>, docId: string, markdown: string, extra: readonly string[] = [],
+): ManifestImage[] {
+  return [...new Set([...printImageNames(markdown), ...extra])].map((name) => ({
     name,
     sha256: deps.images.find(docId, name)?.info.sha256 ?? null,
     layerSha: deps.repo.getEdit(docId, name)?.layer_sha ?? null,
@@ -82,6 +87,16 @@ export interface RecordOptions {
   parentId?: string | null;
   /** 'latest': reuse the newest version when it has the same manifest. Default 'latest'. */
   dedupe?: 'latest' | 'none';
+  /**
+   * Images to snapshot even if the text does not draw them. A "before restore" version lists the
+   * images the restore will touch, so restoring it (the undo) puts every one of them back.
+   */
+  extraImages?: readonly string[];
+}
+
+/** Newest version that has a manifest: rejected saves (text-only) never block a dedupe. */
+function newestSnapshot(versions: Deps['versions'], docId: string): VersionRow | undefined {
+  return versions.list(docId, 20).find((row) => row.manifest_sha !== null);
 }
 
 /**
@@ -92,9 +107,9 @@ export interface RecordOptions {
 export function recordSnapshot(deps: Pick<Deps, 'repo' | 'versions' | 'images' | 'ids' | 'clock'>, opts: RecordOptions): { row: VersionRow; created: boolean } {
   const { repo, versions, ids, clock } = deps;
   return repo.transaction(() => {
-    const snap = snapshotOf(opts.docId, opts.markdown, currentImages(deps, opts.docId, opts.markdown));
+    const snap = snapshotOf(opts.docId, opts.markdown, currentImages(deps, opts.docId, opts.markdown, opts.extraImages));
     if ((opts.dedupe ?? 'latest') === 'latest') {
-      const latest = versions.latest(opts.docId);
+      const latest = newestSnapshot(versions, opts.docId);
       if (latest && latest.manifest_sha === snap.manifestSha) return { row: latest, created: false };
     }
     const id = ids.uuid();
