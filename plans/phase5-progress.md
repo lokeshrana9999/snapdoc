@@ -9,3 +9,5 @@ Design: one manifest scheme (`services/manifest.ts`, the phase 4 export manifest
 - [x] E2E + verify: `history.e2e-suite.ts` (done-when: ALPHA + blur, then BETA + no blur, restore -> ALPHA + blur on server and page, typing after restore saves, Undo -> BETA, reload; plus Save version dedupe), new `history` suite in `npm run verify` (excluded from `e2e`), brief line "version history" now proven by unit + history. 2/2 green on first run. Commit 58af43e.
 - [x] Docs: README "Version history" section and test table, DECISIONS row.
 - [x] Review fixes (plans/phase5-review.md): editor locked during restore, exact Undo for images outside the current text, preview lists only applicable image changes, O(D²) Myers, no-op restore records nothing, dedupe skips conflict rows, late restore on another doc ignored. 4 tests added.
+- [x] Gates on 824062a: typecheck 0, npm test 0 (1185/0), verify 0 (11 suites, history 2/2).
+READY: PR #17 https://github.com/lokeshrana9999/snapdoc/pull/17
