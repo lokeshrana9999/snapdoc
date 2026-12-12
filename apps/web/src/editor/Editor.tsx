@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, type UseEditorOptions } from '@tiptap/react';
 import { markdownToPM } from '@snapdoc/markdown';
-import type { AiFeature, DocId, ImageName } from '@snapdoc/contracts';
+import type { AiTransformFeature, DocId, ImageName } from '@snapdoc/contracts';
 import { useAiAvailable } from './flow/useAiAvailable';
 import { useToast } from '../shell/Toast';
 import type { DocSync } from '../sync';
@@ -68,7 +68,7 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
 
   // The slash menu's Image row: a one-off file input, so no element has to live in the page.
   // AI rows read the live AI status and run through the review controller (set below, each render).
-  const aiRunRef = useRef<((feature: AiFeature) => void) | null>(null);
+  const aiRunRef = useRef<((feature: AiTransformFeature) => void) | null>(null);
   const slashCtx = useMemo<SlashOptions>(() => ({
     aiAvailable: () => aiRunRef.current !== null,
     hover: createSlashHover(),

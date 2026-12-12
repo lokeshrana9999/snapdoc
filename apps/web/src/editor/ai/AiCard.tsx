@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { Editor } from '@tiptap/core';
-import type { AiFeature } from '@snapdoc/contracts';
+import type { AiTransformFeature } from '@snapdoc/contracts';
 import { perfRender } from '../../perf';
 import { Icon, type IconName } from '../../shell/Icon';
 import { FEATURE_LABEL, type AiReview, type AiReviewState } from './useAiReview';
@@ -33,7 +33,7 @@ const MARGIN = 8;
 const WRAPPER_INITIAL = { top: 0, visibility: 'hidden' } as const;
 
 /** What the header says while a run is in flight, per feature. */
-const RUNNING_VERB: Record<AiFeature, string> = {
+const RUNNING_VERB: Record<AiTransformFeature, string> = {
   rewrite: 'Rewriting…',
   shorten: 'Shortening…',
   fix_grammar: 'Fixing grammar…',

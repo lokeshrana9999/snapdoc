@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
-import type { AiFeature } from '@snapdoc/contracts';
+import type { AiTransformFeature } from '@snapdoc/contracts';
 import { useEditorState } from '@tiptap/react';
 import type { BtnProps } from '../Toolbar';
 import { Icon } from '../../shell/Icon';
@@ -16,18 +16,18 @@ import { ineligibleReason } from './selection';
 import { registerAiMenuOpener } from './suggestion';
 import './ai.css';
 
-const ITEMS: ReadonlyArray<{ feature: AiFeature; label: string }> = [
+const ITEMS: ReadonlyArray<{ feature: AiTransformFeature; label: string }> = [
   { feature: 'rewrite', label: 'Rewrite' },
   { feature: 'shorten', label: 'Shorten' },
   { feature: 'fix_grammar', label: 'Fix grammar' },
   { feature: 'steps', label: 'Turn into steps' },
 ];
 
-type Reasons = Record<AiFeature, string | null>;
+type Reasons = Record<AiTransformFeature, string | null>;
 
 export interface AiMenuProps {
   editor: Editor;
-  onRun(feature: AiFeature): void;
+  onRun(feature: AiTransformFeature): void;
   /** Unused since 7.5c: the AI entry draws its own `.t-btn.t-ai`. Toolbar may stop passing it. */
   Button?: ComponentType<BtnProps>;
 }
@@ -97,7 +97,7 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
   }, [open, close]);
 
   // The items re-check eligibility before calling this, so it only closes the menu and hands over.
-  const run = (feature: AiFeature) => {
+  const run = (feature: AiTransformFeature) => {
     setOpen(false);
     editor.view.focus();
     onRun(feature);
@@ -166,7 +166,7 @@ export function eligibilityReasons(state: EditorState): Reasons {
  * The menu's rows. Mounted only while the menu is open, so the eligibility checks (and the
  * editor-state subscription that drives them) cost nothing the rest of the time.
  */
-function AiMenuItems({ editor, onRun }: { editor: Editor; onRun(feature: AiFeature): void }) {
+function AiMenuItems({ editor, onRun }: { editor: Editor; onRun(feature: AiTransformFeature): void }) {
   const reasons = useEditorState({ editor, selector: ({ editor: e }) => eligibilityReasons(e.state) });
   return (
     <>

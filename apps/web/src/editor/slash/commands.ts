@@ -4,7 +4,7 @@
  */
 import type { ChainedCommands, Editor } from '@tiptap/core';
 import { TextSelection, type EditorState } from '@tiptap/pm/state';
-import type { AiFeature } from '@snapdoc/contracts';
+import type { AiTransformFeature } from '@snapdoc/contracts';
 import { ineligibleReason } from '../ai/selection';
 import { perfCount } from '../../perf';
 import type { IconName } from '../../shell/Icon';
@@ -15,7 +15,7 @@ export interface SlashContext {
   /** Opens the process-map chooser for the (now empty) line at `pos`. */
   openFlow(pos: number): void;
   /** Runs an inline AI action on the current selection (the toolbar AI menu's path). Absent: AI is off. */
-  runAi?(feature: AiFeature): void;
+  runAi?(feature: AiTransformFeature): void;
 }
 
 /** Where a menu is open: the state and the `/query` run `[from, to)` it would remove. */
@@ -84,8 +84,8 @@ export function aiTargetState({ state, from, to }: SlashSite): EditorState {
  * over the whole document) and each feature's capture runs at most once. Filtering the menu on
  * every keystroke used to do both four times.
  */
-const aiReasons = new WeakMap<EditorState, { from: number; to: number; target: EditorState; reasons: Map<AiFeature, string | null> }>();
-export function aiRowReason(site: SlashSite, feature: AiFeature): string | null {
+const aiReasons = new WeakMap<EditorState, { from: number; to: number; target: EditorState; reasons: Map<AiTransformFeature, string | null> }>();
+export function aiRowReason(site: SlashSite, feature: AiTransformFeature): string | null {
   let entry = aiReasons.get(site.state);
   if (!entry || entry.from !== site.from || entry.to !== site.to) {
     entry = { from: site.from, to: site.to, target: aiTargetState(site), reasons: new Map() };
@@ -98,7 +98,7 @@ export function aiRowReason(site: SlashSite, feature: AiFeature): string | null 
   return entry.reasons.get(feature)!;
 }
 
-const AI_ROWS: ReadonlyArray<{ feature: AiFeature; label: string; hint: string }> = [
+const AI_ROWS: ReadonlyArray<{ feature: AiTransformFeature; label: string; hint: string }> = [
   { feature: 'rewrite', label: 'Rewrite', hint: 'AI: this paragraph' },
   { feature: 'shorten', label: 'Shorten', hint: 'AI: this paragraph' },
   { feature: 'fix_grammar', label: 'Fix grammar', hint: 'AI: this paragraph' },

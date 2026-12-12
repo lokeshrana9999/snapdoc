@@ -23,9 +23,11 @@
  */
 import {
   AI_FLOW_ENVELOPE_CAP, AI_INPUT_CAP, AI_MAX_OUTPUT_CHARS, isFlowRequest, type AiEvent, type AiFlowRequest,
-  type AiRunRequest, type AiSelectionRequest, type AiStatus,
+  AI_WRITING_OUTPUT_CAP, isWellFormedUnicode, isWritingRequest, writingBudget, writingMode,
+  type AiRunRequest, type AiSelectionRequest, type AiStatus, type AiWritingRequest,
 } from '@snapdoc/contracts';
 import { toLogical, validate } from '@snapdoc/flow';
+import { validateWriting } from '@snapdoc/markdown';
 import { AiError, type AiChunk, type AiPort, type AiTimeouts, type Clock, type Ids } from '../ports.js';
 import type { AiLimiter } from './ai-limiter.js';
 import {
@@ -71,7 +73,16 @@ export interface AiRunDeps {
 /** What differs between a selection action and a flow request; everything else is shared. */
 interface Prepared {
   user: string;
+  rawLimit?: number;
   check(raw: string): OutputCheck;
+}
+
+function prepareWriting(input: AiWritingRequest, measured: (inChars: number) => void): Prepared {
+  const budget = writingBudget(input);
+  measured(budget.units);
+  if (!budget.fits) throw new DomainError('payload_too_large', 'Writing request exceeds the input budget');
+  const mode = writingMode(input);
+  return { user: budget.envelope, rawLimit: AI_WRITING_OUTPUT_CAP[mode], check: (raw) => validateWriting(mode, raw) };
 }
 
 function prepareSelection(input: AiSelectionRequest): Prepared {
@@ -107,11 +118,11 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
   const { port, limiter } = deps;
   const runId = deps.ids.uuid();
   const t0 = deps.clock.now().getTime();
-  const prompt = promptFor(input.feature);
+  const prompt = promptFor(isWritingRequest(input) ? input : input.feature);
   const model = deps.model ?? prompt.model;
   const timeouts: AiTimeouts = { ...DEFAULT_AI_TIMEOUTS, ...deps.timeouts };
 
-  let inChars = isFlowRequest(input) ? 0 : input.selection.length;
+  let inChars = 'selection' in input ? input.selection.length : 0;
   let prepared: Prepared;
   let logged = false;
   const finish = (status: string, outChars = 0): void => {
@@ -132,10 +143,10 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
 
   let release: () => void;
   try {
-    // Flow requests branch first: they have no selection to check.
+    const measured = (units: number): void => { inChars = units; };
     prepared = isFlowRequest(input)
-      ? prepareFlow(input, deps.flowEnvelopeCap ?? AI_FLOW_ENVELOPE_CAP, (n) => { inChars = n; })
-      : prepareSelection(input);
+      ? prepareFlow(input, deps.flowEnvelopeCap ?? AI_FLOW_ENVELOPE_CAP, measured)
+      : isWritingRequest(input) ? prepareWriting(input, measured) : prepareSelection(input);
     if (!(await port.status()).available) {
       throw new DomainError('ai_unavailable', 'AI is not available');
     }
@@ -196,6 +207,8 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
 
       let first = true;
       let streamed = 0;
+      let carry = '';
+      const limit = prepared.rawLimit ?? AI_MAX_OUTPUT_CHARS;
       for (;;) {
         arm(first ? timeouts.firstByteMs : timeouts.idleMs);
         const step = iterator.next();
@@ -203,24 +216,34 @@ export async function runAi(deps: AiRunDeps, input: AiRunRequest, signal: AbortS
         const chunk = await Promise.race([step, aborted]);
         clearTimeout(timer); // a slow consumer (backpressure) must not count as an idle adapter
         if (chunk.done) {
-          status = 'agent_failed';
-          yield { type: 'error', code: 'agent_failed' };
+          status = 'interrupted';
+          yield { type: 'error', code: 'interrupted' };
           return;
         }
         first = false;
         const value = chunk.value;
         if (value.type === 'text') {
           streamed += value.delta.length;
-          if (streamed > AI_MAX_OUTPUT_CHARS) {
+          const text = carry + value.delta;
+          carry = /[\uD800-\uDBFF]$/.test(text) ? text.slice(-1) : '';
+          const complete = carry ? text.slice(0, -1) : text;
+          if (streamed > limit || !isWellFormedUnicode(complete)) {
             status = 'bad_output';
             yield { type: 'error', code: 'bad_output' };
             return;
           }
-          if (value.delta !== '') yield { type: 'delta', text: value.delta };
+          for (let start = 0; start < complete.length;) {
+            let end = Math.min(start + 512, complete.length);
+            if (/[\uD800-\uDBFF]/.test(complete[end - 1] ?? '')) end -= 1;
+            yield { type: 'delta', text: complete.slice(start, end) };
+            start = end;
+          }
           continue;
         }
         gotResult = true;
-        const checked = prepared.check(value.text);
+        const checked = value.text.length <= limit && isWellFormedUnicode(value.text)
+          ? prepared.check(value.text)
+          : { ok: false } as const;
         if (!checked.ok) {
           status = 'bad_output';
           yield { type: 'error', code: 'bad_output' };

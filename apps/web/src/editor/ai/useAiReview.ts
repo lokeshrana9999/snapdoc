@@ -10,7 +10,7 @@
  */
 import { useEffect, useMemo } from 'react';
 import type { Editor } from '@tiptap/core';
-import type { AiFeature } from '@snapdoc/contracts';
+import type { AiTransformFeature } from '@snapdoc/contracts';
 import { refreshAiStatusInStore, runAi } from '../../ai';
 import { createReviewController, IDLE, type AiReviewState, type ReviewController, type ReviewView } from './reviewController';
 
@@ -22,7 +22,7 @@ export interface AiReview {
   getState(): AiReviewState;
   /** For `useSyncExternalStore`: stable per controller. */
   subscribe(listener: () => void): () => void;
-  start(feature: AiFeature): void;
+  start(feature: AiTransformFeature): void;
   accept(): void;
   /** Throw away a staged suggestion (zero document edits). */
   discard(): void;

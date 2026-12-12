@@ -14,14 +14,14 @@
  *    `view.state.doc` is still the document the selection was captured from.
  *  - Discard, cancel and close make zero document edits: they only clear the decoration.
  */
-import type { AiEvent, AiFeature, AiRunRequest } from '@snapdoc/contracts';
+import type { AiEvent, AiTransformFeature, AiRunRequest } from '@snapdoc/contracts';
 import type { AiRunOutcome } from '../../ai';
 import { applyReplacement, MSG_STALE, MSG_UNSAFE, prepareReplacement, type Prepared, type ReplacementTarget } from './replacement';
 import { createCoalescer, frameScheduler, type FrameScheduler } from './frameScheduler';
 import { captureSelection, type Captured } from './selection';
 import { aiSuggestionKey, onSuggestionStale, type SuggestionMeta } from './suggestion';
 
-export const FEATURE_LABEL: Record<AiFeature, string> = {
+export const FEATURE_LABEL: Record<AiTransformFeature, string> = {
   rewrite: 'Rewrite',
   shorten: 'Shorten',
   fix_grammar: 'Fix grammar',
@@ -36,11 +36,11 @@ export interface Anchor {
 export type AiReviewState =
   | { phase: 'idle' }
   /** A message with nothing running (an ineligible selection). */
-  | { phase: 'notice'; feature: AiFeature; anchor: Anchor; message: string }
-  | { phase: 'running'; feature: AiFeature; runId: string; anchor: Anchor; preview: string }
+  | { phase: 'notice'; feature: AiTransformFeature; anchor: Anchor; message: string }
+  | { phase: 'running'; feature: AiTransformFeature; runId: string; anchor: Anchor; preview: string }
   | {
       phase: 'ready';
-      feature: AiFeature;
+      feature: AiTransformFeature;
       runId: string;
       anchor: Anchor;
       original: string;
@@ -48,10 +48,10 @@ export type AiReviewState =
       model?: string;
       durationMs: number;
     }
-  | { phase: 'unchanged'; feature: AiFeature; anchor: Anchor }
+  | { phase: 'unchanged'; feature: AiTransformFeature; anchor: Anchor }
   /** `invalid` and `error` outcomes; `canRetry` is false when a fresh run cannot help. */
-  | { phase: 'failed'; feature: AiFeature; anchor: Anchor; message: string; canRetry: boolean }
-  | { phase: 'stale'; feature: AiFeature; anchor: Anchor; message: string };
+  | { phase: 'failed'; feature: AiTransformFeature; anchor: Anchor; message: string; canRetry: boolean }
+  | { phase: 'stale'; feature: AiTransformFeature; anchor: Anchor; message: string };
 
 export const IDLE: AiReviewState = { phase: 'idle' };
 
@@ -115,7 +115,7 @@ interface Session {
 export interface ReviewController {
   getState(): AiReviewState;
   subscribe(listener: (state: AiReviewState) => void): () => void;
-  start(feature: AiFeature): void;
+  start(feature: AiTransformFeature): void;
   accept(): void;
   retry(): void;
   /** Cancel a run, discard a suggestion or dismiss a message. Zero document edits. */
@@ -182,7 +182,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     if (clear) clearDecoration();
   };
 
-  const markStale = (feature: AiFeature, anchor: Anchor, clear: boolean): void => {
+  const markStale = (feature: AiTransformFeature, anchor: Anchor, clear: boolean): void => {
     retire(clear);
     setState({ phase: 'stale', feature, anchor, message: MSG_STALE });
   };
