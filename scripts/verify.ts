@@ -45,6 +45,7 @@ const SUITES: Suite[] = [
   { id: 'flow-editor', command: 'npm run build && npm run test:flow-editor', what: 'process map acceptance story, both motion preferences (browser)' },
   { id: 'motion', command: 'npm run build && npm run test:motion', what: 'Trace motion, reduced motion, keyboard, 1440/390 layout and 60 Hz frame times (browser)' },
   { id: 'paper', command: 'npm run test:paper', what: 'export metadata snapshot, footer and bookmark destinations on the three samples' },
+  { id: 'product-docs', command: 'npm run test:product-docs', what: 'the in-product docs round-trip, seed into the list, open, and export to PDFs that meet the print rules' },
   { id: 'maintenance', command: 'npm run build && npm run test:maintenance', what: 'screenshot swap keeps marks; opaque privacy masks flatten (browser)' },
   { id: 'demo', command: 'npm run build && npm run test:demo', what: 'the section 9 demo script end to end (browser)' },
 ];
@@ -75,6 +76,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'Extensible: a new annotation tool is one file plus one index line', suites: ['extend', 'parity'] },
   { line: 'Craft: slash menu, outline, PDF bookmarks and "Page X of Y"; the demo script runs end to end', suites: ['unit', 'pdf', 'demo'] },
   { line: 'Phase 7.5: swap a screenshot and keep its marks; opaque privacy masks; frozen export metadata and bookmarks', suites: ['maintenance', 'paper', 'unit'] },
+  { line: 'snapdoc documents itself: product tour, architecture, decisions and code overview ship as seeded docs', suites: ['product-docs'] },
   { line: 'Phase 7.5: Trace design across the app; reduced motion, keyboard-only, 1440/390 layout and 60 Hz frame times', suites: ['motion', 'e2e', 'flow-editor'] },
 ];
 

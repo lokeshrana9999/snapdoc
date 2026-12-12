@@ -42,6 +42,8 @@ import { openDb, openJobsDb } from './store/db.js';
 export interface BuildAppOptions {
   dataDir: string;
   seedDir: string;
+  /** More seed folders installed the same way after `seedDir` (the in-product docs). */
+  extraSeedDirs?: string[];
   /** Built web app; served with SPA fallback when the folder exists. */
   webDist?: string;
   /** Default: on, except when NODE_ENV=test. */
@@ -217,6 +219,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
     }
   });
   base.docs.seedFrom(opts.seedDir);
+  for (const dir of opts.extraSeedDirs ?? []) base.docs.seedFrom(dir);
   reconcileDocs(base, (msg) => app.log.warn(msg));
 
   healthRoutes(app, deps);

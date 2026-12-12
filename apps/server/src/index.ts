@@ -1,4 +1,4 @@
-/** Boot: DATA_DIR (default <repo>/data), PORT (default 3000), samples seeded from <repo>/assignment/samples. */
+/** Boot: DATA_DIR (default <repo>/data), PORT (default 3000), samples seeded from <repo>/assignment/samples and the in-product docs from <repo>/docs/product. */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
@@ -13,6 +13,8 @@ const host = process.env.HOST ?? '127.0.0.1';
 const app = buildApp({
   dataDir,
   seedDir: path.join(repoRoot, 'assignment', 'samples'),
+  // snapdoc documents itself: the in-product docs ship as documents beside the samples.
+  extraSeedDirs: [path.join(repoRoot, 'docs', 'product')],
   webDist: path.join(repoRoot, 'apps', 'web', 'dist'),
   logger: true,
   warmRenderer: process.env.SNAPDOC_WARM_RENDERER !== '0',

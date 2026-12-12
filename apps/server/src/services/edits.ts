@@ -32,6 +32,16 @@ export function getEdit(deps: Deps, id: string, name: string): { layerSha: strin
 
 export function saveEdit(deps: Deps, id: string, name: string, layer: unknown): SaveEditResponse {
   requireDoc(deps, id);
+  const saved = storeLayer(deps, id, name, layer);
+  if (saved.changed) deps.changes?.changed(id);
+  return { layerSha: saved.layerSha, updatedAt: saved.updatedAt };
+}
+
+/**
+ * Validate an edit layer against the stored original and make it the image's current layer, without
+ * the document check or change notification (the caller owns both: a save, or a seed import).
+ */
+export function storeLayer(deps: Deps, id: string, name: string, layer: unknown): SaveEditResponse & { changed: boolean } {
   // Validate the envelope only; store the original input to preserve unknown types and fields.
   const parsed = EditLayerSchema.safeParse(layer);
   if (!parsed.success) {
@@ -55,15 +65,14 @@ export function saveEdit(deps: Deps, id: string, name: string, layer: unknown): 
   const layerSha = sha256(canonical);
   const existing = deps.repo.getEdit(id, name);
   if (existing && existing.layer_sha === layerSha) {
-    return { layerSha, updatedAt: existing.updated_at };
+    return { layerSha, updatedAt: existing.updated_at, changed: false };
   }
   const updatedAt = deps.clock.now().toISOString();
   deps.repo.transaction(() => {
     deps.repo.putBlob(layerSha, 'layer', canonical);
     deps.repo.upsertEdit(id, name, layerSha, updatedAt);
   });
-  deps.changes?.changed(id);
-  return { layerSha, updatedAt };
+  return { layerSha, updatedAt, changed: true };
 }
 
 export function deleteEdit(deps: Deps, id: string, name: string): void {

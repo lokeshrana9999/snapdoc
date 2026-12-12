@@ -23,6 +23,16 @@ export class FsDocFiles implements DocFiles {
     atomicWrite(docPaths(this.docsDir, docId).markdown, bytes);
   }
 
+  readLayerSeeds(docId: string): { name: string; json: string }[] {
+    const dir = path.join(this.docsDir, docId, 'edits');
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.json'))
+      .map((entry) => entry.name)
+      .sort()
+      .map((file) => ({ name: file.slice(0, -'.json'.length), json: readFileSync(path.join(dir, file), 'utf8') }));
+  }
+
   listFolders(): string[] {
     return readdirSync(this.docsDir, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
