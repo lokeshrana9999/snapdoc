@@ -1,0 +1,213 @@
+/*
+ * Inline AI, Trace look (prototypes/final-r3/editor.html, plans/astra/design-system.md).
+ * Everything AI uses the proposal pair (--t-proposal / --t-proposal-tint): the review card frame,
+ * its header row, the streaming preview, the AI menu button and the selected range in the text.
+ * Status is never colour alone: the header always carries an icon and a verb.
+ * Motion: the card rises once (t-rise, 270 ms); between running and ready only the inner content
+ * cross-fades (opacity, 260 ms). Nothing here animates layout. The global reduced-motion rule
+ * in index.css zeroes both.
+ */
+.ai-card, .ai-menu, .snap-prose .ai-suggestion-range {
+  /* The soft violet of the prototype's focus underline and card edge; no token for it. */
+  --ai-edge: #dcd5fa;
+}
+
+/* The selected paragraph stays visible: tint behind it, a 2 px soft-violet underline under it. */
+.snap-prose span.ai-suggestion-range {
+  background: var(--t-proposal-tint);
+  border-radius: 2px;
+  box-shadow: none;
+  text-decoration: underline;
+  text-decoration-color: var(--ai-edge);
+  text-decoration-thickness: 2px;
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+
+/* Review card */
+.ai-card {
+  border-color: var(--ai-edge);
+  color: var(--t-ink);
+  font-size: 14px;
+  outline: none;
+}
+
+.ai-card__inner {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  animation: ai-fade 260ms var(--t-ease);
+}
+
+.ai-card__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px 6px 14px;
+  background: var(--t-proposal-tint);
+  border-bottom: 1px solid var(--ai-edge);
+  color: var(--t-proposal);
+}
+.ai-card__verb {
+  font-weight: 600;
+  font-size: 13px;
+}
+.ai-card__feature {
+  margin-left: 2px;
+  color: var(--t-quiet);
+  font-size: 12px;
+}
+.ai-card__head .t-btn {
+  margin-left: auto;
+  color: var(--t-proposal);
+}
+.ai-card__head .t-btn:hover:not(:disabled) {
+  background: #e7e1ff;
+  color: var(--t-proposal);
+}
+.ai-card__head .ai-card__alert {
+  color: var(--t-danger);
+}
+
+.ai-card__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px 14px 14px;
+}
+
+.ai-card__label {
+  margin-bottom: 4px;
+  color: var(--t-quiet);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Streaming preview: proposal text, as the prototype's violet stream. */
+.ai-card__preview {
+  margin: 0;
+  color: var(--t-proposal);
+  font-size: 15px;
+  line-height: 26px;
+  white-space: pre-wrap;
+}
+
+.ai-card__message {
+  margin: 0;
+  color: var(--t-ink-2);
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.ai-card__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ai-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/*
+ * Diff, as the prototype: <del> is #ffebe7 with the strike kept, <ins> is the action tint without
+ * an underline. Two classes beat the legacy .ai-del / .ai-ins rules in editor.css.
+ */
+.ai-card .ai-del,
+.ai-card .ai-ins {
+  display: block;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--t-ink-2);
+  font-size: 15px;
+  line-height: 26px;
+}
+.ai-card .ai-del {
+  background: var(--t-danger-tint);
+  text-decoration: line-through;
+  text-decoration-color: var(--t-danger);
+}
+.ai-card .ai-ins {
+  background: var(--t-action-tint);
+  text-decoration: none;
+}
+.ai-card ol.ai-ins {
+  padding-left: 2rem;
+}
+
+@keyframes ai-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The AI menu (Rewrite, Shorten, Fix grammar, Turn into steps) */
+.ai-menu {
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 15rem;
+}
+.ai-menu__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: var(--t-btn-h);
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--t-btn-r);
+  background: transparent;
+  color: var(--t-ink);
+  font: 500 13px/20px var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-release) var(--t-ease);
+}
+.ai-menu__item svg {
+  flex: none;
+  margin-top: 1.5px;
+  color: var(--t-proposal);
+}
+.ai-menu__item:hover:not([aria-disabled='true']),
+.ai-menu__item:focus {
+  background: var(--t-proposal-tint);
+}
+.ai-menu__item[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.ai-menu__reason {
+  display: block;
+  color: var(--t-quiet);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+}
+@media (pointer: coarse) {
+  .ai-menu__item {
+    min-height: var(--t-touch);
+  }
+}
+@media (max-width: 480px) {
+  .ai-card__head {
+    padding-left: 12px;
+  }
+  .ai-card__body {
+    padding: 10px 12px 12px;
+  }
+}
