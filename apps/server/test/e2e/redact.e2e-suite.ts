@@ -7,7 +7,7 @@
 import { AI_HEADER, type Box, type EditLayer, type RedactionResponse } from '@snapdoc/contracts';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DOC3, editor, openDoc, startE2E, type E2E } from './harness.js';
+import { DOC3, editor, nearImage, openDoc, startE2E, type E2E } from './harness.js';
 
 const IMAGE = 'billing-redaction-screen.png';
 
@@ -47,7 +47,8 @@ async function poll<T>(what: string, read: () => Promise<T>, ok: (value: T) => b
 const docImage = (page: Page) => editor(page).locator(`.image-view[data-image-name="${IMAGE}"]`).first();
 
 async function openImageEditor(page: Page): Promise<Locator> {
-  await docImage(page).locator('[role="button"]').first().click();
+  // The screenshot is far below the fold: it is drawn (and clickable) only once scrolled near.
+  await (await nearImage(docImage(page))).locator('[role="button"]').first().click();
   const dialog = page.getByRole('dialog', { name: /Edit image/ });
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });
   await dialog.getByRole('button', { name: /^Blur/ }).first().waitFor();

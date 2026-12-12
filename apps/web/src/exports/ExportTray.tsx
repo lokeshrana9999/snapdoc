@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, memo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import type { DocId, ExportJob, ExportJobState } from '@snapdoc/contracts';
 import { exportPdfUrl } from '../api';
 import { Icon, type IconName } from '../shell/Icon';
 import { announcement, detailParts, revisionLabel, STATE_LABEL } from './describe';
-import { isTerminal, jobsOfDoc, useExportStore, exportStore } from './store';
+import { isTerminal, jobsForDoc, useExportStore, exportStore } from './store';
 import type { Exporter } from './useExporter';
 import './exports.css';
 import { perfRender } from '../perf';
@@ -53,7 +53,8 @@ function JobProgress({ state }: { state: ExportJobState }) {
   return null;
 }
 
-function JobRow({ job, title, onRetry }: { job: ExportJob; title: string; onRetry: () => void }) {
+/** One job. Memoised: a job's object changes only when its data does, so a state change redraws one row. */
+const JobRow = memo(function JobRow({ job, title, onRetry }: { job: ExportJob; title: string; onRetry: () => void }) {
   const revision = revisionLabel(job.versionId);
   const meta = [...(revision ? [`Frozen ${revision}`] : []), ...detailParts(job)];
   return (
@@ -80,7 +81,7 @@ function JobRow({ job, title, onRetry }: { job: ExportJob; title: string; onRetr
       {job.state === 'failed' && job.error && <p className="t-meta export-meta export-meta--error">{job.error}</p>}
     </li>
   );
-}
+});
 
 /** The document title as the tab shows it ("<title> - snapdoc"), for callers that pass none. */
 function titleFromTab(docId: DocId): string {
@@ -96,17 +97,22 @@ function isJustCreated(job: ExportJob): boolean {
 
 /**
  * One polite live region for the whole queue. Its text changes only when a job changes state
- * (queued, rendering, ready, failed), never on a refresh of the same state.
+ * (queued, rendering, ready, failed), never on a refresh of the same state. It is a component of
+ * its own, so announcing re-renders this one element and not the tray around it.
  */
-function useQueueAnnouncement(jobs: readonly ExportJob[], title: string): string {
+const ExportLiveRegion = memo(function ExportLiveRegion({ jobs, title }: { jobs: readonly ExportJob[]; title: string }) {
   const seen = useRef(new Map<string, ExportJob>());
   const [message, setMessage] = useState('');
   useEffect(() => {
     let latest: string | null = null;
-    for (const job of [...jobs].reverse()) {
+    // Oldest first, so the newest change is the one announced. A job object this effect has already
+    // looked at (same reference) cannot have changed state, so only changed jobs are examined.
+    for (let i = jobs.length - 1; i >= 0; i--) {
+      const job = jobs[i] as ExportJob;
+      const known = seen.current.get(job.id);
+      if (known === job) continue;
       // A job first seen already finished is normally old history (silent). One created moments ago
       // is this tab's own export answered from the cache, so it counts as having been queued.
-      const known = seen.current.get(job.id);
       const prev = known ?? (isTerminal(job.state) && isJustCreated(job) ? { ...job, state: 'queued' as const } : undefined);
       const text = announcement(prev, job, title);
       seen.current.set(job.id, job);
@@ -114,7 +120,82 @@ function useQueueAnnouncement(jobs: readonly ExportJob[], title: string): string
     }
     if (latest) setMessage(latest);
   }, [jobs, title]);
-  return message;
+  return (
+    <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="export-live">
+      {message}
+    </div>
+  );
+});
+
+/** The jobs, newest first. Mounted only while the tray is open. */
+const ExportJobList = memo(function ExportJobList({ jobs, title, onRetry }: { jobs: readonly ExportJob[]; title: string; onRetry: () => void }) {
+  return (
+    <>
+      {jobs.length === 0 && <p className="t-meta export-empty">No exports yet. Use Export PDF to make one.</p>}
+      <ul className="export-list">
+        {jobs.map((job) => (
+          <JobRow key={job.id} job={job} title={title} onRetry={onRetry} />
+        ))}
+      </ul>
+    </>
+  );
+});
+
+/**
+ * The tray's panel. The element stays (hidden while collapsed, so a test or a screen reader can find
+ * it and the open animation restarts when `hidden` lifts); its contents are built only while open, so
+ * a collapsed tray renders no job rows however many jobs there are.
+ */
+export function ExportPanel({ open, jobs, title, onRetry }: { open: boolean; jobs: readonly ExportJob[]; title: string; onRetry: () => void }) {
+  return (
+    <div hidden={!open} className="t-card t-rise export-panel">
+      {open && <ExportJobList jobs={jobs} title={title} onRetry={onRetry} />}
+    </div>
+  );
+}
+
+/** At and below this width the tray docks along the bottom (see exports.css). */
+const NARROW = '(max-width: 767px)';
+
+/**
+ * Publish the open, docked tray's height so it can keep the caret line clear of it. Only the narrow
+ * stylesheet reads it, so nothing is measured or written while the tray is closed or the window is wide.
+ */
+function useTrayHeight(trayRef: { current: HTMLElement | null }, open: boolean, docId: DocId | null): void {
+  useEffect(() => {
+    const el = trayRef.current;
+    if (!el || !open || typeof ResizeObserver === 'undefined' || typeof matchMedia !== 'function') return;
+    const root = document.documentElement;
+    const narrow = matchMedia(NARROW);
+    let observer: ResizeObserver | null = null;
+    let last = -1;
+    const write = (height: number) => {
+      const px = Math.ceil(height);
+      if (px === last) return;
+      last = px;
+      root.style.setProperty('--export-tray-h', `${px}px`);
+    };
+    const stop = () => {
+      if (!observer) return; // nothing was published (wide window)
+      observer.disconnect();
+      observer = null;
+      last = -1;
+      root.style.removeProperty('--export-tray-h');
+    };
+    const sync = () => {
+      if (!narrow.matches) return stop();
+      if (observer) return;
+      write(el.getBoundingClientRect().height);
+      observer = new ResizeObserver(([entry]) => write(entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height));
+      observer.observe(el);
+    };
+    sync();
+    narrow.addEventListener('change', sync);
+    return () => {
+      narrow.removeEventListener('change', sync);
+      stop();
+    };
+  }, [trayRef, open, docId]);
 }
 
 /**
@@ -124,48 +205,28 @@ function useQueueAnnouncement(jobs: readonly ExportJob[], title: string): string
  */
 function ExportTrayView({ docId, exporter, title }: { docId: DocId | null; exporter: Exporter; title?: string }) {
   perfRender('ExportTray');
-  const jobsById = useExportStore((s) => s.jobs);
+  // This document's jobs: the same array until one of them changes (another document's events pass by).
+  const jobs = useExportStore((s) => jobsForDoc(s.byDoc, docId));
   const open = useExportStore((s) => s.open);
-  const jobs = useMemo(() => jobsOfDoc(jobsById, docId), [jobsById, docId]);
   const docTitle = title ?? (docId ? titleFromTab(docId) : '');
-  const announced = useQueueAnnouncement(jobs, docTitle);
   const trayRef = useRef<HTMLElement>(null);
+  useTrayHeight(trayRef, open, docId);
 
-  // Publish the tray's height so a docked (narrow) tray can keep the caret line clear of it.
-  useEffect(() => {
-    const el = trayRef.current;
-    const root = document.documentElement;
-    if (!el || !open || typeof ResizeObserver === 'undefined') return;
-    const publish = () => root.style.setProperty('--export-tray-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--export-tray-h');
-    };
-  }, [open, docId]);
+  // The latest exporter, read when Retry is clicked: the rows keep one callback for good.
+  const exporterRef = useRef(exporter);
+  exporterRef.current = exporter;
+  const retry = useCallback(() => void exporterRef.current.run({ force: true }), []);
+
+  const active = useMemo(() => jobs.filter((j) => !isTerminal(j.state)).length, [jobs]);
 
   if (!docId) return null;
 
-  const active = jobs.filter((j) => !isTerminal(j.state)).length;
   const toggleLabel = active > 0 ? `Exports (${active} running)` : jobs.length > 0 ? `Exports (${jobs.length})` : 'Exports';
 
   return (
     <aside ref={trayRef} data-testid="export-tray" data-open={open} aria-label="PDF exports" className="export-tray">
-      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="export-live">
-        {announced}
-      </div>
-      <div hidden={!open} className="t-card t-rise export-panel">
-        {jobs.length === 0 && (
-          <p className="t-meta export-empty">No exports yet. Use Export PDF to make one.</p>
-        )}
-        <ul className="export-list">
-          {jobs.map((job) => (
-            <JobRow key={job.id} job={job} title={docTitle} onRetry={() => void exporter.run({ force: true })} />
-          ))}
-        </ul>
-      </div>
+      <ExportLiveRegion jobs={jobs} title={docTitle} />
+      <ExportPanel open={open} jobs={jobs} title={docTitle} onRetry={retry} />
       <button
         type="button"
         data-testid="export-tray-toggle"

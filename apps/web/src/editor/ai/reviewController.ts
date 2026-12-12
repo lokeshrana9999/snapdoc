@@ -17,6 +17,7 @@
 import type { AiEvent, AiFeature, AiRunRequest } from '@snapdoc/contracts';
 import type { AiRunOutcome } from '../../ai';
 import { applyReplacement, MSG_STALE, MSG_UNSAFE, prepareReplacement, type Prepared, type ReplacementTarget } from './replacement';
+import { createCoalescer, frameScheduler, type FrameScheduler } from './frameScheduler';
 import { captureSelection, type Captured } from './selection';
 import { aiSuggestionKey, onSuggestionStale, type SuggestionMeta } from './suggestion';
 
@@ -97,6 +98,12 @@ export interface ReviewDeps {
   run(req: AiRunRequest, opts: { signal: AbortSignal; onEvent?(e: AiEvent): void }): Promise<AiRunOutcome>;
   /** Re-probe AI availability (never throws). */
   refreshStatus(): void;
+  /**
+   * When a streamed delta may be announced to subscribers (default: once per animation frame, or
+   * at once without a browser). `getState()` always has the latest preview; only the notification
+   * is coalesced. Every other state change notifies at once and drops a pending announcement.
+   */
+  schedule?: FrameScheduler;
 }
 
 interface Session {
@@ -127,9 +134,22 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
   let unsubscribeStale: (() => void) | null = null;
   const listeners = new Set<(s: AiReviewState) => void>();
 
+  const emit = (): void => {
+    const current = state;
+    for (const listener of listeners) listener(current);
+  };
+  const previews = createCoalescer(deps.schedule ?? frameScheduler, emit);
+
   const setState = (next: AiReviewState): void => {
+    previews.drop();
     state = next;
-    for (const listener of listeners) listener(next);
+    emit();
+  };
+
+  /** A streamed delta: the state is current now, subscribers hear of it at most once per frame. */
+  const setPreview = (next: AiReviewState): void => {
+    state = next;
+    previews.request();
   };
 
   const alive = (): boolean => !host.isDestroyed;
@@ -239,7 +259,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
         signal: controller.signal,
         onEvent: (event) => {
           if (event.type !== 'delta' || session?.runId !== runId) return;
-          if (state.phase === 'running' && state.runId === runId) setState({ ...state, preview: state.preview + event.text });
+          if (state.phase === 'running' && state.runId === runId) setPreview({ ...state, preview: state.preview + event.text });
         },
       })
       .then((outcome) => {
@@ -325,6 +345,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
       unsubscribeStale?.();
       unsubscribeStale = null;
       retire(true);
+      previews.drop();
       state = IDLE;
     },
   };

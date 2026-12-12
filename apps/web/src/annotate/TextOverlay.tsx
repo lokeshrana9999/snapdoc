@@ -3,7 +3,7 @@
  * position as the drawn text (the shape is hidden meanwhile). Enter or blur commits,
  * Shift+Enter inserts a line break, Escape also commits; empty text removes the item.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { effectiveSize, LINE_HEIGHT, PLATE_PAD, type DrawEnv } from '@snapdoc/annotate';
 import type { EditItem, Pt } from '@snapdoc/contracts';
 import { useEditorStore } from './useEditor';
@@ -35,8 +35,11 @@ export function TextOverlay({ item, env, scale, stagePos }: Props) {
   };
 
   const font = `${size}px ${env.fontFamily}`;
-  const lines = value.split('\n');
-  const textWidth = Math.max(size * 0.5, ...lines.map((l) => env.measureText(l, font)));
+  // Measured when the text or font changes, not on every render (a pan or zoom re-renders this with the same text).
+  const { lineCount, textWidth } = useMemo(() => {
+    const lines = value.split('\n');
+    return { lineCount: lines.length, textWidth: Math.max(size * 0.5, ...lines.map((l) => env.measureText(l, font))) };
+  }, [value, font, size, env]);
   const pad = item.plate ? size * PLATE_PAD : 0;
   const at = item.at as Pt;
 
@@ -65,7 +68,7 @@ export function TextOverlay({ item, env, scale, stagePos }: Props) {
         left: stagePos.x + (at.x - pad) * scale,
         top: stagePos.y + (at.y - pad) * scale,
         width: (textWidth + pad * 2) * scale + 4,
-        height: size * LINE_HEIGHT * lines.length * scale + pad * 2 * scale,
+        height: size * LINE_HEIGHT * lineCount * scale + pad * 2 * scale,
         padding: pad * scale,
         boxSizing: 'border-box',
         font: `${size * scale}px ${env.fontFamily}`,

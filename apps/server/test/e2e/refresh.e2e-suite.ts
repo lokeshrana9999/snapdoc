@@ -20,7 +20,7 @@ import { etagForRev, type EditLayer, type VersionDetail, type VersionSummary } f
 import type { Locator, Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFailed } from 'vitest';
 import { MOTIONS, newFlowPage, pageErrors, until, type Motion } from './flow-helpers.js';
-import { caretToEnd, DOC3, editor, makePng, openDoc, startE2E, waitForMarkdown, type E2E } from './harness.js';
+import { caretToEnd, DOC3, editor, makePng, nearImage, openDoc, startE2E, waitForMarkdown, type E2E } from './harness.js';
 import { OUT_DIR, runningNow } from './motion-helpers.js';
 
 const IMAGE = 'billing-redaction-screen.png';
@@ -95,7 +95,8 @@ async function stageSettled(dialog: Locator): Promise<void> {
 }
 
 async function drawMarks(page: Page): Promise<void> {
-  await docImage(page, IMAGE).locator('[role="button"]').first().click();
+  // The screenshot is far below the fold: it is drawn (and clickable) only once scrolled near.
+  await (await nearImage(docImage(page, IMAGE))).locator('[role="button"]').first().click();
   const dialog = page.getByRole('dialog', { name: /Edit image/ });
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });
   await dialog.getByRole('button', { name: /^Rectangle/ }).waitFor();
@@ -295,7 +296,7 @@ describe.each(MOTIONS)('screenshot swap, prefers-reduced-motion: %s', (motion: M
     });
 
     await openDoc(e2e, page, DOC3);
-    await docImage(page, IMAGE).locator('canvas').waitFor();
+    await (await nearImage(docImage(page, IMAGE))).locator('canvas').waitFor();
     requests.length = 0; // only what the swap itself sends counts
     const dialog = await openSwap(page, IMAGE, file);
     await previewReady(dialog, 'previewing');
@@ -332,7 +333,7 @@ describe.each(MOTIONS)('screenshot swap, prefers-reduced-motion: %s', (motion: M
     expect(await e2e.getEdit(DOC3, IMAGE)).toEqual(before.layer);
 
     // Page: the document shows the new image with the marks on it (a composite canvas), not the old one.
-    await docImage(page, file.stored).locator('canvas').waitFor();
+    await (await nearImage(docImage(page, file.stored))).locator('canvas').waitFor();
     expect(await docImage(page, IMAGE).count()).toBe(0);
     await poll(() =>
         page.evaluate((name) => {
@@ -354,7 +355,7 @@ describe.each(MOTIONS)('screenshot swap, prefers-reduced-motion: %s', (motion: M
     await swapBanner(page).waitFor({ state: 'detached' });
     await waitForMarkdown(e2e, DOC3, (md) => md === before.markdown);
     expect(await e2e.getEdit(DOC3, IMAGE)).toEqual(before.layer);
-    await docImage(page, IMAGE).locator('canvas').waitFor();
+    await (await nearImage(docImage(page, IMAGE))).locator('canvas').waitFor();
     expect(await docImage(page, file.stored).count()).toBe(0);
     expect(pageErrors(page)).toEqual([]);
   });
@@ -370,7 +371,7 @@ describe.each(MOTIONS)('screenshot swap, prefers-reduced-motion: %s', (motion: M
     await replaceButton(dialog).click();
     await dialog.waitFor({ state: 'detached' });
     await waitForMarkdown(e2e, DOC3, (md) => md.includes(`./images/${file.stored}`));
-    await docImage(page, file.stored).locator('canvas').waitFor();
+    await (await nearImage(docImage(page, file.stored))).locator('canvas').waitFor();
 
     // The version taken just before the swap (it still shows the old image) is the one to restore.
     const list = await versions();
@@ -393,7 +394,7 @@ describe.each(MOTIONS)('screenshot swap, prefers-reduced-motion: %s', (motion: M
 
     await waitForMarkdown(e2e, DOC3, (md) => md === before.markdown);
     expect(await e2e.getEdit(DOC3, IMAGE)).toEqual(before.layer);
-    await docImage(page, IMAGE).locator('canvas').waitFor();
+    await (await nearImage(docImage(page, IMAGE))).locator('canvas').waitFor();
     expect(await docImage(page, file.stored).count()).toBe(0);
     await page.getByRole('alert').filter({ hasText: 'Restored the version' }).waitFor();
     expect(pageErrors(page)).toEqual([]);

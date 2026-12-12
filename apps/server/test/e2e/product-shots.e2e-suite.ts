@@ -21,7 +21,7 @@ import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEMO_EXAMPLE, FakeAiAdapter } from '../../src/adapters/ai-fake.js';
 import { baseline, focusBlock, putMarkdown, rememberBaselines, until } from './flow-helpers.js';
-import { DOC1, DOC2, DOC3, editor, openDoc, REPO_ROOT, SEED_DIR, startE2E, VIEWPORT, type E2E } from './harness.js';
+import { DOC1, DOC2, DOC3, editor, nearImage, openDoc, REPO_ROOT, SEED_DIR, startE2E, VIEWPORT, type E2E } from './harness.js';
 import { frames, settleAnimations } from './motion-helpers.js';
 
 const OUT = path.join(REPO_ROOT, 'docs', 'product', '10-how-snapdoc-works');
@@ -235,7 +235,9 @@ const savedBadge = (page: Page): Locator => page.locator('[role="status"][data-s
 // ---------------------------------------------------------------------------------------------
 
 async function openAnnotator(page: Page): Promise<Locator> {
-  await editor(page).locator(`.image-view[data-image-name="${BILLING}"] [role="button"]`).first().click();
+  // The screenshot is far below the fold: it is drawn (and clickable) only once scrolled near.
+  const view = await nearImage(editor(page).locator(`.image-view[data-image-name="${BILLING}"]`).first());
+  await view.locator('[role="button"]').first().click();
   const dialog = page.getByRole('dialog', { name: /Edit image/ });
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });
   await dialog.getByRole('button', { name: /^Blur/ }).first().waitFor();

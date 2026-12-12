@@ -204,6 +204,28 @@ export function wordDiff(from: string, to: string): WordSeg[] {
 
 const textOf = (row: DiffRow): string => (row.op === 'skip' ? '' : row.text);
 
+/**
+ * The word diff of a pair of lines is quadratic and is asked for twice (the selected row's summary,
+ * then the Changes panel) and again whenever a version is opened a second time. Remember the last few
+ * results by their two texts. The segments are never modified once built, so sharing them is safe.
+ */
+const WORD_DIFF_MEMO_MAX = 64;
+const wordDiffMemo = new Map<string, WordSeg[]>();
+
+function wordDiffMemoized(from: string, to: string): WordSeg[] {
+  const key = `${from.length}:${from}\u0000${to}`;
+  const hit = wordDiffMemo.get(key);
+  if (hit) {
+    wordDiffMemo.delete(key);
+    wordDiffMemo.set(key, hit);
+    return hit;
+  }
+  const segs = wordDiff(from, to);
+  wordDiffMemo.set(key, segs);
+  if (wordDiffMemo.size > WORD_DIFF_MEMO_MAX) wordDiffMemo.delete(wordDiffMemo.keys().next().value as string);
+  return segs;
+}
+
 /** Pair each run of removed lines with the run of restored lines beside it (either order), line by line. */
 function pairLines(rows: readonly DiffRow[]): { del: number; add: number }[] {
   const pairs: { del: number; add: number }[] = [];
@@ -238,7 +260,7 @@ function pairLines(rows: readonly DiffRow[]): { del: number; add: number }[] {
 export function pairWordRows(rows: readonly DiffRow[]): (WordSeg[] | null)[] {
   const result: (WordSeg[] | null)[] = rows.map(() => null);
   for (const { del, add } of pairLines(rows)) {
-    const segs = wordDiff(textOf(rows[del]!), textOf(rows[add]!));
+    const segs = wordDiffMemoized(textOf(rows[del]!), textOf(rows[add]!));
     result[del] = segs.filter((s) => s.op !== 'ins');
     result[add] = segs.filter((s) => s.op !== 'del');
   }
@@ -266,7 +288,7 @@ const SUMMARY_WORDS = 10;
 export function summarizeChange(lines: readonly DiffLine[]): WordSeg[] | null {
   const pair = pairLines(lines)[0];
   if (pair) {
-    const segs = wordDiff(lines[pair.del]!.text, lines[pair.add]!.text);
+    const segs = wordDiffMemoized(lines[pair.del]!.text, lines[pair.add]!.text);
     const first = segs.findIndex((s) => s.op !== 'eq');
     const last = segs.length - 1 - [...segs].reverse().findIndex((s) => s.op !== 'eq');
     // Lines that differ only in spacing have no changed word: fall through to the plain line.

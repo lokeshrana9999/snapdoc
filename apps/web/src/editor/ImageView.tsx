@@ -1,19 +1,17 @@
-import { useLayoutEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type SyntheticEvent } from 'react';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { imageNameFromSrc, type ImageName } from '@snapdoc/contracts';
-import { AnnotatedImage, useEditVersion } from '../annotate';
+import { AnnotatedImage, preloadImageEditor } from '../annotate';
 import { Icon } from '../shell/Icon';
 import { useEditorEnv } from './EditorContext';
-import { SWAP_ACCEPT } from './swap/swap';
+import { nearObserver, notePlacement, scrollerOf } from './imageObservers';
+import { SWAP_ACCEPT } from './swap/constants';
+import { preloadSwapDialog } from './swap/loadSwapDialog';
 import { requestSwap } from './swap/swapBus';
 import './swap/swap.css';
 
-/** The side note is 182 px wide and sits 30 px to the right of the capture (see editor.css). */
-const NOTE_WIDTH = 182;
-const NOTE_GAP = 30;
-/** At and below this window width the note always folds beneath the capture. */
-const FOLD_AT = 1000;
-const EDGE_MARGIN = 12;
+/** Written on the element, not kept in state: a remote picture arriving must not render anything (the CSS reads it). */
+const markLoaded = (e: SyntheticEvent<HTMLImageElement>): void => e.currentTarget.setAttribute('data-loaded', '');
 
 /** imageNameFromSrc throws on malformed percent-encoding; such a src just renders as a plain img. */
 function localImageName(src: string): ImageName | null {
@@ -24,46 +22,42 @@ function localImageName(src: string): ImageName | null {
   }
 }
 
-function scrollParentOf(el: HTMLElement): HTMLElement | null {
-  for (let node = el.parentElement; node; node = node.parentElement) {
-    const overflow = getComputedStyle(node).overflowY;
-    if (overflow === 'auto' || overflow === 'scroll') return node;
-  }
-  return null;
-}
-
 /**
- * 'side' when the editor column has room right of the capture for the note, 'below' otherwise.
- * It measures the scrolling column, not the window: the sidebar and outline take part of the width.
+ * Where the side note goes: 'side' when the editor column has room right of the capture for it,
+ * 'below' otherwise (it measures the scrolling column, not the window: the sidebar and outline take
+ * part of the width). The answer is written to the wrapper's `data-note` attribute, which editor.css
+ * styles; every image of the tab shares one observer and one measuring pass (imageObservers.ts), so no
+ * image reads layout or renders for it.
  */
-function useNotePlacement(ref: { current: HTMLElement | null }): 'side' | 'below' {
-  const [placement, setPlacement] = useState<'side' | 'below'>('below');
+function useNotePlacement(ref: { current: HTMLElement | null }): void {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const scroller = scrollParentOf(el);
-    const measure = () => {
-      const box = el.getBoundingClientRect();
-      const right = scroller ? scroller.getBoundingClientRect().left + scroller.clientLeft + scroller.clientWidth : window.innerWidth;
-      const fits = window.innerWidth > FOLD_AT && right - box.right >= NOTE_GAP + NOTE_WIDTH + EDGE_MARGIN;
-      setPlacement(fits ? 'side' : 'below');
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    if (scroller) observer.observe(scroller);
-    return () => observer.disconnect();
+    return notePlacement().observe(el, scrollerOf(el), (placement) => el.setAttribute('data-note', placement));
   }, [ref]);
-  return placement;
+}
+
+/**
+ * True once the image is within a few screens of the editor's viewport, and for good after that.
+ * Planning and composing a screenshot (metadata, edit layer, decode, compose) waits for it, so opening
+ * a document with 50 screenshots draws the ones you can see, not all 50.
+ */
+function useNearViewport(ref: { current: HTMLElement | null }): boolean {
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    const el = ref.current;
+    if (near || !el) return;
+    return nearObserver().observe(el, scrollerOf(el), () => setNear(true));
+  }, [ref, near]);
+  return near;
 }
 
 function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; selected: boolean }) {
   const env = useEditorEnv();
-  const version = useEditVersion(env.docId, name);
   const open = () => env.editImage(name, alt);
   const wrapper = useRef<HTMLElement | null>(null);
-  const placement = useNotePlacement(wrapper);
+  useNotePlacement(wrapper);
+  const near = useNearViewport(wrapper);
   const swapButton = useRef<HTMLButtonElement>(null);
   const swapInput = useRef<HTMLInputElement>(null);
   /** The picked file goes to the shell, which opens the "Swap screenshot" dialog; nothing is sent from here. */
@@ -78,11 +72,26 @@ function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; sel
       ref={wrapper}
       className={`image-view${selected ? ' is-selected' : ''}`}
       data-image-name={name}
-      data-note={placement}
+      // Pressing on the capture opens the editor: start its chunk now (the Edit button does so on hover and focus).
+      onPointerDownCapture={preloadImageEditor}
     >
-      <AnnotatedImage docId={env.docId} name={name} alt={alt} version={version} className="snap-image" onClick={open} />
+      {near ? (
+        // AnnotatedImage follows this image's published edits itself (one subscription, not two).
+        <AnnotatedImage docId={env.docId} name={name} alt={alt} className="snap-image" onClick={open} />
+      ) : (
+        // The same opaque block AnnotatedImage shows while it plans: nothing of the screenshot is drawn.
+        <div aria-busy="true" aria-label={alt} className="snap-image animate-pulse bg-neutral-100" style={{ aspectRatio: '16 / 9', width: '100%' }} />
+      )}
       <span className="image-note" contentEditable={false}>
-        <button type="button" className="t-btn image-edit" onClick={open} contentEditable={false} aria-label={`Edit image ${alt || name}`}>
+        <button
+          type="button"
+          className="t-btn image-edit"
+          onClick={open}
+          onPointerEnter={preloadImageEditor}
+          onFocus={preloadImageEditor}
+          contentEditable={false}
+          aria-label={`Edit image ${alt || name}`}
+        >
           <Icon name="edit" size={14} />
           Edit screenshot
         </button>
@@ -90,7 +99,10 @@ function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; sel
           type="button"
           ref={swapButton}
           className="t-btn image-swap"
-          onClick={() => swapInput.current?.click()}
+          onClick={() => {
+            preloadSwapDialog(); // the file picker takes a while: the dialog's code arrives meanwhile
+            swapInput.current?.click();
+          }}
           contentEditable={false}
           aria-label={`Swap image ${alt || name}`}
         >
@@ -120,7 +132,18 @@ export function ImageView({ node, selected }: ReactNodeViewProps) {
   if (name) return <LocalImage name={name} alt={alt} selected={selected} />;
   return (
     <NodeViewWrapper as="span" className={`image-view${selected ? ' is-selected' : ''}`}>
-      <img src={src} alt={alt} title={typeof node.attrs.title === 'string' ? node.attrs.title : undefined} className="snap-image" loading="lazy" />
+      <img
+        src={src}
+        alt={alt}
+        title={typeof node.attrs.title === 'string' ? node.attrs.title : undefined}
+        // No dimensions are known for a picture on another site: editor.css holds a 16:9 box until
+        // it loads (or fails), so the text below does not jump by the picture's height on arrival.
+        className="snap-image snap-image--remote"
+        loading="lazy"
+        decoding="async"
+        onLoad={markLoaded}
+        onError={markLoaded}
+      />
     </NodeViewWrapper>
   );
 }

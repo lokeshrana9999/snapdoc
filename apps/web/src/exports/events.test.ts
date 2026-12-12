@@ -110,6 +110,53 @@ describe('shared job event stream', () => {
     expect(sources).toHaveLength(2);
   });
 
+  describe('closing with a delay (a document switch unsubscribes and resubscribes)', () => {
+    function delayed() {
+      FakeEventSource.instances = [];
+      const timers: { fn: () => void; ms: number; cleared: boolean }[] = [];
+      const events = createJobEvents({
+        EventSource: FakeEventSource,
+        closeDelayMs: 2000,
+        setTimeout: (fn, ms) => {
+          const t = { fn, ms, cleared: false };
+          timers.push(t);
+          return t;
+        },
+        clearTimeout: (h) => {
+          (h as { cleared: boolean }).cleared = true;
+        },
+      });
+      return { events, timers, sources: FakeEventSource.instances };
+    }
+
+    it('keeps the connection when a subscriber comes back before the delay ends', () => {
+      const { events, timers, sources } = delayed();
+      const off = events.subscribe(() => undefined);
+      off(); // the document switch: the open document is briefly null
+      expect(sources[0]?.closed).toBe(false);
+      expect(timers).toHaveLength(1);
+      expect(timers[0]?.ms).toBe(2000);
+      const got: string[] = [];
+      events.subscribe((j) => got.push(j.id)); // the next document is ready
+      expect(timers[0]?.cleared).toBe(true);
+      timers[0]?.fn(); // a stale timer firing does nothing while someone listens
+      expect(sources).toHaveLength(1);
+      expect(sources[0]?.closed).toBe(false);
+      sources[0]?.emit('job', msg(job({ id: 'z' })));
+      expect(got).toEqual(['z']);
+    });
+
+    it('closes once the delay ends with nobody subscribed, and reopens on the next subscribe', () => {
+      const { events, timers, sources } = delayed();
+      const off = events.subscribe(() => undefined);
+      off();
+      timers[0]?.fn();
+      expect(sources[0]?.closed).toBe(true);
+      events.subscribe(() => undefined);
+      expect(sources).toHaveLength(2);
+    });
+  });
+
   it('does nothing when there is no EventSource (not a browser)', () => {
     const events = createJobEvents();
     const off = events.subscribe(() => undefined);

@@ -25,16 +25,14 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 const countsOf = (graph: FlowGraph): string => `${plural(graph.nodes.length, 'step', 'steps')}, ${plural(graph.edges.length, 'link', 'links')}`;
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
-/** The drawing for a graph, or nothing when the scene cannot be built (never throws into React). */
-function MapDrawing({ graph }: { graph: FlowGraph }) {
-  const tree = useMemo(() => {
-    try {
-      return scene(graph, { palette: 'screen' });
-    } catch {
-      return null;
-    }
-  }, [graph]);
-  return tree ? <SceneSvg node={tree} /> : null;
+/** The scene for a graph, or null when it cannot be built (never throws into React). */
+function sceneOf(graph: FlowGraph | null): ReturnType<typeof scene> | null {
+  if (!graph) return null;
+  try {
+    return scene(graph, { palette: 'screen' });
+  } catch {
+    return null;
+  }
 }
 
 interface ReadyProps {
@@ -56,6 +54,9 @@ function Ready({ original, proposed, diff, summary, meta, accepted, refusal, onA
   const hasOriginal = original !== null;
   const view = hasOriginal ? showing : 'proposed';
   const graph = view === 'proposed' ? proposed : original;
+  // Both scenes are built once per proposal: a toggle remounts the drawing (below) but not its tree.
+  const trees = useMemo(() => ({ original: sceneOf(original), proposed: sceneOf(proposed) }), [original, proposed]);
+  const tree = view === 'proposed' ? trees.proposed : trees.original;
 
   // The drawing is remounted per view (key below), so `data-enter` never leaks from one graph's
   // elements to another's. The scene emits `g[data-node]`; entering nodes are marked and faded in
@@ -67,9 +68,15 @@ function Ready({ original, proposed, diff, summary, meta, accepted, refusal, onA
     if (!root || view !== 'proposed') return;
     const added = new Set(diff.addedNodes);
     const entering: Element[] = [];
+    // One pass over the drawing, then a lookup per entering node (the first element wins, as before).
+    const byId = new Map<string, Element>();
+    for (const g of root.querySelectorAll('g[data-node]')) {
+      const id = g.getAttribute('data-node');
+      if (id !== null && !byId.has(id)) byId.set(id, g);
+    }
     for (const node of proposed.nodes) {
       if (!added.has(node.id)) continue;
-      const el = [...root.querySelectorAll('g[data-node]')].find((g) => g.getAttribute('data-node') === node.id);
+      const el = byId.get(node.id);
       if (!el) continue;
       el.setAttribute('data-enter', '');
       entering.push(el);
@@ -106,7 +113,7 @@ function Ready({ original, proposed, diff, summary, meta, accepted, refusal, onA
         </div>
       </div>
       <div ref={figure} className="flow-review-figure">
-        <div key={view}>{graph && <MapDrawing graph={graph} />}</div>
+        <div key={view}>{tree && <SceneSvg node={tree} />}</div>
       </div>
       <p className="t-chip t-chip--proposal flow-review-summary" data-flow-diff aria-live="polite">
         <Icon name="ai" />

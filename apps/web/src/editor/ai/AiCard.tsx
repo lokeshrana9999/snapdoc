@@ -10,12 +10,13 @@
  * state in an icon and a verb ("Rewriting…", "Ready to review", "Couldn't finish"); see ai.css.
  * Between states only the inner content cross-fades: the card's size is never animated.
  *
- * The polite live region is always mounted so a late message is still announced; it never carries
- * streamed tokens, only the outcome.
+ * The polite live region is not here: AiCardHost (eager) keeps it mounted, and loads this card on
+ * demand, only while a review is open.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { AiFeature } from '@snapdoc/contracts';
+import { perfRender } from '../../perf';
 import { Icon, type IconName } from '../../shell/Icon';
 import { FEATURE_LABEL, type AiReview, type AiReviewState } from './useAiReview';
 import './ai.css';
@@ -29,6 +30,7 @@ export interface AiCardProps {
 
 const GAP = 8;
 const MARGIN = 8;
+const WRAPPER_INITIAL = { top: 0, visibility: 'hidden' } as const;
 
 /** What the header says while a run is in flight, per feature. */
 const RUNNING_VERB: Record<AiFeature, string> = {
@@ -38,30 +40,19 @@ const RUNNING_VERB: Record<AiFeature, string> = {
   steps: 'Writing steps…',
 };
 
-function announcement(state: AiReviewState): string {
-  switch (state.phase) {
-    case 'ready':
-      return `${FEATURE_LABEL[state.feature]} suggestion ready. Review it, then accept or discard.`;
-    case 'unchanged':
-      return 'No changes suggested.';
-    case 'notice':
-    case 'failed':
-    case 'stale':
-      return state.message;
-    default:
-      return '';
-  }
-}
-
 function elapsed(durationMs: number): string {
   return `${(durationMs / 1000).toFixed(1)} s`;
 }
 
 export function AiCard({ editor, review, scrollRef }: AiCardProps) {
-  const { state } = review;
+  perfRender('AiCard');
+  // The card is the only subscriber to the review state, so a streamed token renders it alone.
+  const state = useSyncExternalStore(review.subscribe, review.getState, review.getState);
   const cardRef = useRef<HTMLDivElement>(null);
-  const [top, setTop] = useState<number | null>(null);
+  /** The positioned wrapper: its `top` and visibility are written here, not through React state. */
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const visible = state.phase !== 'idle';
+  const phase = state.phase;
   const anchor = state.phase === 'idle' ? null : state.anchor;
   const anchorFrom = anchor?.from;
   const anchorTo = anchor?.to;
@@ -69,7 +60,9 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
   const place = useCallback(() => {
     const container = scrollRef.current;
     const card = cardRef.current;
-    if (!container || !card || !editor || editor.isDestroyed || anchorTo === undefined) return;
+    const wrapper = wrapperRef.current;
+    if (!container || !card || !wrapper || !editor || editor.isDestroyed || anchorTo === undefined) return;
+    let top: number;
     try {
       const size = editor.state.doc.content.size;
       const end = editor.view.coordsAtPos(Math.min(anchorTo, size));
@@ -77,28 +70,42 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
       const wanted = end.bottom - rect.top + container.scrollTop + GAP;
       const min = container.scrollTop + MARGIN;
       const max = container.scrollTop + container.clientHeight - card.offsetHeight - MARGIN;
-      setTop(Math.round(Math.max(min, Math.min(wanted, Math.max(max, min)))));
+      top = Math.round(Math.max(min, Math.min(wanted, Math.max(max, min))));
     } catch {
       // The view cannot report coordinates: keep the card visible at the top of the scroll area.
-      setTop(container.scrollTop + MARGIN);
+      top = container.scrollTop + MARGIN;
     }
+    wrapper.style.top = `${top}px`;
+    wrapper.style.visibility = 'visible';
   }, [editor, scrollRef, anchorTo]);
 
-  // Place before paint whenever the card changes size or content.
+  // Place before paint when the card opens or its phase (so its content and height) changes. A
+  // streamed token that leaves the height alone needs no measuring; one that grows it reaches
+  // `place` through the ResizeObserver below.
   useLayoutEffect(() => {
     if (visible) place();
-  }, [visible, place, state]);
+  }, [visible, place, phase]);
 
   useEffect(() => {
     const container = scrollRef.current;
     const card = cardRef.current;
     if (!visible || !container) return;
-    const onMove = () => place();
+    // Scroll and resize can fire many times a frame: measure once per frame.
+    let frame = 0;
+    const onMove = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        place();
+      });
+    };
     container.addEventListener('scroll', onMove, { passive: true });
     window.addEventListener('resize', onMove);
-    const observer = card && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onMove) : null;
+    // Observer callbacks already run once per frame, just before paint: place right there.
+    const observer = card && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => place()) : null;
     if (card) observer?.observe(card);
     return () => {
+      cancelAnimationFrame(frame);
       container.removeEventListener('scroll', onMove);
       window.removeEventListener('resize', onMove);
       observer?.disconnect();
@@ -115,11 +122,10 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
 
   return (
     <>
-      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only" data-testid="ai-live">
-        {announcement(state)}
-      </div>
       {visible && (
-        <div className="pointer-events-none absolute inset-x-0 z-20" style={{ top: top ?? 0, visibility: top === null ? 'hidden' : 'visible' }}>
+        // Hidden until `place` has measured it (a layout effect, before the first paint); `place`
+        // then owns `top` and `visibility`. These constants never change, so React never rewrites them.
+        <div ref={wrapperRef} className="pointer-events-none absolute inset-x-0 z-20" style={WRAPPER_INITIAL}>
           <div className="mx-auto w-full max-w-[760px] px-3 sm:px-8">
             <div
               ref={cardRef}
@@ -134,7 +140,7 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
               style={{ maxHeight: 'min(60vh, 32rem)' }}
             >
               {/* Keyed by phase: a new state cross-fades in; the card itself only changes size. */}
-              <CardBody key={state.phase} review={review} />
+              <CardBody key={state.phase} state={state} review={review} />
             </div>
           </div>
         </div>
@@ -170,8 +176,7 @@ function Head({ icon = 'ai', verb, feature, end }: { icon?: IconName; verb: stri
   );
 }
 
-function CardBody({ review }: { review: AiReview }) {
-  const { state } = review;
+function CardBody({ state, review }: { state: AiReviewState; review: AiReview }) {
   switch (state.phase) {
     case 'idle':
       return null;

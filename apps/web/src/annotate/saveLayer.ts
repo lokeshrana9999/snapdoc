@@ -88,6 +88,8 @@ export interface Saver {
   /** Page is hiding: send what is pending with keepalive, without waiting for a response. */
   flushOnHide(): void;
   getState(): SaverState;
+  /** Called when the published state really changed (not for a repeat of the same status). For useSyncExternalStore. */
+  subscribe(listener: () => void): () => void;
   /** Stop for good and drop anything not yet sent (a write already in flight cannot be recalled). */
   dispose(): void;
 }
@@ -100,14 +102,29 @@ export interface SaverOptions {
 
 export function createSaver({ persist, onState, debounceMs = SAVE_DEBOUNCE_MS }: SaverOptions): Saver {
   let state: SaverState = { status: 'saved', error: null, wrote: false };
+  /** What listeners were last told. A new state that equals it is not published again. */
+  let published: SaverState = state;
   let pending: EditLayer | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running: Promise<void> | null = null;
   let disposed = false;
+  const listeners = new Set<() => void>();
 
   const set = (patch: Partial<SaverState>) => {
-    state = { ...state, ...patch };
-    if (!disposed) onState(state);
+    const next = { ...state, ...patch };
+    // Every edit schedules a save, so "saving" is asked for on each slider tick or nudge. Only a
+    // real change of status, error or wrote is news: otherwise the editor would re-render for nothing.
+    state =
+      next.status === state.status && next.error === state.error && next.wrote === state.wrote ? state : next;
+    if (disposed) return;
+    if (state.status === published.status && state.error === published.error && state.wrote === published.wrote) return;
+    published = state;
+    onState(state);
+    for (const listener of [...listeners]) listener();
+  };
+  /** The write reached the server. Published with the status change that follows it. */
+  const markWrote = () => {
+    if (!state.wrote) state = { ...state, wrote: true };
   };
   const clearTimer = () => {
     if (timer !== null) clearTimeout(timer);
@@ -124,7 +141,7 @@ export function createSaver({ persist, onState, debounceMs = SAVE_DEBOUNCE_MS }:
           pending = null;
           try {
             await persist(layer);
-            state = { ...state, wrote: true };
+            markWrote();
           } catch (e) {
             // Keep it for the retry unless a newer layer superseded it meanwhile.
             if (!disposed) pending ??= layer;
@@ -161,7 +178,7 @@ export function createSaver({ persist, onState, debounceMs = SAVE_DEBOUNCE_MS }:
       pending = null;
       persist(layer, { keepalive: true }).then(
         () => {
-          state = { ...state, wrote: true };
+          markWrote();
           if (!pending && !running) set({ status: 'saved', error: null });
         },
         (e: unknown) => {
@@ -171,6 +188,12 @@ export function createSaver({ persist, onState, debounceMs = SAVE_DEBOUNCE_MS }:
       );
     },
     getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
     dispose() {
       clearTimer();
       pending = null;

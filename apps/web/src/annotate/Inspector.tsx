@@ -1,15 +1,16 @@
 /**
  * Side panel for the selected item: colour, stroke width, text size and plate, blur mode
- * and block size. Every change is an immutable item update through the store; repeated
- * changes of one control (a slider drag) coalesce into one undo step.
+ * and block size. Every change is an immutable item update through the store. A slider
+ * previews while it is dragged and commits once at the end (one update, one undo step).
  */
-import type { ReactNode } from 'react';
+import { memo, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { DEFAULT_COLOR, defaultsForImage, getTool, minMosaicBlock, PRESET_LIST } from '@snapdoc/annotate';
 import type { EditItem } from '@snapdoc/contracts';
 import { Icon } from '../shell/Icon';
 import { RedactionSection } from './RedactionPanel';
-import { SELECT } from './store';
-import { useEditor, useEditorStore, useLayer } from './useEditor';
+import { inspectorKey, previewSlider } from './sliderPreview';
+import { preservedItemCount, SELECT } from './store';
+import { useEditor, useEditorStore } from './useEditor';
 
 export const SWATCHES = [DEFAULT_COLOR, '#f5a524', '#30a46c', '#0091ff', '#8e4ec6', '#111111'] as const;
 
@@ -53,8 +54,28 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Slider(props: { label: string; value: number; min: number; max: number; step: number; unit?: string; onChange(v: number): void }) {
-  const { label, value, min, max, step, unit = 'px', onChange } = props;
+/**
+ * A slider previews while it is dragged (the shape and the number follow live, nothing is stored)
+ * and commits once when the drag ends: pointer up, key up, blur or unmount. See sliderPreview.ts.
+ */
+function Slider(props: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  unit?: string;
+  /** Matches the preview entry of this control (inspectorKey). */
+  previewKey: string;
+  onInput(v: number): void;
+}) {
+  const { label, value: committed, min, max, step, unit = 'px', previewKey, onInput } = props;
+  const preview = useEditorStore().getState().preview;
+  const entry = useSyncExternalStore(preview.subscribe, preview.get);
+  const value = entry && entry.key === previewKey ? entry.value : committed;
+  const commit = () => preview.flush();
+  // The control going away (selection, tool, panel) must not leave a drag uncommitted.
+  useEffect(() => commit, [preview]);
   return (
     <label className="snap-an-slider">
       <span className="snap-an-slider-row">
@@ -69,7 +90,11 @@ function Slider(props: { label: string; value: number; min: number; max: number;
         max={max}
         step={step}
         value={Math.min(max, Math.max(min, value))}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(e) => onInput(Number(e.target.value))}
+        onPointerUp={commit}
+        onPointerCancel={commit}
+        onKeyUp={commit}
+        onBlur={commit}
       />
     </label>
   );
@@ -116,21 +141,30 @@ function Presets({ active, onPick, applies }: { active: string; onPick(id: strin
   );
 }
 
-export function Inspector({ preserved, onSuggest }: { preserved: number; onSuggest(): void }) {
+export const Inspector = memo(function Inspector({ onSuggest }: { onSuggest(): void }) {
   const store = useEditorStore();
-  const layer = useLayer();
-  const tool = useEditor((s) => s.tool);
-  const selectedId = useEditor((s) => s.selectedId);
+  // Narrow slices: the selected item (the same object until it changes), the image size, the crop
+  // and the count of items from a newer build. An edit to another item re-renders none of this.
+  const item = useEditor((s) =>
+    s.tool === SELECT ? s.history.present.items.find((i) => i.id === s.selectedId) : undefined,
+  );
+  const source = useEditor((s) => s.history.present.source);
+  const crop = useEditor((s) => s.history.present.crop);
+  const preserved = useEditor((s) => preservedItemCount(s.history.present));
   const drawColor = useEditor((s) => s.drawColor);
   const preset = useEditor((s) => s.preset);
-  const item = tool === SELECT ? layer.items.find((i) => i.id === selectedId) : undefined;
   const toolDef = item ? getTool(item.type) : undefined;
-  const { width, height } = layer.source;
+  const { width, height } = source;
   const base = defaultsForImage(width);
 
   const change = (field: string, fn: (item: EditItem) => EditItem) => {
-    if (item) store.getState().updateItem(item.id, fn, { coalesce: `insp:${item.id}:${field}` });
+    if (item) store.getState().updateItem(item.id, fn, { coalesce: inspectorKey(item.id, field) });
   };
+  /** A slider's props: it previews while dragged and commits once at the end of the drag. */
+  const slide = (it: EditItem, field: string, make: (item: EditItem, value: number) => EditItem) => ({
+    previewKey: inspectorKey(it.id, field),
+    onInput: previewSlider(store, it, field, make),
+  });
   const pickColor = (color: string) => {
     store.getState().setDrawColor(color);
     if (item) change('color', (it) => withColor(it, color));
@@ -170,7 +204,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
             min={1}
             max={Math.max(24, base.strokeWidth * 8)}
             step={0.5}
-            onChange={(w) => change('width', (it) => ({ ...it, style: { ...style(it)!, width: w } }))}
+            {...slide(item, 'width', (it, w) => ({ ...it, style: { ...style(it)!, width: w } }))}
           />
         </Section>
       )}
@@ -183,7 +217,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
             min={8}
             max={Math.max(120, base.fontSize * 6)}
             step={1}
-            onChange={(size) => change('size', (it) => ({ ...it, size }))}
+            {...slide(item, 'size', (it, size) => ({ ...it, size }))}
           />
           <label className="snap-an-check">
             <input
@@ -225,7 +259,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
                 min={minMosaicBlock(width, height)}
                 max={Math.max(160, minMosaicBlock(width, height) * 8)}
                 step={1}
-                onChange={(block) => change('block', (it) => ({ ...it, block }))}
+                {...slide(item, 'block', (it, block) => ({ ...it, block }))}
               />
               <p className="snap-an-note">
                 Cells never go below {minMosaicBlock(width, height)} px: fine pixelation of text can be reversed.
@@ -247,7 +281,7 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
       <div className="snap-an-footer">
         <p className="tabular-nums">
           Image {width} x {height} px
-          {layer.crop && ` | crop ${layer.crop.w} x ${layer.crop.h}`}
+          {crop && ` | crop ${crop.w} x ${crop.h}`}
         </p>
         {preserved > 0 && (
           <p className="t-chip t-chip--caution">
@@ -258,4 +292,4 @@ export function Inspector({ preserved, onSuggest }: { preserved: number; onSugge
       </div>
     </aside>
   );
-}
+});

@@ -11,7 +11,8 @@ import type Konva from 'konva';
 import { getTool } from '@snapdoc/annotate';
 import { createItemShape, setShapeItem } from '@snapdoc/annotate/konva';
 import type { Box, Pt } from '@snapdoc/contracts';
-import { creationDefaults, newId, SELECT, stageWindow, type EditorStore } from './store';
+import { createFrameBatch } from './frameBatch';
+import { creationDefaults, newId, stageWindow, type EditorStore } from './store';
 import type { ImageAssets } from './useImageAssets';
 
 const DRAFT_ID = '__draft__';
@@ -23,9 +24,15 @@ export function clampToBox(p: Pt, box: Box): Pt {
   };
 }
 
-/** Pointer position in native image px, unclamped. */
-export function pointerToNative(stage: Konva.Stage, evt: { clientX: number; clientY: number }): Pt {
-  const rect = stage.container().getBoundingClientRect();
+/**
+ * Pointer position in native image px, unclamped. A gesture passes the container rectangle it
+ * read once at pointer-down; without one it is read here (a forced layout per call).
+ */
+export function pointerToNative(
+  stage: Konva.Stage,
+  evt: { clientX: number; clientY: number },
+  rect: { left: number; top: number } = stage.container().getBoundingClientRect(),
+): Pt {
   return {
     x: (evt.clientX - rect.left - stage.x()) / stage.scaleX(),
     y: (evt.clientY - rect.top - stage.y()) / stage.scaleY(),
@@ -56,7 +63,9 @@ export function useCreateGesture(
       if (!stage || !layerNode || !tool) return;
       // Creation is only possible inside the window the user can see.
       const win = stageWindow(state.history.present, false);
-      const start = pointerToNative(stage, down);
+      // The workspace does not move during a gesture: read its rectangle once, not per pointermove.
+      const rect = stage.container().getBoundingClientRect();
+      const start = pointerToNative(stage, down, rect);
       if (!insideBox(start, win)) return;
       const defaults = creationDefaults(state.history.present, state.drawColor, state.preset);
       const items = state.history.present.items;
@@ -82,7 +91,15 @@ export function useCreateGesture(
         layerNode.batchDraw();
       };
 
+      // The preview is built once per frame from the newest pointer position; the release builds
+      // the final item from its own coordinates, so a move still waiting for its frame loses nothing.
+      const frames = createFrameBatch<{ clientX: number; clientY: number }>((moves) => {
+        to = clampToBox(pointerToNative(stage, moves[moves.length - 1]!, rect), win);
+        preview();
+      });
+
       const finish = () => {
+        frames.cancel();
         window.removeEventListener('pointermove', move);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', cancel);
@@ -93,21 +110,17 @@ export function useCreateGesture(
       };
       const move = (e: PointerEvent) => {
         if (e.pointerId !== down.pointerId) return;
-        to = clampToBox(pointerToNative(stage, e), win);
-        preview();
+        frames.push({ clientX: e.clientX, clientY: e.clientY });
       };
       const up = (e: PointerEvent) => {
         if (e.pointerId !== down.pointerId) return;
-        const end = clampToBox(pointerToNative(stage, e), win);
+        const end = clampToBox(pointerToNative(stage, e, rect), win);
         finish();
         const id = newId();
         const item = tool.create({ id, from, to: end, defaults, items: store.getState().history.present.items });
         if (!item) return; // a click or a too-small drag means nothing for this tool
-        const isText = item.type === 'text';
-        // Text is created and typed as one undo step: the textarea opens right away.
-        store.getState().addItem(item, isText ? { coalesce: `create:${id}`, window: Infinity } : undefined);
-        if (!e.shiftKey) store.getState().setTool(SELECT); // Shift keeps the tool for the next shape
-        if (isText) store.getState().startTextEdit(id, true);
+        // One store update: the item, back to Select (Shift keeps the tool for the next shape), the text editor.
+        store.getState().createItem(item, { keepTool: e.shiftKey });
       };
       const cancel = (e: PointerEvent) => {
         if (e.pointerId === down.pointerId) finish();

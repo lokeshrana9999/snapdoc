@@ -9,6 +9,8 @@
  * node, the snap rect and the wire in the DOM; React state and `onCommit` are touched on release.
  */
 import {
+  memo,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -55,6 +57,7 @@ import {
   selectionAfterDelete,
   statusFor,
   transition,
+  visualGesture,
   type Gesture,
   type GestureEffect,
   type GestureEvent,
@@ -106,7 +109,11 @@ function useEnter<T extends HTMLElement>(): RefObject<T | null> {
   return ref;
 }
 
-export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: FlowCanvasProps) {
+/**
+ * Memoised: the shell passes a stable graph, commit and status callback, so a keystroke in the
+ * map instruction (or any shell state that is not about the canvas) renders nothing here.
+ */
+export const FlowCanvas = memo(function FlowCanvas({ graph, editable, active, onCommit, onStatus }: FlowCanvasProps) {
   perfRender('FlowCanvas');
   const layout = useMemo(() => place(graph), [graph]);
   const tree = useMemo(() => sceneFromLayout(layout, { palette: 'screen' }), [layout]);
@@ -132,7 +139,8 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
   const showTools = editable && active;
   const dragging = gesture.kind === 'dragging';
   const connecting = gesture.kind === 'connecting';
-  const labelOf = (id: string): string => graph.nodes.find((n) => n.id === id)?.label ?? id;
+  const nodesById = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph]);
+  const labelOf = (id: string): string => nodesById.get(id)?.label ?? id;
 
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -157,7 +165,8 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
     const { state, effect } = transition(gestureRef.current, event);
     if (state !== gestureRef.current) {
       gestureRef.current = state;
-      setGesture(state);
+      // React only hears of what changes the drawing: a press below the drag threshold is idle to it.
+      setGesture(visualGesture(state));
       if (state.kind !== 'connecting') wirePointer.current = null;
     }
     if (effect) run(effect);
@@ -583,18 +592,33 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
 
   // --- Render -------------------------------------------------------------------------------
 
-  const rootExtra = {
-    ref: rootRef,
-    'data-flow-canvas': '',
-    'data-dragging': dragging ? 'true' : undefined,
-    'data-connecting': connecting ? 'true' : undefined,
-  };
+  // Stable between renders unless a flag flips, so the memoised scene is not re-rendered by a
+  // selection, a status message or a rename.
+  const rootExtra = useMemo(
+    () => ({
+      ref: rootRef,
+      'data-flow-canvas': '',
+      'data-dragging': dragging ? 'true' : undefined,
+      'data-connecting': connecting ? 'true' : undefined,
+    }),
+    [dragging, connecting],
+  );
+
+  // One stable opener for every link (the latest `openEdge` is read at click time), so the
+  // memoised link targets are not re-rendered by unrelated state.
+  const openEdgeRef = useRef(openEdge);
+  openEdgeRef.current = openEdge;
+  const onOpenEdge = useCallback((key: string, el: SVGGElement) => {
+    el.focus({ preventScroll: true });
+    openEdgeRef.current(key);
+  }, []);
 
   const classes = ['flow-canvas', editable ? 'is-editable' : '', dragging ? 'is-dragging' : '', connecting ? 'is-connecting' : '']
     .filter(Boolean)
     .join(' ');
 
-  const draggedNode = gesture.kind === 'dragging' ? graph.nodes.find((n) => n.id === gesture.id) : undefined;
+  const draggedNode = gesture.kind === 'dragging' ? nodesById.get(gesture.id) : undefined;
+  const openEdgeKey = gesture.kind === 'edge-panel' ? gesture.key : null;
   const wireFrom = gesture.kind === 'connecting' ? gesture.from : null;
 
   return (
@@ -612,7 +636,7 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
           >
             <g data-part="hit">
               {layout.nodes.map((placed) => {
-                const node = graph.nodes.find((n) => n.id === placed.id)!;
+                const node = nodesById.get(placed.id)!;
                 const isSelected = node.id === selectedId;
                 return (
                   <g
@@ -660,11 +684,8 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
                   key={placed.key}
                   edge={placed}
                   title={edgeTitle(placed, labelOf)}
-                  selected={gesture.kind === 'edge-panel' && gesture.key === placed.key}
-                  onOpen={(el) => {
-                    el.focus({ preventScroll: true });
-                    openEdge(placed.key);
-                  }}
+                  selected={openEdgeKey === placed.key}
+                  onOpen={onOpenEdge}
                 />
               ))}
             </g>
@@ -680,10 +701,12 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
             {wireFrom && <path key={wireFrom} ref={wireRef} data-part="wire" className="flow-wire" d="" />}
           </svg>
         )}
-        {editable && gesture.kind === 'renaming' && (
+        {/* Mounted once its node exists (a just-added node arrives a render after the tool opens this),
+            so the field starts with the label instead of correcting itself in an effect. */}
+        {editable && gesture.kind === 'renaming' && nodesById.get(gesture.id) && (
           <RenameField
             key={gesture.id}
-            node={graph.nodes.find((n) => n.id === gesture.id)}
+            node={nodesById.get(gesture.id)!}
             viewBox={viewBox}
             onSubmit={(value) => submitRename(gesture.id, value)}
             onBlur={() => {
@@ -704,7 +727,7 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
         {editable && gesture.kind === 'confirm-delete' && (
           <DeleteDialog
             key={gesture.id}
-            node={graph.nodes.find((n) => n.id === gesture.id)}
+            node={nodesById.get(gesture.id)}
             links={deleteLinkCount(graph, gesture.id)}
             viewBox={viewBox}
             onDelete={() => confirmDelete(gesture.id)}
@@ -724,17 +747,30 @@ export function FlowCanvas({ graph, editable, active, onCommit, onStatus }: Flow
       )}
     </div>
   );
-}
+});
 
 function edgeTitle(edge: PlacedEdge, labelOf: (id: string) => string): string {
   return `Link from ${labelOf(edge.from)} to ${labelOf(edge.to)}${edge.label !== undefined ? `, labelled ${edge.label}` : ''}`;
 }
 
 /** One link's hit target: a wide transparent stroke plus a handle at its midpoint (or label). */
-function EdgeHit({ edge, title, selected, onOpen }: { edge: PlacedEdge; title: string; selected: boolean; onOpen(el: SVGGElement): void }) {
-  if (edge.points.length === 0) return null;
-  const d = pathOfPoints(edge.points);
-  const handle = edge.labelAt ?? polylineMidpoint(edge.points)!;
+const EdgeHit = memo(function EdgeHit({
+  edge,
+  title,
+  selected,
+  onOpen,
+}: {
+  edge: PlacedEdge;
+  title: string;
+  selected: boolean;
+  onOpen(key: string, el: SVGGElement): void;
+}) {
+  // The path and the handle depend on the placed link only: computed once per layout.
+  const { d, handle } = useMemo(
+    () => (edge.points.length === 0 ? { d: '', handle: null } : { d: pathOfPoints(edge.points), handle: edge.labelAt ?? polylineMidpoint(edge.points)! }),
+    [edge],
+  );
+  if (!handle) return null;
   return (
     <g
       className="flow-edge-hit"
@@ -743,12 +779,12 @@ function EdgeHit({ edge, title, selected, onOpen }: { edge: PlacedEdge; title: s
       tabIndex={0}
       role="button"
       aria-label={title}
-      onClick={(e) => onOpen(e.currentTarget)}
+      onClick={(e) => onOpen(edge.key, e.currentTarget)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           e.stopPropagation();
-          onOpen(e.currentTarget);
+          onOpen(edge.key, e.currentTarget);
         }
       }}
     >
@@ -758,7 +794,7 @@ function EdgeHit({ edge, title, selected, onOpen }: { edge: PlacedEdge; title: s
       <circle className="flow-edge-handle" data-part="edge-handle" cx={handle.x} cy={handle.y} r={EDGE_HANDLE_R} />
     </g>
   );
-}
+});
 
 function Tools(props: {
   selected: boolean;
@@ -789,21 +825,13 @@ function RenameField({
   onSubmit,
   onBlur,
 }: {
-  node: FlowNode | undefined;
+  node: FlowNode;
   viewBox: { x: number; y: number; width: number; height: number };
   onSubmit(value: string): void;
   onBlur(): void;
 }) {
-  const [value, setValue] = useState(node?.label ?? '');
-  // The node can arrive a render after the tool opens this (a just-added node).
-  const known = useRef(node !== undefined);
-  useEffect(() => {
-    if (node && !known.current) {
-      known.current = true;
-      setValue(node.label);
-    }
-  }, [node]);
-  if (!node) return null;
+  // Mounted only once the node exists, so the draft starts as its label.
+  const [value, setValue] = useState(node.label);
   const { left, top } = anchorPercent(node, viewBox);
   return (
     <div className="flow-anchor flow-anchor--rename" style={anchorStyle(left, top)}>

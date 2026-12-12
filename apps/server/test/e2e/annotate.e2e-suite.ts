@@ -5,7 +5,7 @@
 import type { EditLayer } from '@snapdoc/contracts';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DOC3, editor, openDoc, startE2E, type E2E } from './harness.js';
+import { DOC3, editor, nearImage, openDoc, startE2E, type E2E } from './harness.js';
 
 const IMAGE = 'billing-redaction-screen.png';
 
@@ -36,7 +36,9 @@ async function waitForRect(load: () => Promise<EditLayer | null>, ok: (rect: Rec
 
 /** Open the image editor from the document and wait for the stage to be ready. */
 async function openImageEditor(page: Page): Promise<Locator> {
-  await editor(page).locator(`.image-view[data-image-name="${IMAGE}"] [role="button"]`).first().click();
+  // The screenshot is far below the fold: it is drawn (and clickable) only once scrolled near.
+  const view = await nearImage(editor(page).locator(`.image-view[data-image-name="${IMAGE}"]`).first());
+  await view.locator('[role="button"]').first().click();
   const dialog = page.getByRole('dialog', { name: /Edit image/ });
   await dialog.waitFor();
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });

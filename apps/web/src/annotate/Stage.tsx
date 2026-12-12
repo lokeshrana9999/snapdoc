@@ -5,16 +5,20 @@
  * Konva owns interaction only. Every item is a shape from createItemShape(), whose pixels
  * are the tool's own draw(); the stage transform is the zoom/pan, so items stay in native px.
  * Outside crop mode the content layer is clipped to the crop window.
+ *
+ * Wheel zoom/pan and middle-button pan arrive at 60 to 240 events a second: they are collected
+ * and published to the store once per animation frame (frameBatch.ts), in order.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Layer, Stage } from 'react-konva';
 import type Konva from 'konva';
 import { ITEM_NAME, usesTransformer } from '@snapdoc/annotate/konva';
 import { CropNodes } from './CropOverlay';
+import { createFrameBatch } from './frameBatch';
 import { Handles } from './Handles';
 import { SuggestionNodes } from './RedactionPanel';
 import { TextOverlay } from './TextOverlay';
-import { CROP, pendingSuggestions, SELECT, stageWindow } from './store';
+import { CROP, pendingSuggestions, SELECT, stageWindow, type ViewOp } from './store';
 import { useEditor, useEditorStore, useLayer } from './useEditor';
 import type { ImageAssets } from './useImageAssets';
 import { useCreateGesture } from './useCreateGesture';
@@ -29,7 +33,7 @@ const CHECKERBOARD: React.CSSProperties = {
   backgroundSize: '16px 16px',
 };
 
-export function EditorStage({ assets }: { assets: ImageAssets }) {
+export const EditorStage = memo(function EditorStage({ assets }: { assets: ImageAssets }) {
   perfRender('EditorStage');
   const store = useEditorStore();
   const layer = useLayer();
@@ -44,6 +48,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
+  const baseRef = useRef<Konva.Layer>(null);
   const contentRef = useRef<Konva.Layer>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const [moving, setMoving] = useState(false);
@@ -55,10 +60,11 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
   const editingItem = editing ? layer.items.find((i) => i.id === editing.id) : undefined;
   const selected = tool === SELECT && !editing ? layer.items.find((i) => i.id === selectedId) : undefined;
 
-  const shapes = useItemShapes(contentRef, assets, store, layer.items, editing?.id ?? null, setMoving);
+  const shapes = useItemShapes(contentRef, baseRef, assets, store, layer.items, editing?.id ?? null, setMoving);
   const startGesture = useCreateGesture(store, assets, stageRef, contentRef);
 
-  // Transformer follows the selected box item (after the shapes were reconciled above).
+  // Transformer follows the selected box item (after the shapes were reconciled above). It is
+  // refreshed when the selected item itself changes (a new object), not for edits to other items.
   useLayoutEffect(() => {
     const tr = trRef.current;
     if (!tr) return;
@@ -66,7 +72,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
     tr.nodes(shape && usesTransformer(shape) ? [shape] : []);
     tr.forceUpdate();
     tr.getLayer()?.batchDraw();
-  }, [layer.items, selected, shapes, cropMode]);
+  }, [selected, shapes, cropMode, assets.env]);
 
   useEffect(() => {
     const container = stageRef.current?.container();
@@ -77,17 +83,26 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
+    /** The workspace rectangle, read at most once per frame (a wheel burst asks for it per event). */
+    let rect: DOMRect | null = null;
+    const batch = createFrameBatch<ViewOp>((ops) => {
+      rect = null;
+      store.getState().applyViewOps(ops);
+    });
     const measure = () => store.getState().setViewport({ w: Math.round(el.clientWidth), h: Math.round(el.clientHeight) });
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => {
+      rect = null;
+      measure();
+    });
     ro.observe(el);
     measure();
     const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
+      e.preventDefault(); // must stay synchronous (and the listener non-passive): the page must not scroll or zoom
       if (e.ctrlKey || e.metaKey) {
-        const r = el.getBoundingClientRect();
-        store.getState().zoomBy(Math.exp(-e.deltaY * 0.0015), { x: e.clientX - r.left, y: e.clientY - r.top });
+        rect ??= el.getBoundingClientRect();
+        batch.push({ kind: 'zoom', factor: Math.exp(-e.deltaY * 0.0015), anchor: { x: e.clientX - rect.left, y: e.clientY - rect.top } });
       } else {
-        store.getState().panBy(-e.deltaX, -e.deltaY);
+        batch.push({ kind: 'pan', dx: -e.deltaX, dy: -e.deltaY });
       }
     };
     let stopPan: (() => void) | null = null;
@@ -97,7 +112,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
       let last = { x: e.clientX, y: e.clientY };
       const move = (m: PointerEvent) => {
         if (m.pointerId !== e.pointerId) return;
-        store.getState().panBy(m.clientX - last.x, m.clientY - last.y);
+        batch.push({ kind: 'pan', dx: m.clientX - last.x, dy: m.clientY - last.y });
         last = { x: m.clientX, y: m.clientY };
       };
       const up = (u: PointerEvent) => {
@@ -108,6 +123,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
         stopPan = null;
+        batch.flush(); // the last movement must not wait for a frame
       };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);
@@ -117,6 +133,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
     el.addEventListener('pointerdown', onDown);
     return () => {
       stopPan?.();
+      batch.cancel();
       ro.disconnect();
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('pointerdown', onDown);
@@ -142,10 +159,13 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
         className="absolute shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_8px_32px_rgba(0,0,0,0.5)]"
         style={{
           ...CHECKERBOARD,
-          left: view.origin.x,
-          top: view.origin.y,
+          // Panning moves the board by a transform (no layout); only a zoom or a crop changes its size.
+          left: 0,
+          top: 0,
           width: win.w * view.scale,
           height: win.h * view.scale,
+          transform: `translate(${view.origin.x}px, ${view.origin.y}px)`,
+          willChange: 'transform',
         }}
       />
       <Stage
@@ -159,6 +179,8 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
         onPointerDown={onPointerDown}
         className="absolute inset-0"
       >
+        {/* The original, alone on a layer of its own once the source is known to be opaque (see useItemShapes). */}
+        <Layer ref={baseRef} listening={false} clipX={win.x} clipY={win.y} clipWidth={win.w} clipHeight={win.h} />
         <Layer
           ref={contentRef}
           listening={tool === SELECT}
@@ -200,4 +222,4 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
       )}
     </div>
   );
-}
+});

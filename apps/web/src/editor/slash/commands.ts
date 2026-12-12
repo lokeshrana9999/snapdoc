@@ -6,6 +6,7 @@ import type { ChainedCommands, Editor } from '@tiptap/core';
 import { TextSelection, type EditorState } from '@tiptap/pm/state';
 import type { AiFeature } from '@snapdoc/contracts';
 import { ineligibleReason } from '../ai/selection';
+import { perfCount } from '../../perf';
 import type { IconName } from '../../shell/Icon';
 
 export interface SlashContext {
@@ -77,6 +78,26 @@ export function aiTargetState({ state, from, to }: SlashSite): EditorState {
   return state.apply(tr);
 }
 
+/**
+ * Whether the AI menu would enable `feature` on the site's target, computed once per editor state
+ * and site: the four AI rows share one target state (one `state.apply`, which runs every plugin
+ * over the whole document) and each feature's capture runs at most once. Filtering the menu on
+ * every keystroke used to do both four times.
+ */
+const aiReasons = new WeakMap<EditorState, { from: number; to: number; target: EditorState; reasons: Map<AiFeature, string | null> }>();
+export function aiRowReason(site: SlashSite, feature: AiFeature): string | null {
+  let entry = aiReasons.get(site.state);
+  if (!entry || entry.from !== site.from || entry.to !== site.to) {
+    entry = { from: site.from, to: site.to, target: aiTargetState(site), reasons: new Map() };
+    aiReasons.set(site.state, entry);
+  }
+  if (!entry.reasons.has(feature)) {
+    perfCount('slash:aiEligibility');
+    entry.reasons.set(feature, ineligibleReason(entry.target, feature));
+  }
+  return entry.reasons.get(feature)!;
+}
+
 const AI_ROWS: ReadonlyArray<{ feature: AiFeature; label: string; hint: string }> = [
   { feature: 'rewrite', label: 'Rewrite', hint: 'AI: this paragraph' },
   { feature: 'shorten', label: 'Shorten', hint: 'AI: this paragraph' },
@@ -91,7 +112,7 @@ export const aiSlashCommands: SlashCommand[] = AI_ROWS.map(({ feature, label, hi
   hint,
   glyph: 'ai',
   keywords: ['ai', 'ask', 'claude', 'rewrite'],
-  available: (site) => site.ai === true && site.from < site.to && ineligibleReason(aiTargetState(site), feature) === null,
+  available: (site) => site.ai === true && site.from < site.to && aiRowReason(site, feature) === null,
   apply: (c) => c.command(({ tr }) => (selectBlockText(tr), true)),
   after: (ctx) => ctx.runAi?.(feature),
 }));

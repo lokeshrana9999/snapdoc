@@ -338,6 +338,11 @@ function blockToMdast(n: PMNode, ctx: FromPMContext): RootContent[] {
   return list.filter((x) => !(x.type === 'paragraph' && x.children.length === 0));
 }
 
+/** One top-level block of a doc to its mdast nodes (none for an empty paragraph). For incremental.ts. */
+export function topBlockToMdast(n: PMNode): RootContent[] {
+  return blockToMdast(n, makeFromPMContext());
+}
+
 /** ProseMirror JSON (`editor.getJSON()`) to mdast. */
 export function pmToMdast(doc: PMDoc): Root {
   const children = docBlock!.fromPM(doc, makeFromPMContext());

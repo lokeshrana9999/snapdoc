@@ -18,10 +18,11 @@ import { afterAll, beforeAll, describe, it } from 'vitest';
 import { dragNode, focusBlock, processToolbar, vacantCells } from '../e2e/flow-helpers.js';
 import { editor, saved } from '../e2e/harness.js';
 import { ANNOT, ANNOT_IMAGE, LONG, MAPS, SHOTS } from './datasets.js';
-import { caretInParagraph, collect, frames, OUT, outlineRowsMounted, pct, perfPage, reset, RESULTS, startPerfServer, typed, watchOutlineRows, type Metrics, type PerfServer } from './perf-helpers.js';
+import { caretInParagraph, collect, frames, lastLoaf, OUT, type LongFrame, outlineRowsMounted, pct, perfPage, reset, RESULTS, startPerfServer, typed, watchOutlineRows, type Metrics, type PerfServer } from './perf-helpers.js';
 
 
 const results: Record<string, Metrics> = {};
+const longFrames: Record<string, LongFrame[]> = {};
 let server: PerfServer;
 
 beforeAll(async () => {
@@ -30,6 +31,7 @@ beforeAll(async () => {
 afterAll(async () => {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(RESULTS, JSON.stringify(results, null, 2));
+  writeFileSync(RESULTS.replace(/\.json$/, '-long-frames.json'), JSON.stringify(longFrames, null, 2));
   console.log(`\n[perf] results written to ${RESULTS}`);
   await server?.close();
 });
@@ -40,6 +42,7 @@ async function scenario(name: string, docId: string, run: (page: Page) => Promis
   try {
     const extra = (await run(page)) ?? {};
     results[name] = { ...(await collect(page)), ...extra };
+    if (lastLoaf.length > 0) longFrames[name] = lastLoaf;
     console.log(`[perf] ${name}: ${JSON.stringify(results[name])}`);
   } finally {
     await page.context().close().catch(() => undefined);
@@ -100,7 +103,22 @@ describe('test:perf scenarios', () => {
       await caretInParagraph(page, 300);
       await page.keyboard.press('Enter');
       await reset(page);
+      // PERF_PROFILE=<dir>: CPU profile of the key that opens the menu (diagnosis).
+      const profileDir = process.env.PERF_PROFILE;
+      const cdp = profileDir ? await page.context().newCDPSession(page) : null;
+      if (cdp) {
+        await cdp.send('Profiler.enable');
+        await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+        await cdp.send('Profiler.start');
+      }
       await page.keyboard.type('/');
+      if (cdp) {
+        await page.getByTestId('slash-menu').waitFor();
+        await page.waitForTimeout(100);
+        const { profile } = await cdp.send('Profiler.stop');
+        mkdirSync(profileDir!, { recursive: true });
+        writeFileSync(`${profileDir}/slash-open.cpuprofile`, JSON.stringify(profile));
+      }
       const rows = page.getByTestId('slash-menu').locator('[data-command]');
       await rows.first().waitFor();
       const n = await rows.count();
@@ -108,6 +126,23 @@ describe('test:perf scenarios', () => {
       for (let i = n - 1; i >= 0; i--) await rows.nth(i).hover();
       await page.keyboard.press('Escape');
       return { 'rows hovered': 2 * n };
+    });
+  });
+
+  it('slash menu filtering', async () => {
+    await scenario('slash menu: type a 6-char query with it open', LONG, async (page) => {
+      await caretInParagraph(page, 300);
+      await page.keyboard.press('End');
+      await page.keyboard.type(' some words /');
+      await page.getByTestId('slash-menu').waitFor();
+      await page.waitForTimeout(200);
+      await reset(page);
+      // Paced like typing, so each key's cost is its own (the menu re-filters on every key).
+      for (const ch of 'rewrit') {
+        await page.keyboard.press(ch);
+        await page.waitForTimeout(60);
+      }
+      await page.waitForTimeout(200);
     });
   });
 

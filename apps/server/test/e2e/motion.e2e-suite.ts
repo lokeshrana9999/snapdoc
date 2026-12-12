@@ -13,7 +13,7 @@ import path from 'node:path';
 import { AI_HEADER, type Box, type RedactionResponse, type VersionSummary } from '@snapdoc/contracts';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { caretToEnd, DOC1, DOC2, DOC3, editor, saved } from './harness.js';
+import { caretToEnd, DOC1, DOC2, DOC3, editor, nearImage, saved } from './harness.js';
 import {
   addNodeNamed, baseline, DESKTOP, focusBlock, MOTIONS, newEmptyLine, newFlowPage, nodeIds, nodeInfo, nodeVisibility,
   PHONE, putMarkdown, openFlowDoc as openRaw, rememberBaselines, seedFlow, sheetPoint, startFlowServer, until, withPage, pageErrors, processToolbar, chooser,
@@ -131,7 +131,9 @@ async function openAnnotator(page: Page, how: 'click' | 'keyboard' = 'click'): P
     await editor(page).locator(`.image-view[data-image-name="${IMAGE}"] button[aria-label^="Edit image"]`).first().focus();
     await page.keyboard.press('Enter');
   } else {
-    await editor(page).locator(`.image-view[data-image-name="${IMAGE}"] [role="button"]`).first().click();
+    // The screenshot is far below the fold: it is drawn (and clickable) only once scrolled near.
+    const view = await nearImage(editor(page).locator(`.image-view[data-image-name="${IMAGE}"]`).first());
+    await view.locator('[role="button"]').first().click();
   }
   const dialog = page.getByRole('dialog', { name: /Edit image/ });
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });

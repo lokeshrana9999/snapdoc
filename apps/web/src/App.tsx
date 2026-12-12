@@ -5,15 +5,25 @@ import '@fontsource/inter/700.css';
 import '@fontsource/inter/400-italic.css';
 import '@fontsource/jetbrains-mono/500.css';
 import { createVersion, replaceImage, restoreVersion } from './api';
-import { ImageEditor } from './annotate';
+import { loadImageEditor } from './annotate/loadImageEditor';
+// The editor modal's stylesheet stays with the page's: the loading frame below uses it, and a late
+// stylesheet would change the order of the cascade. Only the modal's code is loaded on demand.
+import './annotate/annotate.css';
 import { Editor } from './editor/Editor';
 import { useDocSession } from './editor/useDocSession';
-import { SwapDialog } from './editor/swap/SwapDialog';
-import { asRestoreResult } from './editor/swap/swap';
+import { loadSwapDialog } from './editor/swap/loadSwapDialog';
+import { asRestoreResult } from './editor/swap/result';
 import { onSwapRequest, type SwapRequest } from './editor/swap/swapBus';
 import { ExportButton, ExportTray, useExporter } from './exports';
-// Loaded on first open: the preview pulls in the print renderer (and Shiki for code blocks).
-const HistoryDrawer = lazy(() => import('./history').then((m) => ({ default: m.HistoryDrawer })));
+// Loaded on demand, none of it needed for the first paint: the image editor (konva, react-konva and
+// the whole editing UI), the swap dialog (reprojection and previews) and the history drawer (its
+// preview pulls in the print renderer, and Shiki for code blocks).
+const ImageEditor = lazy(() => loadImageEditor().then((m) => ({ default: m.ImageEditor })));
+const SwapDialog = lazy(() => loadSwapDialog().then((m) => ({ default: m.SwapDialog })));
+const loadHistory = () => import('./history');
+const HistoryDrawer = lazy(() => loadHistory().then((m) => ({ default: m.HistoryDrawer })));
+/** Start loading the drawer when the pointer or focus reaches the History button, before the click. */
+const preloadHistory = () => void loadHistory().catch(() => undefined);
 import './shell/shell.css';
 import { Banner } from './shell/Banner';
 import { Icon } from './shell/Icon';
@@ -47,6 +57,22 @@ function useOwned<T>(owner: object | null): [T | null, (value: T | null) => void
 function ConnectedHistoryDrawer({ sync, ...props }: Omit<HistoryDrawerProps, 'hasUnsavedChanges'> & { sync: DocSync }) {
   const status = useSaveStatus(sync);
   return <HistoryDrawer {...props} hasUnsavedChanges={status !== 'saved'} />;
+}
+
+/**
+ * What the image editor shows while its chunk loads: the editor's own loading frame (same full-screen
+ * surface and text as "Loading image…" in ImageEditor), so opening an image looks the same as before
+ * even on the first open. It is a status, not a dialog: the editor's dialog (focus trap, inert page)
+ * takes over when the code arrives.
+ */
+function ImageEditorLoading({ label }: { label: string }) {
+  return (
+    <div className="snap-an" role="status" aria-label={label}>
+      <div className="snap-an-center">
+        <p className="t-body">Loading image…</p>
+      </div>
+    </div>
+  );
 }
 
 const formatTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
@@ -184,7 +210,15 @@ function Shell() {
         documents={<Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />}
         outlineSlotRef={setOutlineSlot}
       >
-        <button type="button" aria-label="History" disabled={!ready} onClick={openHistory} className="t-btn snap-collapse">
+        <button
+          type="button"
+          aria-label="History"
+          disabled={!ready}
+          onClick={openHistory}
+          onPointerEnter={preloadHistory}
+          onFocus={preloadHistory}
+          className="t-btn snap-collapse"
+        >
           <Icon name="clock" />
           <span className="snap-lbl">History</span>
         </button>
@@ -251,9 +285,17 @@ function Shell() {
       </main>
       {ready && <ExportTray docId={ready.docId} exporter={exporter} title={title} />}
       {ready && swapping && (
-        <SwapDialog docId={ready.docId} request={swapping} replace={runSwap} onClose={closeSwap} />
+        // The chunk is requested when "Swap image" is clicked, before the file picker closes, so
+        // this boundary is normally never seen.
+        <Suspense fallback={null}>
+          <SwapDialog docId={ready.docId} request={swapping} replace={runSwap} onClose={closeSwap} />
+        </Suspense>
       )}
-      {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />}
+      {ready && editing && (
+        <Suspense fallback={<ImageEditorLoading label={`Edit image ${editing.alt || editing.name}`} />}>
+          <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />
+        </Suspense>
+      )}
       {ready && historyOpen && (
         <Suspense fallback={null}>
           <ConnectedHistoryDrawer

@@ -1,17 +1,17 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, type UseEditorOptions } from '@tiptap/react';
-import { markdownToPM, pmToMarkdown, type PMDoc } from '@snapdoc/markdown';
+import { markdownToPM } from '@snapdoc/markdown';
 import type { AiFeature, DocId, ImageName } from '@snapdoc/contracts';
-import { useAiStatus } from '../ai';
+import { useAiAvailable } from './flow/useAiAvailable';
 import { useToast } from '../shell/Toast';
 import type { DocSync } from '../sync';
-import { AiCard } from './ai/AiCard';
+import { AiCardHost } from './ai/AiCardHost';
 import { useAiReview } from './ai/useAiReview';
 import { EditorEnvContext, type EditorEnv } from './EditorContext';
 import { createEmitter, type Emitter } from './emitter';
 import { editorExtensions } from './extensions';
-import { FlowInsertHost } from './flow/FlowInsert';
+import { FlowInsertHost } from './flow/FlowInsertHost';
 import { addFlowPlaceholder } from './flow/insert';
 import { ACCEPTED_IMAGE_TYPES, imageFilesOf, skippedFilesMessage, uploadAndInsert } from './imageInsert';
 import { safeOpenHref } from './link';
@@ -23,6 +23,7 @@ import type { PendingEdits } from './useDocSession';
 import { Toolbar } from './Toolbar';
 import './editor.css';
 import { PERF, perfCount, perfRender } from '../perf';
+import { createDocSerialiser } from './serialise';
 
 export interface EditorProps {
   docId: DocId;
@@ -140,7 +141,9 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
 
   useEffect(() => {
     if (!editor) return;
-    const e = createEmitter({ produce: () => (perfCount('serialise'), pmToMarkdown(editor.getJSON() as PMDoc)), sink: (md) => sync.change(md) });
+    // Per-block cached markdown (see serialise.ts): a save re-stringifies only the changed blocks.
+    const serialiser = createDocSerialiser(editor);
+    const e = createEmitter({ produce: serialiser.produce, sink: (md) => sync.change(md) });
     emitter.current = e;
     setPending({
       flush: () => {
@@ -155,6 +158,7 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
         console.error('[editor] could not serialise on close', error);
       }
       e.cancel();
+      serialiser.dispose();
       setPending(null);
       emitter.current = null;
     };
@@ -176,9 +180,9 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
   const env = useMemo<EditorEnv>(() => ({ docId, editImage: onEditImage }), [docId, onEditImage]);
 
   // Inline AI: no button, shortcut or card unless a provider is ready (or in demo mode).
-  const { status: aiStatus } = useAiStatus();
+  const aiAvailable = useAiAvailable(); // one boolean: a status refresh does not re-render the editor
   const review = useAiReview(editor);
-  const aiToolbar = useMemo(() => (aiStatus?.available ? { onRun: review.start } : null), [aiStatus?.available, review.start]);
+  const aiToolbar = useMemo(() => (aiAvailable ? { onRun: review.start } : null), [aiAvailable, review.start]);
   aiRunRef.current = aiToolbar?.onRun ?? null;
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -203,7 +207,7 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
           <div className="snap-manuscript">
             <EditorContent editor={editor} />
           </div>
-          <AiCard editor={editor} review={review} scrollRef={scrollRef} />
+          <AiCardHost editor={editor} review={review} scrollRef={scrollRef} />
         </div>
         {editor && <Outline editor={editor} scrollRef={scrollRef} slot={outlineSlot ?? null} />}
       </div>

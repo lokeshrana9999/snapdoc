@@ -3,7 +3,8 @@
  * connections per host and the editor's saves need them, so every consumer subscribes here
  * instead of opening its own EventSource.
  *
- * The stream is opened lazily on the first subscriber and closed when the last one leaves.
+ * The stream is opened lazily on the first subscriber and closed when the last one leaves (after
+ * `closeDelayMs`, so a document switch that unsubscribes and resubscribes keeps the connection).
  * EventSource reconnects by itself after a dropped connection; the server replays its most recent
  * jobs on every connect, and the store's ordering rules make a replay harmless. When the browser
  * gives up for good (readyState CLOSED, e.g. a non-200 answer) the stream is reopened after a delay
@@ -36,7 +37,16 @@ export interface JobEventsOptions {
   EventSource?: EventSourceCtor;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
+  /**
+   * After the last subscriber leaves, keep the stream open this long (default 0: close at once).
+   * A document switch unsubscribes and resubscribes within a render or two; the delay bridges it,
+   * so the connection is not dropped, reopened and its replay applied again.
+   */
+  closeDelayMs?: number;
 }
+
+/** How long the tab's shared stream outlives its last subscriber (see `closeDelayMs`). */
+export const SHARED_CLOSE_DELAY_MS = 2000;
 
 /** A job event's data, or null when it is not valid JSON or not an ExportEvent. */
 export function parseJobEvent(data: unknown): ExportJob | null {
@@ -58,6 +68,8 @@ export function createJobEvents(opts: JobEventsOptions = {}): JobEvents {
   const subscribers = new Set<(job: ExportJob) => void>();
   let source: EventSourceLike | null = null;
   let reopenTimer: unknown = null;
+  let closeTimer: unknown = null;
+  const closeDelay = opts.closeDelayMs ?? 0;
 
   function open(): void {
     const Ctor = opts.EventSource ?? (globalThis as { EventSource?: EventSourceCtor }).EventSource;
@@ -87,13 +99,27 @@ export function createJobEvents(opts: JobEventsOptions = {}): JobEvents {
     source = null;
   }
 
+  function closeSoon(): void {
+    if (closeDelay <= 0) return close();
+    if (closeTimer !== null) return;
+    closeTimer = setT(() => {
+      closeTimer = null;
+      if (subscribers.size === 0) close();
+    }, closeDelay);
+  }
+
   return {
     subscribe(fn) {
       subscribers.add(fn);
+      if (closeTimer !== null) {
+        // Back before the stream closed: keep it, and its replay is not asked for again.
+        clearT(closeTimer);
+        closeTimer = null;
+      }
       if (!source && reopenTimer === null) open();
       return () => {
         if (!subscribers.delete(fn)) return;
-        if (subscribers.size === 0) close();
+        if (subscribers.size === 0) closeSoon();
       };
     },
     get size() {
@@ -106,6 +132,6 @@ let shared: JobEvents | null = null;
 
 /** Subscribe to job events through the tab's single shared stream. */
 export function subscribeJobEvents(fn: (job: ExportJob) => void): () => void {
-  shared ??= createJobEvents();
+  shared ??= createJobEvents({ closeDelayMs: SHARED_CLOSE_DELAY_MS });
   return shared.subscribe(fn);
 }

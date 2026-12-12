@@ -85,6 +85,65 @@ describe('saver', () => {
   });
 });
 
+describe('saver: published state', () => {
+  it('schedule while already saving publishes nothing: 100 edits are one Saving and one Saved', async () => {
+    const persist = vi.fn(async (_l: EditLayer) => {});
+    const { saver, states } = setup(persist);
+    const heard = vi.fn();
+    saver.subscribe(heard);
+    for (let i = 0; i < 100; i++) {
+      saver.schedule(layerOf([rectItem(`r${i}`)]));
+      await vi.advanceTimersByTimeAsync(5); // inside one debounce window
+    }
+    expect(states).toHaveLength(1);
+    expect(states[0]).toMatchObject({ status: 'saving', error: null, wrote: false });
+    expect(heard).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(states).toHaveLength(2);
+    expect(states[1]).toMatchObject({ status: 'saved', wrote: true });
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps one state object while nothing changed, so getState is stable for useSyncExternalStore', () => {
+    const { saver } = setup(async () => {});
+    saver.schedule(layerOf([rectItem('a')]));
+    const first = saver.getState();
+    saver.schedule(layerOf([rectItem('b')]));
+    saver.schedule(layerOf([rectItem('c')]));
+    expect(saver.getState()).toBe(first);
+  });
+
+  it('an error, a retry (saving again) and a success each publish once', async () => {
+    let fail = true;
+    const persist = vi.fn(async (_l: EditLayer) => {
+      if (fail) throw new Error('offline');
+    });
+    const { saver, states } = setup(persist);
+    saver.schedule(layerOf([rectItem('a')]));
+    await saver.flush();
+    expect(states.map((s) => s.status)).toEqual(['saving', 'error']);
+    fail = false;
+    expect(await saver.flush()).toBe(true);
+    expect(states.map((s) => s.status)).toEqual(['saving', 'error', 'saving', 'saved']);
+    expect(states.at(-1)).toMatchObject({ error: null, wrote: true });
+  });
+
+  it('a dispose stops publishing and unsubscribe stops one listener', async () => {
+    const { saver, states } = setup(async () => {});
+    const heard = vi.fn();
+    const off = saver.subscribe(heard);
+    saver.schedule(layerOf([rectItem('a')]));
+    expect(heard).toHaveBeenCalledTimes(1);
+    off();
+    await saver.flush();
+    expect(heard).toHaveBeenCalledTimes(1);
+    saver.dispose();
+    saver.schedule(layerOf([rectItem('b')]));
+    expect(states.map((s) => s.status)).toEqual(['saving', 'saved']);
+  });
+});
+
 describe('saver: discard and page hide', () => {
   it('dispose drops the pending layer: a discarded edit is never sent', async () => {
     const persist = vi.fn(async (_l: EditLayer) => {});

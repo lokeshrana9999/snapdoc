@@ -24,7 +24,7 @@ import { DOC1, DOC2, DOC3, editor, saved, startE2E, waitForMarkdown, type E2E } 
 import {
   BEFORE_MAP, DESKTOP, MOTIONS, PHONE, SEED_GRAPH,
   addNodeNamed, askChange, canvasRoot, chooser, clickView, connectNodes, docBytes, dragNode, edgeDrawn, edgeGroup, edgeKeys,
-  enteringOpacities, finishAnimations, flowBodies, flowSources, flowStatus, flowView, focusBlock, insideWindowWidth,
+  enteringOpacities, finishAnimations, flowBodies, insertedMapReady, flowSources, flowStatus, flowView, focusBlock, insideWindowWidth,
   labelEdge, mapInstruction, mapTool, mapTools, marks, newEmptyLine, newFlowPage, nodeGroup, nodeIds, nodeInfo, nodeInfos,
   nodeVisibility, norm, openFlowDoc, overflowReport, pageErrors, pauseEntranceHalfway, processToolbar, putMarkdown,
   rememberBaselines, renameByDoubleClick, reviewRegion, runningAnimations, seedFlow, shownNodeIds, snapshot, sourceBox,
@@ -240,7 +240,7 @@ describe.each(MOTIONS)('flow editor with reducedMotion %s', (motion) => {
 
       await dialog.getByRole('button', { name: 'Insert map', exact: true }).click();
       await dialog.waitFor({ state: 'detached' });
-      await page.locator('.flow-view[data-flow="scene"]').waitFor();
+      await insertedMapReady(page);
       expect(await page.locator('.flow-placeholder').count(), 'the placeholder is gone after the insert').toBe(0);
 
       const nodes = await nodeInfos(page);
@@ -552,7 +552,8 @@ describe.each(MOTIONS)('flow editor with reducedMotion %s', (motion) => {
 
       await page.reload();
       await editor(page).waitFor({ state: 'visible' });
-      await page.locator('.flow-view g[data-node]').first().waitFor();
+      // The interactive layer (its nodes carry the label and kind compared below); the canvas code loads on demand and the plain drawing shows first.
+      await page.locator('.flow-view [data-part="hit"] g[data-node]').first().waitFor();
       await until('the same nodes are drawn', async () => (await nodeInfos(page)).length === drawn.length);
       const reopened = await nodeInfos(page);
       expect(reopened.map(({ id, label, kind, x, y }) => ({ id, label, kind, x, y }))).toEqual(drawn.map(({ id, label, kind, x, y }) => ({ id, label, kind, x, y })));
@@ -618,7 +619,7 @@ describe.each(MOTIONS)('flow editor with reducedMotion %s', (motion) => {
         await dialog.getByRole('button', { name: 'From steps', exact: true }).click();
         await dialog.getByRole('button', { name: 'Insert map', exact: true }).click();
         await dialog.waitFor({ state: 'detached' });
-        await page.locator('.flow-view[data-flow="scene"]').waitFor();
+        await insertedMapReady(page);
         expect(await nodeIds(page)).toEqual(['s1', 's2', 's3']);
 
         await focusBlock(page);
@@ -679,7 +680,7 @@ describe.each(MOTIONS)('flow editor with reducedMotion %s', (motion) => {
         dialog = chooser(page);
         await dialog.waitFor();
         await dialog.getByRole('button', { name: 'Start blank', exact: true }).click();
-        await page.locator('.flow-view[data-flow="scene"]').waitFor();
+        await insertedMapReady(page);
         const nodes = await nodeInfos(page);
         expect(nodes).toHaveLength(1);
         expect(nodes[0]).toMatchObject({ kind: 'start', x: 100, y: 80 });
@@ -697,7 +698,7 @@ describe.each(MOTIONS)('flow editor with reducedMotion %s', (motion) => {
         await dialog.getByText(/Only the first 12 steps are used/).first().waitFor();
         await dialog.getByRole('button', { name: 'Insert map', exact: true }).click();
         await dialog.waitFor({ state: 'detached' });
-        await page.locator('.flow-view[data-flow="scene"]').waitFor();
+        await insertedMapReady(page);
         const labels = (await nodeInfos(page)).map((n) => n.label);
         expect(labels).toEqual(Array.from({ length: 12 }, (_, i) => `Do thing ${i + 1}`));
       });

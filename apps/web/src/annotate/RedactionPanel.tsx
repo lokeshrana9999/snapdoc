@@ -8,7 +8,7 @@
  * a candidate is a translucent caution box with a dashed border and a "Candidate" chip; an accepted
  * mask is an opaque dark box; a step pin is a filled action circle with a white numeral.
  */
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Group, Label, Rect, Tag, Text } from 'react-konva';
 import type { RedactionSuggestion } from '@snapdoc/contracts';
 import { Icon } from '../shell/Icon';
@@ -17,7 +17,7 @@ import { pendingSuggestions } from './store';
 import { useEditor, useEditorStore, useLayer } from './useEditor';
 import { KIND_LABEL } from './useRedactions';
 
-export function SuggestButton({ onSuggest }: { onSuggest(): void }) {
+export const SuggestButton = memo(function SuggestButton({ onSuggest }: { onSuggest(): void }) {
   const scanning = useEditor((s) => s.redaction.status === 'scanning');
   return (
     <button
@@ -31,7 +31,7 @@ export function SuggestButton({ onSuggest }: { onSuggest(): void }) {
       {scanning ? 'Scanning…' : 'Suggest redactions'}
     </button>
   );
-}
+});
 
 export function RedactionSection({ onRetry }: { onRetry(): void }) {
   const store = useEditorStore();

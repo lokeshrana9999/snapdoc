@@ -3,10 +3,11 @@
  * dimmed and a Transformer sits on the rectangle. The rectangle is a draft in the store
  * (snapped to whole native pixels by clampCrop) until Apply commits it as one history step.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import { Rect, Transformer } from 'react-konva';
 import type Konva from 'konva';
 import type { Box } from '@snapdoc/contracts';
+import { dimRects } from './cropGeometry';
 import { useEditor, useEditorStore } from './useEditor';
 import { accent, traceToken } from './Handles';
 import { clampAbsBox } from './view';
@@ -28,8 +29,8 @@ interface LayerProps {
 export function CropNodes({ draft, width, height, scale, onChange }: LayerProps) {
   const rectRef = useRef<Konva.Rect>(null);
   const trRef = useRef<Konva.Transformer>(null);
-  /** Box while dragging, so the dimmed area follows before the draft is committed. */
-  const [live, setLive] = useState<Box | null>(null);
+  /** The four dimming rectangles (top, bottom, left, right), moved directly while the crop box is dragged. */
+  const dimRefs = useRef<(Konva.Rect | null)[]>([null, null, null, null]);
 
   useLayoutEffect(() => {
     if (rectRef.current && trRef.current) {
@@ -37,6 +38,15 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
       trRef.current.getLayer()?.batchDraw();
     }
   }, []);
+
+  /** Put the dimmed area around `box` without a React render: a drag or resize fires this at pointer rate. */
+  const syncDim = (box: Box) => {
+    const geometry = dimRects(box, width, height);
+    dimRefs.current.forEach((node, i) => node?.setAttrs(geometry[i]));
+    rectRef.current?.getLayer()?.batchDraw(); // Konva coalesces draws to one per frame
+  };
+  // The committed draft (a new object after every apply, reset or settle) is the truth again.
+  useLayoutEffect(() => syncDim(draft), [draft, width, height]);
 
   /** The node's current box in native px (scale folded in). */
   const current = (): Box => {
@@ -50,21 +60,22 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
     if (!r) return;
     const box = current();
     r.setAttrs({ scaleX: 1, scaleY: 1, width: box.w, height: box.h });
-    setLive(null);
+    syncDim(box);
     onChange(box);
   };
 
-  const b = live ?? draft;
-  const x1 = b.x + b.w;
-  const y1 = b.y + b.h;
+  const [top, bottom, left, right] = dimRects(draft, width, height);
+  const dimRef = (i: number) => (node: Konva.Rect | null) => {
+    dimRefs.current[i] = node;
+  };
   const ACCENT = accent();
   const DIM = dim();
   return (
     <>
-      <Rect x={0} y={0} width={width} height={b.y} fill={DIM} listening={false} />
-      <Rect x={0} y={y1} width={width} height={height - y1} fill={DIM} listening={false} />
-      <Rect x={0} y={b.y} width={b.x} height={b.h} fill={DIM} listening={false} />
-      <Rect x={x1} y={b.y} width={width - x1} height={b.h} fill={DIM} listening={false} />
+      <Rect ref={dimRef(0)} {...top} fill={DIM} listening={false} />
+      <Rect ref={dimRef(1)} {...bottom} fill={DIM} listening={false} />
+      <Rect ref={dimRef(2)} {...left} fill={DIM} listening={false} />
+      <Rect ref={dimRef(3)} {...right} fill={DIM} listening={false} />
       <Rect
         ref={rectRef}
         x={draft.x}
@@ -82,9 +93,9 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
             x: Math.min(Math.max(n.x(), 0), width - n.width() * n.scaleX()),
             y: Math.min(Math.max(n.y(), 0), height - n.height() * n.scaleY()),
           });
-          setLive(current());
+          syncDim(current());
         }}
-        onTransform={() => setLive(current())}
+        onTransform={() => syncDim(current())}
         onDragEnd={settle}
         onTransformEnd={settle}
       />
@@ -115,7 +126,7 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
 }
 
 /** Floating Apply / Reset / Cancel bar for crop mode (plain HTML over the workspace). */
-export function CropBar() {
+export const CropBar = memo(function CropBar() {
   const store = useEditorStore();
   const draft = useEditor((s) => s.cropDraft);
   const hasCrop = useEditor((s) => s.history.present.crop !== null);
@@ -136,5 +147,5 @@ export function CropBar() {
       </button>
     </div>
   );
-}
+});
 

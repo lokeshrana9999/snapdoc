@@ -18,7 +18,7 @@ import type { Box, EditLayer, VersionSummary } from '@snapdoc/contracts';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkPageFooters, inspectPdf, pdfOutline } from '../pdf/check.js';
-import { caretToEnd, DOC3, editor, makePng, openDoc, saved, startE2E, waitForMarkdown, type E2E } from './harness.js';
+import { caretToEnd, DOC3, editor, makePng, nearImage, openDoc, saved, startE2E, waitForMarkdown, type E2E } from './harness.js';
 
 const IMAGE = 'billing-redaction-screen.png';
 const HEADING = 'Rollout notes';
@@ -55,7 +55,8 @@ async function versions(): Promise<VersionSummary[]> {
 const docImage = (page: Page) => editor(page).locator(`.image-view[data-image-name="${IMAGE}"]`).first();
 
 async function openImageEditor(page: Page): Promise<Locator> {
-  await docImage(page).locator('[role="button"]').first().click();
+  // The screenshot is far below the fold: it is drawn (and clickable) only once scrolled near.
+  await (await nearImage(docImage(page))).locator('[role="button"]').first().click();
   const dialog = page.getByRole('dialog', { name: /Edit image/ });
   await dialog.locator('.konvajs-content canvas').first().waitFor({ timeout: 30_000 });
   await dialog.getByRole('button', { name: /^Blur/ }).first().waitFor();
@@ -187,7 +188,7 @@ describe('demo script (section 9)', () => {
     // 0:50 Reload: everything is still there. Reset the crop, move a callout.
     await page.reload();
     await editor(page).waitFor({ state: 'visible' });
-    await docImage(page).locator('canvas').waitFor();
+    await (await nearImage(docImage(page))).locator('canvas').waitFor(); // after a reload nothing is drawn until scrolled near
     dialog = await openImageEditor(page);
     await page.keyboard.press('c');
     const cropBar = dialog.getByRole('toolbar', { name: 'Crop' });

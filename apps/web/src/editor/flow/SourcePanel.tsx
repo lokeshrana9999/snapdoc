@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { enter, FOCUS_CLASS } from './motion';
 import { applyDraft, summarise } from './sourceDraft';
 import type { SourcePanelProps } from './types';
@@ -14,7 +14,11 @@ export function SourcePanel({ source, onApply, onClose }: SourcePanelProps) {
   const [errors, setErrors] = useState<string[] | null>(null);
   const section = useRef<HTMLElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const hint = useMemo(() => summarise(draft), [draft]);
+  // The textarea stays synchronous; the parse behind the hint runs at low priority, so a burst of
+  // keystrokes parses the map once it pauses, not once per character. Apply never reads the hint:
+  // it validates the immediate draft itself (`applyDraft`).
+  const deferredDraft = useDeferredValue(draft);
+  const hint = useMemo(() => summarise(deferredDraft), [deferredDraft]);
 
   function apply() {
     const outcome = applyDraft(draft, source);

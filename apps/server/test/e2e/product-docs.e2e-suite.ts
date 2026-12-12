@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { editor, openDoc, REPO_ROOT, startE2E, VIEWPORT, type E2E } from './harness.js';
+import { editor, nearImage, openDoc, REPO_ROOT, startE2E, VIEWPORT, type E2E } from './harness.js';
 
 const PRODUCT = path.join(REPO_ROOT, 'docs', 'product');
 const OUT = path.join(REPO_ROOT, 'apps', 'server', 'test', 'out');
@@ -46,6 +46,8 @@ describe('in-product docs open in the editor', () => {
       await expect.poll(() => editor(page).locator('h1').first().textContent()).toBe(title);
       // Every screenshot node is drawn: annotated ones as a canvas with their layer, others as <img>.
       await expect.poll(() => page.locator('[data-image-name]').count(), { timeout: 15_000 }).toBe(images);
+      // A screenshot is drawn once it is within a few screens of the scroll area, so bring each one near first.
+      for (const view of await page.locator('[data-image-name]').all()) await nearImage(view);
       await expect.poll(() => page.locator('[data-image-name] canvas').count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(edited);
       await expect.poll(() => page.locator('.flow-view').count(), { timeout: 15_000 }).toBe(maps);
       // A standalone capture takes the column width (an annotated one is a canvas: it must not
@@ -56,7 +58,10 @@ describe('in-product docs open in the editor', () => {
         await document.fonts.ready;
         await Promise.all([...document.images].map((image) => image.decode().catch(() => undefined)));
       });
-      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.evaluate(() => {
+        window.scrollTo(0, 0);
+        document.querySelector('.snap-scroller')?.scrollTo(0, 0); // back to the top after bringing each capture near
+      });
       await page.screenshot({ path: path.join(OUT, `docs-in-app-${id}.png`) });
       expect(errors, `page errors in ${id}`).toEqual([]);
     });

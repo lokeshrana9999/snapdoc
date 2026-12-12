@@ -3,9 +3,9 @@
  * hotkey, icon, order), so a new tool shows up here without touching this file. Select leads and
  * Crop (an editor mode, not a registry tool) sits after Blur, where the design puts it.
  */
+import { memo, useMemo } from 'react';
 import { tools } from '@snapdoc/annotate';
 import { Icon, ICON_PATHS, type IconName } from '../shell/Icon';
-import { canRedo, canUndo } from './history';
 import { CROP, resolveStateView, SELECT } from './store';
 import { useEditor, useEditorStore } from './useEditor';
 
@@ -60,12 +60,13 @@ function Tip({ label, hotkey }: { label: string; hotkey?: string }) {
   );
 }
 
-export function ToolRail() {
+export const ToolRail = memo(function ToolRail() {
   const store = useEditorStore();
   const active = useEditor((s) => s.tool);
+  const rail = useMemo(entries, []); // the registry is fixed once the editor is open
   return (
     <nav aria-label="Tools" className="snap-an-tools">
-      {entries().map((t) => (
+      {rail.map((t) => (
         <button
           key={t.id}
           type="button"
@@ -85,28 +86,30 @@ export function ToolRail() {
       ))}
     </nav>
   );
-}
+});
 
-export function HistoryButtons() {
+export const HistoryButtons = memo(function HistoryButtons() {
   const store = useEditorStore();
-  const history = useEditor((s) => s.history);
+  // Two booleans, not the history object: a style edit changes the history on every commit.
+  const undoable = useEditor((s) => s.history.past.length > 0);
+  const redoable = useEditor((s) => s.history.future.length > 0);
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const mod = mac ? 'Cmd' : 'Ctrl';
   return (
     <div className="snap-an-group">
-      <button type="button" aria-label="Undo" disabled={!canUndo(history)} onClick={() => store.getState().undo()} className="t-btn t-icon snap-an-tipped">
+      <button type="button" aria-label="Undo" disabled={!undoable} onClick={() => store.getState().undo()} className="t-btn t-icon snap-an-tipped">
         <Icon name="undo" />
         <Tip label="Undo" hotkey={`${mod}+Z`} />
       </button>
-      <button type="button" aria-label="Redo" disabled={!canRedo(history)} onClick={() => store.getState().redo()} className="t-btn t-icon snap-an-tipped">
+      <button type="button" aria-label="Redo" disabled={!redoable} onClick={() => store.getState().redo()} className="t-btn t-icon snap-an-tipped">
         <Icon name="redo" />
         <Tip label="Redo" hotkey={`${mod}+Shift+Z`} />
       </button>
     </div>
   );
-}
+});
 
-export function ZoomControls() {
+export const ZoomControls = memo(function ZoomControls() {
   const store = useEditorStore();
   const percent = useEditor((s) => Math.round(resolveStateView(s).scale * 100));
   const fit = useEditor((s) => s.view.zoom === null);
@@ -126,4 +129,4 @@ export function ZoomControls() {
       </button>
     </div>
   );
-}
+});

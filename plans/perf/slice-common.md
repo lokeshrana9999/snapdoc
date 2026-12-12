@@ -1,12 +1,12 @@
-# Rules for every perf slice agent (PR 1)
+# Rules for every perf slice agent (PR 2)
 
 You are one of three agents working at the same time in the same working tree:
-`C:\Users\lokes\Documents\Projects\personal\trupeer-assignment\.claude\worktrees\phase75a-flow-model-637450`, branch `claude/perf-core`.
+`C:\Users\lokes\Documents\Projects\personal\trupeer-assignment\.claude\worktrees\phase75a-flow-model-637450`, branch `claude/perf-surfaces`.
 
 ## Goal
 User, 2026-12-13: "make it very responsive and fast". Remove render cycles and event cycles that do no useful work. Change nothing about behaviour or looks, except the bug fixes your brief names. Before you change a piece of code, read the finding that cites it, in full, in `plans/perf/astra-review.md` (`## F01.` … `## F90.`) and `plans/perf/neon-review.md` (`## 1.` … `## 24.` are N1 to N24). Both reviews are static and their costs are inferred, so check every claim against the real code before you act on it. If a finding is wrong or not worth it, skip it and say why.
 
-`plans/perf/baseline.md` holds the measured costs (from `npm run test:perf`). `plans/perf/plan.md` is the overall plan; you do one slice of it.
+`plans/perf/baseline.md` holds the measured costs (from `npm run test:perf`). `plans/perf/after-pr1.json` has the numbers after PR 1, which is already merged: editor core, outline and shell/save. `plans/perf/plan.md` is the overall plan; you do one slice of it.
 
 ## Boundaries
 - Edit only the files your brief lists. Another agent owns the rest. If you need a change outside your files, write it down in your report rather than making it.

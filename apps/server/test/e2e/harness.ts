@@ -141,6 +141,16 @@ function watchErrors(page: Page): void {
 
 export const editor = (page: Page): Locator => page.locator('.ProseMirror');
 
+/**
+ * Scroll a screenshot's `.image-view` into view and return it. The editor draws a screenshot (its
+ * canvas or <img>, and the `[role="button"]` that opens it) only once it is within a few screens of
+ * the scroll area, so a step that reads or clicks one far below the fold must bring it near first.
+ */
+export async function nearImage(view: Locator): Promise<Locator> {
+  await view.scrollIntoViewIfNeeded();
+  return view;
+}
+
 /** Open a document by its route and wait until the editor shows. */
 export async function openDoc(e2e: E2E, page: Page, docId: string): Promise<void> {
   await page.goto(`${e2e.baseUrl}/#/doc/${docId}`);

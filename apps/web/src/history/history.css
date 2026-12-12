@@ -20,7 +20,6 @@
   position: absolute;
   inset: 0;
   background: var(--hist-scrim);
-  opacity: 0;
   transition: opacity var(--t-rise) var(--t-ease);
 }
 
@@ -35,20 +34,34 @@
   box-shadow: var(--t-shadow);
   color: var(--t-ink-2);
   outline: none;
-  opacity: 0;
-  transform: translateX(40px);
   transition:
     transform var(--t-rise) var(--t-ease),
     opacity var(--t-rise) var(--t-ease);
 }
 
-.hist-root[data-open='true'] .hist-veil,
-.hist-root[data-open='true'] .hist-panel {
-  opacity: 1;
+/*
+ * The drawer is mounted open and slides in from @starting-style, so opening is one render with no
+ * script in the way. The closed look is the state it leaves to (Close, Escape, the veil) and, in a
+ * browser without @starting-style, the one it mounts in before the component opens it.
+ */
+.hist-root[data-open='false'] .hist-veil,
+.hist-root[data-open='false'] .hist-panel {
+  opacity: 0;
 }
 
-.hist-root[data-open='true'] .hist-panel {
-  transform: none;
+.hist-root[data-open='false'] .hist-panel {
+  transform: translateX(40px);
+}
+
+@starting-style {
+  .hist-veil,
+  .hist-panel {
+    opacity: 0;
+  }
+
+  .hist-panel {
+    transform: translateX(40px);
+  }
 }
 
 /* Header */
