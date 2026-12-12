@@ -3,6 +3,7 @@
  * Every response is validated with the shared zod contracts.
  */
 import {
+  AI_HEADER,
   api,
   ApiErrorSchema,
   CreateVersionResponseSchema,
@@ -148,8 +149,11 @@ export async function deleteEdit(id: DocId, name: ImageName): Promise<void> {
  * 503 `ocr_unavailable`, 429 `busy`, 502 `ocr_failed`, 404.
  */
 export function suggestRedactions(id: DocId, name: ImageName, signal?: AbortSignal): Promise<RedactionResponse> {
-  // No body and no Content-Type: Fastify would reject an empty JSON body.
-  return fetch(api.redactions(id, name), { method: 'POST', signal }).then((r) => json(r, RedactionResponseSchema));
+  // No body and no Content-Type: Fastify would reject an empty JSON body. The custom header is the
+  // server's same-origin check (a cross-site page cannot send it without a preflight).
+  return fetch(api.redactions(id, name), { method: 'POST', signal, headers: { [AI_HEADER]: '1' } }).then((r) =>
+    json(r, RedactionResponseSchema),
+  );
 }
 
 // --- Exports (async PDF jobs) ------------------------------------------------------------

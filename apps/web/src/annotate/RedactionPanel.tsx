@@ -3,9 +3,11 @@
  * accept all, dismiss), and the dashed boxes drawn over the image while suggestions are pending.
  * Accepting turns a suggestion into an ordinary blur item (store.acceptSuggestions).
  */
+import { useMemo } from 'react';
 import { Group, Rect, Text } from 'react-konva';
 import type { RedactionSuggestion } from '@snapdoc/contracts';
-import { useEditor, useEditorStore } from './useEditor';
+import { pendingSuggestions } from './store';
+import { useEditor, useEditorStore, useLayer } from './useEditor';
 import { KIND_LABEL } from './useRedactions';
 
 const SUGGEST = '#f5a524';
@@ -34,6 +36,8 @@ const btn =
 export function RedactionSection({ onRetry }: { onRetry(): void }) {
   const store = useEditorStore();
   const redaction = useEditor((s) => s.redaction);
+  const layer = useLayer();
+  const pending = useMemo(() => pendingSuggestions(redaction, layer), [redaction, layer]);
   if (redaction.status === 'idle') return null;
 
   let body;
@@ -48,17 +52,17 @@ export function RedactionSection({ onRetry }: { onRetry(): void }) {
     );
   } else if (redaction.found === 0) {
     body = <p className="text-xs leading-relaxed text-neutral-300">No sensitive text found. Blur anything else by hand with the Blur tool (B).</p>;
-  } else if (redaction.suggestions.length === 0) {
+  } else if (pending.length === 0) {
     body = <p className="text-xs leading-relaxed text-neutral-300">All {redaction.found} suggestions handled.</p>;
   } else {
-    const ids = redaction.suggestions.map((s) => s.id);
+    const ids = pending.map((s) => s.id);
     body = (
       <>
         <p className="mb-2 text-xs leading-relaxed text-neutral-300">
-          {redaction.suggestions.length} of {redaction.found} left. Check each box on the image, then blur it.
+          {pending.length} of {redaction.found} left. Check each box on the image, then blur it.
         </p>
         <ul aria-label="Suggested redactions" className="mb-3 space-y-1">
-          {redaction.suggestions.map((s) => (
+          {pending.map((s) => (
             <li key={s.id} data-kind={s.kind} className="flex items-center gap-2 rounded-md bg-neutral-800 px-2 py-1.5 text-sm">
               <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: SUGGEST }} />
               <span className="min-w-0 flex-1 truncate">{KIND_LABEL[s.kind]}</span>

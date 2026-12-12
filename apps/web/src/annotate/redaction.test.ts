@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { defaultsForImage, getTool } from '@snapdoc/annotate';
 import type { RedactionSuggestion } from '@snapdoc/contracts';
 import { ApiError } from '../api';
-import { createEditorStore, creationDefaults, SELECT, suggestionToBlur } from './store';
+import { createEditorStore, creationDefaults, pendingSuggestions, SELECT, suggestionToBlur } from './store';
+import { colorOf, withColor } from './Inspector';
 import { layerOf, rectItem } from './testUtils';
 import { KIND_LABEL, redactionErrorMessage } from './useRedactions';
 
@@ -14,14 +15,41 @@ function ready(ids: string[] = ['a', 'b', 'c']) {
   return s;
 }
 
+const pending = (s: ReturnType<typeof ready>) => pendingSuggestions(s.getState().redaction, s.getState().history.present);
+
 describe('redaction suggestions in the editor store', () => {
+  it('undoing an accepted blur shows its suggestion again; redo hides it', () => {
+    const s = ready();
+    s.getState().acceptSuggestions(['a', 'b']);
+    expect(pending(s).map((x) => x.id)).toEqual(['c']);
+    s.getState().undo();
+    expect(pending(s).map((x) => x.id)).toEqual(['a', 'b', 'c']);
+    s.getState().redo();
+    expect(pending(s).map((x) => x.id)).toEqual(['c']);
+  });
+
+  it('hides suggestions outside the crop, and Blur all never blurs outside it', () => {
+    const s = createEditorStore(layerOf([], { x: 0, y: 0, w: 300, h: 500 }));
+    s.getState().setRedaction({ status: 'ready', suggestions: [sug('in', 50), sug('out', 600)], found: 2 });
+    expect(pending(s).map((x) => x.id)).toEqual(['in']);
+    s.getState().acceptSuggestions(['in', 'out']);
+    expect(s.getState().history.present.items).toHaveLength(1);
+  });
+
+  it('the Inspector colour reaches any tool with a top-level color (step), not only text', () => {
+    const step = { id: 's1', type: 'step', at: { x: 10, y: 10 }, n: 1, size: 30, color: '#e5484d' } as never;
+    expect(colorOf(step)).toBe('#e5484d');
+    expect(colorOf(withColor(step, '#0091ff'))).toBe('#0091ff');
+  });
+
   it('accepting all adds one blur per suggestion as ONE undo step and empties the list', () => {
     const s = ready();
     s.getState().acceptSuggestions(['a', 'b', 'c']);
     const items = s.getState().history.present.items;
     expect(items.map((i) => i.type)).toEqual(['blur', 'blur', 'blur']);
     expect(items.every((i) => getTool('blur')!.schema.safeParse(i).success)).toBe(true);
-    expect(s.getState().redaction).toMatchObject({ status: 'ready', suggestions: [], found: 3 });
+    expect(pending(s)).toEqual([]);
+    expect(s.getState().redaction).toMatchObject({ status: 'ready', found: 3 });
     expect(s.getState().history.past).toHaveLength(1);
     s.getState().undo();
     expect(s.getState().history.present.items).toEqual([]);
@@ -33,8 +61,7 @@ describe('redaction suggestions in the editor store', () => {
     s.getState().dismissSuggestion('c');
     expect(s.getState().history.present.items).toHaveLength(1);
     expect(s.getState().selectedId).toBe(s.getState().history.present.items[0]!.id);
-    const r = s.getState().redaction;
-    expect(r.status === 'ready' && r.suggestions.map((x) => x.id)).toEqual(['a']);
+    expect(pending(s).map((x) => x.id)).toEqual(['a']);
   });
 
   it('a blur from a suggestion covers the whole suggested box, snapped outward', () => {

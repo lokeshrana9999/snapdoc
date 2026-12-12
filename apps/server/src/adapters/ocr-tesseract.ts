@@ -47,6 +47,9 @@ export function linesFromBlocks(blocks: TessBlock[] | null | undefined): OcrLine
   return lines;
 }
 
+/** How long close() waits for a worker to terminate before giving up on it. */
+const CLOSE_WAIT_MS = 2_000;
+
 export class TesseractOcrAdapter implements OcrPort {
   readonly name = 'tesseract';
   private worker: Promise<Worker> | null = null;
@@ -62,6 +65,8 @@ export class TesseractOcrAdapter implements OcrPort {
   }
 
   private start(): Promise<Worker> {
+    // A request queued before close() must not spawn a worker nothing will ever terminate.
+    if (this.closed) return Promise.reject(new OcrError('unavailable', 'OCR is shut down'));
     if (!this.worker) {
       mkdirSync(this.options.cacheDir, { recursive: true });
       const eng = require('@tesseract.js-data/eng') as { langPath: string; gzip: boolean };
@@ -80,10 +85,26 @@ export class TesseractOcrAdapter implements OcrPort {
     return this.worker;
   }
 
-  private async stop(): Promise<void> {
+  /**
+   * Drop the worker and terminate it once it exists. Returns at once or after `waitMs`, whichever
+   * is first: a worker whose thread died while starting never settles, and waiting on it would
+   * wedge the queue (and shutdown) for good.
+   */
+  private stop(waitMs = 0): Promise<void> {
     const worker = this.worker;
     this.worker = null;
-    if (worker) await worker.then((w) => w.terminate()).catch(() => undefined);
+    if (!worker) return Promise.resolve();
+    const done = worker.then((w) => w.terminate()).then(
+      () => undefined,
+      () => undefined,
+    );
+    if (waitMs <= 0) return Promise.resolve();
+    let timer: NodeJS.Timeout | undefined;
+    const cap = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, waitMs);
+      timer.unref();
+    });
+    return Promise.race([done, cap]).finally(() => clearTimeout(timer));
   }
 
   recognize(image: Buffer, size: { width: number; height: number }): Promise<OcrResult> {
@@ -92,6 +113,13 @@ export class TesseractOcrAdapter implements OcrPort {
     this.pending++;
     const run = async (): Promise<OcrResult> => {
       let timer: NodeJS.Timeout | undefined;
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        clearTimeout(timer);
+        this.pending--;
+      };
       const deadline = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new OcrError('failed', `OCR took longer than ${this.timeoutMs} ms`)), this.timeoutMs);
       });
@@ -104,12 +132,12 @@ export class TesseractOcrAdapter implements OcrPort {
         work.catch(() => undefined); // a work that loses the race rejects later, once the worker is terminated
         return await Promise.race([work, deadline]);
       } catch (error) {
-        await this.stop();
+        release(); // free the slot before cleanup, which never blocks the queue
+        if (!(error instanceof OcrError && error.code === 'unavailable')) void this.stop();
         if (error instanceof OcrError) throw error;
         throw new OcrError('failed', error instanceof Error ? error.message : String(error));
       } finally {
-        clearTimeout(timer);
-        this.pending--;
+        release();
       }
     };
     const result = this.chain.then(run, run);
@@ -119,6 +147,6 @@ export class TesseractOcrAdapter implements OcrPort {
 
   async close(): Promise<void> {
     this.closed = true;
-    await this.stop();
+    await this.stop(CLOSE_WAIT_MS);
   }
 }

@@ -59,6 +59,37 @@ interface Pattern {
   re: RegExp;
   /** Reject a raw match, or say whether a checksum confirmed it. Default: accept, unchecked. */
   check?(match: string): boolean | 'reject';
+  /**
+   * After a reject: the [start, end) of a shorter run inside the match that passes, if any. The
+   * regex is greedy, so a card followed by an expiry or CVV matches too many digits; without this
+   * the real number would never be tried (fail open).
+   */
+  within?(match: string): [number, number] | null;
+}
+
+const CARD_SEP = /[ -]/;
+
+/**
+ * A 13-19 digit run inside `m` that starts and ends on a group boundary (a card plus "12/34" or
+ * "123" splits on a space) and passes Luhn; earliest start, then longest, wins. Runs cut mid-group
+ * are not tried: one in ten passes Luhn by chance, which would flag any long number.
+ */
+export function cardWithin(m: string): [number, number] | null {
+  const pos: number[] = [];
+  for (let i = 0; i < m.length; i++) if (m[i]! >= '0' && m[i]! <= '9') pos.push(i);
+  const startsGroup = (i: number) => i === 0 || CARD_SEP.test(m[pos[i]! - 1] ?? '');
+  const endsGroup = (j: number) => j === pos.length - 1 || CARD_SEP.test(m[pos[j]! + 1] ?? '');
+  for (let i = 0; i < pos.length; i++) {
+    if (!startsGroup(i)) continue;
+    for (let len = Math.min(19, pos.length - i); len >= 13; len--) {
+      const j = i + len - 1;
+      if (!endsGroup(j)) continue;
+      let digits = '';
+      for (let k = i; k <= j; k++) digits += m[pos[k]!];
+      if (luhn(digits)) return [pos[i]!, pos[j]! + 1];
+    }
+  }
+  return null;
 }
 
 /** Mixed letters and digits: what separates a random token from a word or a number. */
@@ -82,7 +113,11 @@ export const PATTERNS: readonly Pattern[] = [
   },
   { kind: 'email', re: /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g },
   // Key-like strings. Named shapes first, then a generic "prefix_randomtail".
-  { kind: 'secret', re: /\b[A-Za-z][A-Za-z0-9]*_(?:secret|key|token|pass|password|pwd)_[A-Za-z0-9_-]{6,}/gi },
+  // Segments are underscore-delimited, so `prod_db_password_...` matches without backtracking blowup.
+  {
+    kind: 'secret',
+    re: /\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)*?_(?:secret|key|token|pass|password|pwd)_[A-Za-z0-9_-]{6,}/gi,
+  },
   { kind: 'secret', re: /\bsk[-_](?:live|test|proj)?[-_]?[A-Za-z0-9]{16,}/g },
   { kind: 'secret', re: /\bAKIA[0-9A-Z]{16}\b/g },
   { kind: 'secret', re: /\bgh[pousr]_[A-Za-z0-9]{20,}/g },
@@ -98,6 +133,8 @@ export const PATTERNS: readonly Pattern[] = [
     re: /\b[A-Za-z0-9_-]{24,}\b/g,
     check: (m) => (mixed(m) && /[A-Z]/.test(m) && /[a-z]/.test(m) ? false : 'reject'),
   },
+  // Single-case hex digests and tokens (API keys, session ids): 32+ chars, letters and digits.
+  { kind: 'secret', re: /\b(?:[a-z0-9]{32,}|[A-Z0-9]{32,})\b/g, check: (m) => (mixed(m) ? false : 'reject') },
   // Indian PAN (the sample's tax id): five letters, four digits, one letter.
   { kind: 'tax_id', re: /\b[A-Z]{5}\d{4}[A-Z]\b/g },
   {
@@ -107,6 +144,7 @@ export const PATTERNS: readonly Pattern[] = [
       const digits = m.replace(/[ -]/g, '');
       return digits.length >= 13 && digits.length <= 19 && luhn(digits) ? true : 'reject';
     },
+    within: cardWithin,
   },
 ];
 
@@ -137,11 +175,18 @@ export function findInLine(line: OcrLine): Finding[] {
         re.lastIndex++;
         continue;
       }
-      const s = m.index;
-      const e = s + m[0].length;
+      let s = m.index;
+      let e = s + m[0].length;
       if (taken.some(([a, b]) => s < b && e > a)) continue;
-      const verdict = p.check ? p.check(m[0]) : false;
-      if (verdict === 'reject') continue;
+      let verdict = p.check ? p.check(m[0]) : false;
+      if (verdict === 'reject') {
+        const inner = p.within?.(m[0]);
+        if (!inner) continue;
+        e = s + inner[1];
+        s += inner[0];
+        verdict = p.check ? p.check(text.slice(s, e)) : false;
+        if (verdict === 'reject') continue;
+      }
       const touched = spans.filter((sp) => sp.start < e && sp.end > s).map((sp) => sp.word.box);
       if (touched.length === 0) continue;
       taken.push([s, e]);
@@ -179,12 +224,17 @@ export function toSuggestions(findings: Finding[], width: number, height: number
   for (const f of findings) {
     let box = padBox(f.box, width, height);
     let kind = f.kind;
-    for (let i = merged.length - 1; i >= 0; i--) {
-      const m = merged[i]!;
-      if (!overlaps(m.box, box)) continue;
-      box = unionBox([m.box, box]);
-      kind = m.kind;
-      merged.splice(i, 1);
+    // A grown box can reach one it missed earlier in the pass: repeat until nothing overlaps.
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (let i = merged.length - 1; i >= 0; i--) {
+        const m = merged[i]!;
+        if (!overlaps(m.box, box)) continue;
+        box = unionBox([m.box, box]);
+        kind = m.kind;
+        merged.splice(i, 1);
+        grew = true;
+      }
     }
     merged.push({ kind, box });
   }

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { RedactionResponseSchema } from '@snapdoc/contracts';
+import { AI_HEADER, RedactionResponseSchema } from '@snapdoc/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeOcrAdapter } from '../src/adapters/ocr-fake.js';
 import { NoneOcrAdapter } from '../src/adapters/ocr-none.js';
@@ -13,6 +13,7 @@ import { DOC1, DOC3, SEED_DIR } from './helpers.js';
 
 const IMAGE = 'billing-redaction-screen.png';
 const url = (doc: string, name: string) => `/api/docs/${doc}/images/${name}/redactions`;
+const SAME_ORIGIN = { [AI_HEADER]: '1' };
 
 let open: { app: FastifyInstance; dir: string }[] = [];
 afterEach(async () => {
@@ -34,7 +35,7 @@ async function boot(ocr: OcrPort | null): Promise<FastifyInstance> {
 describe('POST /api/docs/:id/images/:name/redactions', () => {
   it('returns padded boxes for the three sample 03 targets, and never the matched text', async () => {
     const app = await boot(new FakeOcrAdapter());
-    const res = await app.inject({ method: 'POST', url: url(DOC3, IMAGE) });
+    const res = await app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) });
     expect(res.statusCode).toBe(200);
     const body = RedactionResponseSchema.parse(res.json());
     expect(body.suggestions.map((s) => s.kind)).toEqual(['iban', 'tax_id', 'secret']);
@@ -45,8 +46,8 @@ describe('POST /api/docs/:id/images/:name/redactions', () => {
   it('runs OCR once per image content: the second ask is served from the cache', async () => {
     const ocr = new FakeOcrAdapter();
     const app = await boot(ocr);
-    const first = (await app.inject({ method: 'POST', url: url(DOC3, IMAGE) })).json();
-    const second = (await app.inject({ method: 'POST', url: url(DOC3, IMAGE) })).json();
+    const first = (await app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) })).json();
+    const second = (await app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) })).json();
     expect(ocr.calls).toBe(1);
     expect(second.suggestions).toEqual(first.suggestions);
     expect(second.ms).toBe(0);
@@ -56,8 +57,8 @@ describe('POST /api/docs/:id/images/:name/redactions', () => {
     const ocr = new FakeOcrAdapter({ delayMs: 50 });
     const app = await boot(ocr);
     const [a, b] = await Promise.all([
-      app.inject({ method: 'POST', url: url(DOC3, IMAGE) }),
-      app.inject({ method: 'POST', url: url(DOC3, IMAGE) }),
+      app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) }),
+      app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) }),
     ]);
     expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
     expect(ocr.calls).toBe(1);
@@ -66,31 +67,51 @@ describe('POST /api/docs/:id/images/:name/redactions', () => {
   it('scales boxes to the image it ran on and returns none when nothing matches', async () => {
     const app = await boot(new FakeOcrAdapter({ lines: [{ words: [{ text: 'hello', box: { x: 1, y: 1, w: 5, h: 5 } }] }] }));
     const images = (await app.inject({ method: 'GET', url: `/api/docs/${DOC1}/images` })).json() as { name: string }[];
-    const res = await app.inject({ method: 'POST', url: url(DOC1, images[0]!.name) });
+    const res = await app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC1, images[0]!.name) });
     expect(res.statusCode).toBe(200);
     expect(res.json().suggestions).toEqual([]);
   });
 
   it('404s an unknown document or image', async () => {
     const app = await boot(new FakeOcrAdapter());
-    expect((await app.inject({ method: 'POST', url: url('nope', IMAGE) })).statusCode).toBe(404);
-    expect((await app.inject({ method: 'POST', url: url(DOC3, 'missing.png') })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url('nope', IMAGE) })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, 'missing.png') })).statusCode).toBe(404);
+  });
+
+  it('refuses a cross-site request before running OCR', async () => {
+    const ocr = new FakeOcrAdapter();
+    const app = await boot(ocr);
+    const bare = await app.inject({ method: 'POST', url: url(DOC3, IMAGE) });
+    expect(bare.statusCode).toBe(403);
+    const foreign = await app.inject({
+      method: 'POST',
+      url: url(DOC3, IMAGE),
+      headers: { ...SAME_ORIGIN, host: 'localhost:8787', origin: 'https://evil.example' },
+    });
+    expect(foreign.statusCode).toBe(403);
+    expect(ocr.calls).toBe(0);
+    const same = await app.inject({
+      method: 'POST',
+      url: url(DOC3, IMAGE),
+      headers: { ...SAME_ORIGIN, host: 'localhost:8787', origin: 'http://localhost:8787' },
+    });
+    expect(same.statusCode).toBe(200);
   });
 
   it('maps OCR failures: off -> 503, busy -> 429, failed -> 502, and does not cache a failure', async () => {
     const off = await boot(null);
-    const r1 = await off.inject({ method: 'POST', url: url(DOC3, IMAGE) });
+    const r1 = await off.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) });
     expect([r1.statusCode, r1.json().error]).toEqual([503, 'ocr_unavailable']);
 
     const busy = await boot(new FakeOcrAdapter({ fail: 'busy' }));
-    const r2 = await busy.inject({ method: 'POST', url: url(DOC3, IMAGE) });
+    const r2 = await busy.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) });
     expect([r2.statusCode, r2.json().error]).toEqual([429, 'busy']);
 
     const failing = new FakeOcrAdapter({ fail: 'failed' });
     const broken = await boot(failing);
-    const r3 = await broken.inject({ method: 'POST', url: url(DOC3, IMAGE) });
+    const r3 = await broken.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) });
     expect([r3.statusCode, r3.json().error]).toEqual([502, 'ocr_failed']);
-    await broken.inject({ method: 'POST', url: url(DOC3, IMAGE) });
+    await broken.inject({ method: 'POST', headers: SAME_ORIGIN, url: url(DOC3, IMAGE) });
     expect(failing.calls).toBe(2);
   });
 

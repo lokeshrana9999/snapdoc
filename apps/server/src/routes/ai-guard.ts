@@ -41,17 +41,33 @@ export function aiGuardFailure(input: GuardInput): string | undefined {
   const port = parsed[2] === undefined ? 80 : Number(parsed[2]);
   if (port !== input.localPort && port !== VITE_DEV_PORT) return 'Unexpected Host header';
 
-  if (input.method === 'POST') {
-    if (single(input.headers[AI_HEADER]) !== '1') return `Missing ${AI_HEADER} header`;
-    if (input.headers.origin !== undefined) {
-      const origin = single(input.headers.origin);
-      // 'null' (opaque origin), another site, https, or another port all fail this comparison.
-      if (origin === undefined || origin.toLowerCase() !== `http://${(host ?? '').toLowerCase()}`) {
-        return 'Cross-origin request refused';
-      }
+  return input.method === 'POST' ? crossOriginFailure(input.headers) : undefined;
+}
+
+/**
+ * The cross-site half of the guard: the custom header (a cross-origin page cannot set it without
+ * a CORS preflight, which is never answered) plus a same-origin Origin when one is sent.
+ */
+export function crossOriginFailure(headers: GuardInput['headers']): string | undefined {
+  if (single(headers[AI_HEADER]) !== '1') return `Missing ${AI_HEADER} header`;
+  if (headers.origin !== undefined) {
+    const origin = single(headers.origin);
+    const host = single(headers.host) ?? '';
+    // 'null' (opaque origin), another site, https, or another port all fail this comparison.
+    if (origin === undefined || origin.toLowerCase() !== `http://${host.toLowerCase()}`) {
+      return 'Cross-origin request refused';
     }
   }
   return undefined;
+}
+
+/**
+ * onRequest hook for POST routes that cost real compute but spend nothing and send nothing to a
+ * third party (OCR): a page the user visits must not be able to queue work, nothing more.
+ */
+export async function sameOriginPost(req: FastifyRequest): Promise<void> {
+  const failure = crossOriginFailure(req.headers);
+  if (failure) throw new DomainError('forbidden', failure);
 }
 
 /** onRequest hook (runs before the body is read). Throws DomainError('forbidden') -> 403. */

@@ -4,7 +4,7 @@
  * key; "Blur all" turns every suggestion into a blur item in ONE undo step, saved on the server.
  * Then the new tools by hotkey: N places auto-numbered steps, S drags a spotlight.
  */
-import type { Box, EditLayer, RedactionResponse } from '@snapdoc/contracts';
+import { AI_HEADER, type Box, type EditLayer, type RedactionResponse } from '@snapdoc/contracts';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DOC3, editor, openDoc, startE2E, type E2E } from './harness.js';
@@ -80,7 +80,7 @@ describe('Suggest redactions on sample 03 (real OCR)', () => {
     for (const k of ['iban', 'tax_id', 'secret']) expect(kinds, `suggestion kinds include ${k}`).toContain(k);
 
     // The page shows what the server computed (served from its cache now), and every target is covered.
-    const res = await fetch(`${e2e.baseUrl}/api/docs/${DOC3}/images/${IMAGE}/redactions`, { method: 'POST' });
+    const res = await fetch(`${e2e.baseUrl}/api/docs/${DOC3}/images/${IMAGE}/redactions`, { method: 'POST', headers: { [AI_HEADER]: '1' } });
     const body = (await res.json()) as RedactionResponse;
     expect(body.suggestions.length).toBe(kinds.length);
     const found = Object.entries(TARGETS).filter(([kind, target]) =>
@@ -101,8 +101,10 @@ describe('Suggest redactions on sample 03 (real OCR)', () => {
     // One undo step removes every accepted blur; redo brings them back.
     await page.keyboard.press('Control+z');
     await poll('undo removes all blurs', layer, (l) => itemsOf(l, 'blur').length === 0);
+    await expect.poll(() => list.locator('li').count(), { message: 'undo shows the suggestions again' }).toBe(kinds.length);
     await page.keyboard.press('Control+Shift+z');
     await poll('redo restores the blurs', layer, (l) => itemsOf(l, 'blur').length === kinds.length);
+    await dialog.getByText(`All ${kinds.length} suggestions handled.`).waitFor();
 
     await dialog.getByRole('button', { name: 'Done' }).click();
     await dialog.waitFor({ state: 'detached' });

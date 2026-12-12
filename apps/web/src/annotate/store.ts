@@ -47,8 +47,36 @@ export interface TextEditing {
 export type RedactionState =
   | { status: 'idle' }
   | { status: 'scanning' }
-  | { status: 'ready'; suggestions: RedactionSuggestion[]; found: number }
+  | {
+      status: 'ready';
+      /** Everything the server found; what is still pending is derived (pendingSuggestions). */
+      suggestions: RedactionSuggestion[];
+      found: number;
+      /** Suggestion id -> the blur item made from it. Undo removes the item, so it shows again. */
+      accepted?: Readonly<Record<string, string>>;
+      dismissed?: readonly string[];
+    }
   | { status: 'error'; message: string };
+
+const NO_PENDING: RedactionSuggestion[] = [];
+
+/**
+ * Suggestions still waiting for the user: not dismissed, not accepted (or accepted, then the blur
+ * was undone or deleted), and inside the crop, since a box outside it would blur nothing visible.
+ */
+export function pendingSuggestions(r: RedactionState, layer: EditLayer): RedactionSuggestion[] {
+  if (r.status !== 'ready') return NO_PENDING;
+  const ids = new Set(layer.items.map((i) => i.id));
+  const dismissed = new Set(r.dismissed ?? []);
+  const win = stageWindow(layer, false);
+  return r.suggestions.filter((s) => {
+    if (dismissed.has(s.id)) return false;
+    const item = r.accepted?.[s.id];
+    if (item !== undefined && ids.has(item)) return false;
+    const b = s.box;
+    return b.x < win.x + win.w && win.x < b.x + b.w && b.y < win.y + win.h && win.y < b.y + b.h;
+  });
+}
 
 export interface EditorState {
   history: History;
@@ -290,17 +318,24 @@ export function createEditorStore(initial: EditLayer): EditorStore {
         if (r.status !== 'ready') return;
         const wanted = new Set(ids);
         const layer = layerOf();
-        const picked = r.suggestions.filter((s) => wanted.has(s.id));
-        const items = picked.map((s) => suggestionToBlur(s, layer, newId())).filter((i): i is EditItem => i !== null);
+        const accepted: Record<string, string> = { ...r.accepted };
+        const items: EditItem[] = [];
+        for (const s of pendingSuggestions(r, layer)) {
+          if (!wanted.has(s.id)) continue;
+          const item = suggestionToBlur(s, layer, newId());
+          if (!item) continue;
+          items.push(item);
+          accepted[s.id] = item.id;
+        }
         if (get().tool !== SELECT) get().setTool(SELECT);
         get().addItems(items);
-        set({ redaction: { ...r, suggestions: r.suggestions.filter((s) => !wanted.has(s.id)) } });
+        set({ redaction: { ...r, accepted } });
       },
 
       dismissSuggestion(id) {
         const r = get().redaction;
         if (r.status !== 'ready') return;
-        set({ redaction: { ...r, suggestions: r.suggestions.filter((s) => s.id !== id) } });
+        set({ redaction: { ...r, dismissed: [...(r.dismissed ?? []), id] } });
       },
 
       undo: () =>

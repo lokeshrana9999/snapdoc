@@ -6,23 +6,20 @@
  * are the tool's own draw(); the stage transform is the zoom/pan, so items stay in native px.
  * Outside crop mode the content layer is clipped to the crop window.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Layer, Stage } from 'react-konva';
 import type Konva from 'konva';
-import type { RedactionSuggestion } from '@snapdoc/contracts';
 import { ITEM_NAME, usesTransformer } from '@snapdoc/annotate/konva';
 import { CropNodes } from './CropOverlay';
 import { Handles } from './Handles';
 import { SuggestionNodes } from './RedactionPanel';
 import { TextOverlay } from './TextOverlay';
-import { CROP, SELECT, stageWindow } from './store';
+import { CROP, pendingSuggestions, SELECT, stageWindow } from './store';
 import { useEditor, useEditorStore, useLayer } from './useEditor';
 import type { ImageAssets } from './useImageAssets';
 import { useCreateGesture } from './useCreateGesture';
 import { useItemShapes } from './useItemShapes';
 import { resolveView, stagePosition } from './view';
-
-const NO_SUGGESTIONS: RedactionSuggestion[] = [];
 
 const CHECKERBOARD: React.CSSProperties = {
   backgroundColor: '#fff',
@@ -40,7 +37,8 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
   const viewport = useEditor((s) => s.viewport);
   const viewState = useEditor((s) => s.view);
   const cropDraft = useEditor((s) => s.cropDraft);
-  const suggestions = useEditor((s) => (s.redaction.status === 'ready' ? s.redaction.suggestions : NO_SUGGESTIONS));
+  const redaction = useEditor((s) => s.redaction);
+  const suggestions = useMemo(() => pendingSuggestions(redaction, layer), [redaction, layer]);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Konva.Stage>(null);
@@ -168,7 +166,7 @@ export function EditorStage({ assets }: { assets: ImageAssets }) {
           clipHeight={win.h}
         />
         {!cropMode && suggestions.length > 0 && (
-          <Layer listening={false}>
+          <Layer listening={false} clipX={win.x} clipY={win.y} clipWidth={win.w} clipHeight={win.h}>
             <SuggestionNodes suggestions={suggestions} scale={view.scale} />
           </Layer>
         )}

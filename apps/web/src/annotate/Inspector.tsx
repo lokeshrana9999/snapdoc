@@ -16,9 +16,15 @@ type Rec = Record<string, unknown>;
 const style = (item: EditItem): { color: string; width: number } | undefined =>
   (item as Rec).style as { color: string; width: number } | undefined;
 
+/**
+ * An item's colour by convention, so a new tool needs no Inspector edit: `style.color` (stroked
+ * shapes) or a top-level `color` (text, step). Text keeps its plate in step via withColor.
+ */
 export function colorOf(item: EditItem): string | undefined {
-  if (item.type === 'text') return item.color as string;
-  return style(item)?.color;
+  const s = style(item)?.color;
+  if (s !== undefined) return s;
+  const c = (item as Rec).color;
+  return typeof c === 'string' ? c : undefined;
 }
 
 /** White plate for dark text, dark plate for light text, so the text stays readable. */
@@ -33,7 +39,8 @@ export function plateFor(color: string): string {
 export function withColor(item: EditItem, color: string): EditItem {
   if (item.type === 'text') return { ...item, color, ...(item.plate ? { plate: plateFor(color) } : {}) };
   const s = style(item);
-  return s ? { ...item, style: { ...s, color } } : item;
+  if (s) return { ...item, style: { ...s, color } };
+  return typeof (item as Rec).color === 'string' ? { ...item, color } : item;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

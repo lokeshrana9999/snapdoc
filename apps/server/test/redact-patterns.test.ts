@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OcrLine } from '../src/ports.js';
 import {
-  findInLine, findSensitive, ibanValid, luhn, padBox, suggestFromOcr, toSuggestions,
+  cardWithin, findInLine, findSensitive, ibanValid, luhn, padBox, suggestFromOcr, toSuggestions,
 } from '../src/services/redact/patterns.js';
 import { SAMPLE03_LINES } from '../src/adapters/ocr-fake.js';
 
@@ -64,6 +64,24 @@ describe('patterns', () => {
     expect(kinds('order 1104 2026 total')).toEqual([]);
   });
 
+  it('finds a card followed or preceded by an expiry or CVV on the same line', () => {
+    expect(kinds('4242 4242 4242 4242 12/34')).toEqual(['card']);
+    expect(kinds('4242 4242 4242 4242 123')).toEqual(['card']);
+    expect(kinds('123 4242 4242 4242 4242')).toEqual(['card']);
+    expect(kinds('4242424242424242 12 34')).toEqual(['card']);
+    // The box covers the card's words only, not the trailing CVV.
+    const [f] = findInLine({
+      words: ['4242', '4242', '4242', '4242', '123'].map((text, i) => ({ text, box: { x: i * 100, y: 0, w: 80, h: 20 } })),
+    });
+    expect(f).toMatchObject({ kind: 'card', checked: true, box: { x: 0, w: 380 } });
+  });
+
+  it('cardWithin only tries group-aligned runs and returns null when nothing passes', () => {
+    const m = '4242 4242 4242 4242 123';
+    expect(cardWithin(m)).toEqual([0, 19]);
+    expect(cardWithin('4111 1111 1111 1112 9')).toBeNull();
+  });
+
   it('never turns the digits of an IBAN into a card as well', () => {
     expect(kinds('DE89 3704 0044 0532 0130 00')).toEqual(['iban']);
   });
@@ -77,6 +95,9 @@ describe('patterns', () => {
     expect(kinds('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N')).toEqual(['secret']);
     expect(kinds('customer cus_Qox7M2KLp8812A')).toEqual(['secret']);
     expect(kinds('Xk29fLq8Zp03Rt7Wm1Nv5Bc6Yd')).toEqual(['secret']);
+    expect(kinds('prod_db_password_9f2kq81x')).toEqual(['secret']);
+    expect(kinds('key 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08')).toEqual(['secret']);
+    expect(kinds('SESSION 3F2504E04F8911D39A0C0305E82C3301')).toEqual(['secret']);
   });
 
   it('leaves ordinary words, snake_case names and numbers alone', () => {
@@ -117,6 +138,19 @@ describe('suggestions', () => {
     expect(s[1]!.box.x).toBe(96);
     expect(s[1]!.box.x + s[1]!.box.w).toBe(194);
     expect(new Set(s.map((x) => x.id)).size).toBe(2);
+  });
+
+  it('keeps merging until no two boxes overlap', () => {
+    const s = toSuggestions(
+      [
+        { kind: 'secret', box: { x: 0, y: 0, w: 10, h: 100 }, checked: false },
+        { kind: 'email', box: { x: 60, y: 0, w: 10, h: 10 }, checked: false },
+        { kind: 'card', box: { x: 20, y: 100, w: 60, h: 10 }, checked: true },
+      ],
+      1000,
+      1000,
+    );
+    expect(s).toHaveLength(1);
   });
 
   it('turns sample 03 into three padded boxes that cover the matched words', () => {

@@ -2,10 +2,11 @@
  * Use case: suggest redaction boxes for one image of a document. Reads the ORIGINAL bytes (never
  * the annotated result), runs them through the OcrPort, then the pure pattern pipeline.
  *
- * Results are cached by the original's sha256 (the boxes depend on nothing else), so asking twice
+ * Results are cached by the sha256 of the bytes read (the boxes depend on nothing else), so asking twice
  * for the same pixels, or for the same file in two documents, costs one OCR run. Concurrent asks
  * for the same pixels share one run.
  */
+import { createHash } from 'node:crypto';
 import type { RedactionResponse } from '@snapdoc/contracts';
 import { OcrError, type Deps, type OcrPort } from '../../ports.js';
 import { requireDoc } from '../docs.js';
@@ -28,30 +29,34 @@ export class RedactionService {
   async suggest(docId: string, name: string): Promise<RedactionResponse> {
     requireDoc(this.deps, docId);
     const { info } = requireImage(this.deps, docId, name);
-    const cached = this.cache.get(info.sha256);
+    // Key by the bytes actually scanned, not the recorded hash: a file replaced on disk under the
+    // same name must not get the old boxes, and the response's sha lets the browser drop a result
+    // for pixels it is not showing. Hashing a screenshot costs milliseconds; OCR costs seconds.
+    const bytes = await this.deps.images.readAsync(docId, name);
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    const cached = this.cache.get(sha);
     if (cached) {
       // Refresh recency.
-      this.cache.delete(info.sha256);
-      this.cache.set(info.sha256, cached);
-      return { sha256: info.sha256, suggestions: cached, ms: 0 };
+      this.cache.delete(sha);
+      this.cache.set(sha, cached);
+      return { sha256: sha, suggestions: cached, ms: 0 };
     }
     const started = this.now();
-    let run = this.inFlight.get(info.sha256);
+    let run = this.inFlight.get(sha);
     if (!run) {
       run = (async () => {
-        const bytes = await this.deps.images.readAsync(docId, name);
         const result = await this.ocr.recognize(bytes, { width: info.width, height: info.height });
         return suggestFromOcr({ ...result, width: info.width, height: info.height });
       })();
-      this.inFlight.set(info.sha256, run);
+      this.inFlight.set(sha, run);
       run.then(
-        (suggestions) => this.remember(info.sha256, suggestions),
+        (suggestions) => this.remember(sha, suggestions),
         () => undefined,
-      ).finally(() => this.inFlight.delete(info.sha256));
+      ).finally(() => this.inFlight.delete(sha));
     }
     try {
       const suggestions = await run;
-      return { sha256: info.sha256, suggestions, ms: Math.round(this.now() - started) };
+      return { sha256: sha, suggestions, ms: Math.round(this.now() - started) };
     } catch (error) {
       throw toDomainError(error);
     }
