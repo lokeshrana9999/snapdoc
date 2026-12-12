@@ -13,3 +13,5 @@ assignment/markdown-editor-samples.zip
 
 # annotate extension proof scratch copy (packages/annotate/test/extend.test.ts)
 .extend-tmp/
+# vitest browser-mode attachments (failure screenshots)
+.vitest/
