@@ -548,6 +548,19 @@ describe('stills', () => {
       await openDocDiag(server, page, DOC1);
       await page.evaluate(() => document.fonts.ready);
       await page.evaluate(() => window.scrollTo(0, 0));
+      // The outline rail's step thumbnails carry the step's screenshot (lazy images: wait until
+      // each one has decoded real pixels, so the still never shows empty boxes).
+      const thumbs = page.locator('img.snap-ol-thumb');
+      expect(await thumbs.count(), 'one thumbnail per step with a screenshot').toBeGreaterThanOrEqual(3);
+      await expect
+        .poll(() => thumbs.evaluateAll((imgs) => imgs.map((i) => {
+          const img = i as HTMLImageElement;
+          return img.complete && img.naturalWidth > 0 && /\/api\/docs\/[^/]+\/images\//.test(img.currentSrc);
+        })), { timeout: 15_000 })
+        .not.toContain(false);
+      await page.evaluate(async () => {
+        await Promise.all([...document.images].filter((i) => i.getBoundingClientRect().top < innerHeight).map((i) => i.decode().catch(() => undefined)));
+      });
       await page.screenshot({ path: path.join(OUT_DIR, 'trace-editor.png') });
 
       // A process map from the numbered steps ("From steps").
