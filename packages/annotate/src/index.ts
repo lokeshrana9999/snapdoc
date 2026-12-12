@@ -1,5 +1,6 @@
 // Public surface of @snapdoc/annotate. The Konva adapter lives in '@snapdoc/annotate/konva'.
 export * from './define';
+export * from './reproject';
 export type { Box, Pt, EditItem, EditLayer } from '@snapdoc/contracts';
 export { drawableItem, isDrawable } from './drawable';
 export { tools, getTool, getToolByHotkey, isKnown, isToolDef, orderTools, RESERVED_HOTKEYS } from './registry';

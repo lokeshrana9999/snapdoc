@@ -221,6 +221,23 @@ export const ExportJobSchema = z.object({
 });
 export type ExportJob = z.infer<typeof ExportJobSchema>;
 
+/**
+ * Paper metadata frozen when an export job is accepted (phase 7.5d Paper): it never changes for
+ * that job, and the PDF's brand line, title block and footer print exactly these strings.
+ */
+export const ExportMetaSchema = z.object({
+  /** Understated brand line, e.g. "snapdoc". */
+  brand: z.string().min(1).max(60),
+  title: z.string().min(1).max(200),
+  /** Document owner (config SNAPDOC_OWNER, default "Local workspace"). */
+  owner: z.string().min(1).max(80),
+  /** Short revision label derived from the export version, e.g. "r7 · 3f2a9c1". */
+  revision: z.string().min(1).max(40),
+  /** Explicit, unambiguous date, e.g. "12 Dec 2026" (UTC, from the export version's timestamp). */
+  date: z.string().min(1).max(40),
+});
+export type ExportMeta = z.infer<typeof ExportMetaSchema>;
+
 export const ExportAcceptedSchema = z.object({
   jobId: z.string(),
   job: ExportJobSchema,
@@ -298,10 +315,23 @@ export type ApiError = z.infer<typeof ApiErrorSchema>;
 export const VersionKindSchema = z.enum(['auto', 'manual', 'export', 'restore', 'import', 'conflict']);
 export type VersionKind = z.infer<typeof VersionKindSchema>;
 
+/** What a screenshot swap recorded (phase 7.5d Refresh): old/new name and hash, and marks carried over. */
+export const ImageReplaceStatsSchema = z.object({
+  from: ImageNameSchema,
+  to: ImageNameSchema,
+  fromSha: z.string().regex(/^[a-f0-9]{64}$/),
+  toSha: z.string().regex(/^[a-f0-9]{64}$/),
+  /** Edit items carried over to the new image. */
+  edits: z.number().int().nonnegative(),
+});
+export type ImageReplaceStats = z.infer<typeof ImageReplaceStatsSchema>;
+
 export const VersionStatsSchema = z.object({
   words: z.number().int().nonnegative(),
   images: z.number().int().nonnegative(),
   editedImages: z.number().int().nonnegative(),
+  /** Present on the version a screenshot swap created. */
+  replace: ImageReplaceStatsSchema.optional(),
 });
 export type VersionStats = z.infer<typeof VersionStatsSchema>;
 
@@ -401,6 +431,41 @@ export const RestoreResponseSchema = z.object({
   images: z.array(z.object({ name: ImageNameSchema, layer: EditLayerSchema.nullable() })),
 });
 export type RestoreResponse = z.infer<typeof RestoreResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Screenshot swap (phase 7.5d Refresh)
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/docs/:id/images/:name/replace  body ReplaceImageRequest -> ReplaceImageResponse
+ * The new image is uploaded first (POST /api/docs/:id/images, content-addressed and immutable),
+ * so the old original is never touched. In ONE transaction the server then rewrites every
+ * `./images/<name>` reference in the markdown to `./images/<to>`, stores `layer` (already
+ * reprojected by the client against the new pixels, source = the new image) as the new image's
+ * edit layer, bumps the doc rev and records a `manual` version labelled "Replaced screenshot"
+ * whose stats carry `replace`. Restoring an older version brings back the old image and marks.
+ * 404 unknown doc or image, 409 rev mismatch (SaveConflict), 422 layer source does not match `to`
+ * or the markdown does not reference `name`.
+ */
+export const ReplaceImageRequestSchema = z.object({
+  to: ImageNameSchema,
+  layer: EditLayerSchema.nullable(),
+  baseRev: z.number().int().nonnegative(),
+});
+export type ReplaceImageRequest = z.infer<typeof ReplaceImageRequestSchema>;
+
+export const ReplaceImageResponseSchema = z.object({
+  rev: z.number().int().positive(),
+  updatedAt: z.string(),
+  markdown: z.string(),
+  version: VersionSummarySchema,
+  /** Restore this version to undo the swap. */
+  undoVersionId: z.string(),
+  replace: ImageReplaceStatsSchema,
+  /** References rewritten in the markdown (>= 1). */
+  references: z.number().int().positive(),
+});
+export type ReplaceImageResponse = z.infer<typeof ReplaceImageResponseSchema>;
 
 // ---------------------------------------------------------------------------
 // Smart redaction (phase 6)
