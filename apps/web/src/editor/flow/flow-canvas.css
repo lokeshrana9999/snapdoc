@@ -1,60 +1,60 @@
 /*
- * Flow canvas (FlowCanvas.tsx). Calm and quiet: design-system tokens only (Action #086C5E,
- * Proposal #6551BF for the selected node and the focus ring, Caution #946120, Rule #DFE6E3, Ink
- * #202F32, Quiet #637373). Decoration animates transforms and opacity only; geometry writes are
- * limited to the active drag (see FlowCanvas.tsx). Nothing here is loaded for print.
+ * Flow canvas (FlowCanvas.tsx). Calm and quiet: Trace tokens from index.css (Action for commit, Proposal
+ * violet for the selected node, Caution for a blocked cell, Rule hairlines, Ink, Quiet). The global
+ * :focus-visible ring (2 px violet, 3 px offset) covers every HTML control; nothing here overrides it.
+ * Decoration animates transforms and opacity only; geometry writes are limited to the active drag
+ * (see FlowCanvas.tsx). Nothing here is loaded for print.
  */
 .flow-canvas {
-  --flow-action: #086c5e;
-  --flow-action-tint: #e6f4ef;
-  --flow-proposal: #6551bf;
-  --flow-proposal-tint: #f2efff;
-  --flow-caution: #946120;
-  --flow-caution-tint: #fff9ef;
-  --flow-rule: #dfe6e3;
-  --flow-ink: #202f32;
-  --flow-quiet: #637373;
-  --flow-danger: #b03a32;
+  --flow-action: var(--t-action);
+  --flow-action-tint: var(--t-action-tint);
+  --flow-proposal: var(--t-proposal);
+  --flow-proposal-tint: var(--t-proposal-tint);
+  --flow-caution: var(--t-caution);
+  --flow-caution-tint: var(--t-caution-tint);
+  --flow-rule: var(--t-rule);
+  --flow-ink: var(--t-ink);
+  --flow-quiet: var(--t-quiet);
+  --flow-danger: var(--t-danger);
   position: relative;
   display: block;
-  font-family: var(--font-sans, Inter, system-ui, sans-serif);
+  font-family: var(--font-sans);
 }
 
-/* ---- Focus: one 2 px violet ring, 3 px offset, on every HTML control ---- */
-.flow-canvas .flow-focus:focus-visible {
-  outline: 2px solid var(--flow-proposal);
-  outline-offset: 3px;
-}
-
-/* ---- Tools ---- */
+/* ---- Tools: the Trace line button (36 px, 9 px corners, 13 px medium) ---- */
 .flow-tools {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 0.6rem 0 0;
+  margin: 12px 0 0;
 }
 .flow-tool,
 .flow-btn {
   box-sizing: border-box;
-  min-height: 36px;
+  min-height: var(--t-btn-h);
   padding: 0 12px;
-  border: 1px solid var(--flow-rule);
-  border-radius: 9px;
-  background: #fff;
-  color: var(--flow-ink);
-  font: 500 13px/1 var(--font-sans, Inter, system-ui, sans-serif);
+  border: 1px solid var(--t-rule);
+  border-radius: var(--t-btn-r);
+  background: var(--t-paper);
+  color: var(--t-ink);
+  font: 500 13px/1 var(--font-sans);
   cursor: pointer;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 110ms cubic-bezier(0.2, 0.75, 0.22, 1);
+  transition:
+    background-color var(--t-release) var(--t-ease),
+    color var(--t-release) var(--t-ease),
+    transform var(--t-release) var(--t-ease);
 }
 .flow-tool:hover:not(:disabled),
 .flow-btn:hover:not(:disabled) {
-  border-color: var(--flow-quiet);
+  background: var(--t-hover);
+  color: var(--t-action);
 }
 .flow-tool:active:not(:disabled),
 .flow-btn:active:not(:disabled) {
   transform: scale(0.98);
+  transition-duration: var(--t-press);
 }
 .flow-tool[aria-pressed='true'] {
   border-color: var(--flow-action);
@@ -73,8 +73,14 @@
 }
 .flow-btn--primary:hover:not(:disabled) {
   border-color: var(--flow-action);
+  background: var(--t-action-hover);
+  color: #fff;
 }
 .flow-btn--danger {
+  color: var(--flow-danger);
+}
+.flow-btn--danger:hover:not(:disabled) {
+  background: var(--t-danger-tint);
   color: var(--flow-danger);
 }
 
@@ -229,18 +235,18 @@
   padding: 10px;
   border: 1px solid var(--flow-rule);
   border-radius: 12px;
-  background: #fff;
+  background: var(--t-paper);
   color: var(--flow-ink);
-  box-shadow: 0 1px 2px rgb(32 47 50 / 0.06), 0 8px 24px rgb(32 47 50 / 0.14);
+  box-shadow: var(--t-shadow);
 }
 .flow-card__title {
   color: var(--flow-quiet);
-  font: 400 12px/16px var(--font-sans, Inter, system-ui, sans-serif);
+  font: 400 12px/16px var(--font-sans);
   overflow-wrap: anywhere;
 }
 .flow-card__text {
   margin: 0;
-  font: 500 13px/18px var(--font-sans, Inter, system-ui, sans-serif);
+  font: 500 13px/18px var(--font-sans);
   overflow-wrap: anywhere;
 }
 .flow-card__actions {
@@ -251,20 +257,39 @@
 .flow-input {
   box-sizing: border-box;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--t-btn-h);
   padding: 0 10px;
-  border: 1px solid var(--flow-rule);
+  border: 1px solid var(--t-rule-strong);
   border-radius: 9px;
-  background: #fff;
+  background: var(--t-paper);
   color: var(--flow-ink);
-  font: 500 14px/1 var(--font-sans, Inter, system-ui, sans-serif);
+  font: 500 14px/1 var(--font-sans);
 }
 .flow-anchor--rename .flow-input {
   min-height: 40px;
   border: 2px solid var(--flow-proposal);
-  box-shadow: 0 6px 18px rgb(32 47 50 / 0.16);
+  box-shadow: var(--t-shadow);
   font-weight: 600;
   text-align: center;
+}
+
+/*
+ * A wide map pans inside its own block, never the page (390 px). The canvas is the scroller so the
+ * stage, the overlay and the percent-positioned cards share one width; the tools stay pinned left.
+ */
+@media (max-width: 850px) {
+  .flow-canvas {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .flow-canvas > .flow-stage {
+    min-width: 600px;
+  }
+  .flow-canvas > .flow-tools {
+    position: sticky;
+    left: 0;
+    z-index: 6;
+  }
 }
 
 /* ---- Touch: tap targets of at least 44 px; the tools wrap at 390 px and never overflow ---- */

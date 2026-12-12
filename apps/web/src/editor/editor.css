@@ -1,23 +1,27 @@
-/* Prose styles for the editable document. Scoped to .snap-prose (set on the ProseMirror root). */
+/*
+ * Prose styles for the editable document, Trace reading surface (plans/astra/design-system.md,
+ * prototypes/final-r3/editor.html). Scoped to .snap-prose (set on the ProseMirror root).
+ * Title 32/40, step headings 20/27, body 15/26; hairlines are --t-rule; links are --t-action.
+ */
 
 /* Inline AI: the range a run or suggestion refers to, and the review card's diff styling. */
 .snap-prose .ai-suggestion-range {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: color-mix(in srgb, var(--t-proposal) 14%, transparent);
   border-radius: 2px;
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-proposal) 30%, transparent);
 }
 
 .ai-del {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
-  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--t-danger) 10%, transparent);
+  color: var(--t-ink-2);
   text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--t-danger) 55%, transparent);
   border-radius: 4px;
   padding: 2px 6px;
 }
 
 .ai-ins {
-  background: color-mix(in srgb, #2b8a3e 11%, transparent);
+  background: var(--t-action-tint);
   border-radius: 4px;
   padding: 2px 6px;
 }
@@ -27,84 +31,117 @@ ol.ai-ins {
 }
 
 .snap-prose {
+  /* The prototype's code surface has no token; every code-like block below reads it from here. */
+  --snap-code-bg: #eef2f1;
   outline: none;
-  font-size: 1rem;
-  line-height: 1.72;
-  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 26px;
+  color: var(--t-ink-2);
   min-height: 60vh;
-  caret-color: var(--accent);
+  caret-color: var(--t-action);
   overflow-wrap: break-word;
   word-break: normal;
+}
+
+/* Editable focus is shown by the caret and selection, never by a ring around the page. */
+.snap-prose:focus,
+.snap-prose:focus-visible {
+  outline: none;
 }
 
 .snap-prose > :first-child {
   margin-top: 0;
 }
 
+/* Body rhythm: 13 px under a heading, 20 px between blocks (the prototype's article p). */
 .snap-prose p {
-  margin: 0 0 1em;
+  margin: 13px 0 20px;
 }
 
-/* Headings: a calm scale, tight tracking on the big ones. */
+/* Headings: Inter, tight tracking on the big ones. */
 .snap-prose h1,
 .snap-prose h2,
 .snap-prose h3,
 .snap-prose h4,
 .snap-prose h5,
 .snap-prose h6 {
-  font-weight: 650;
-  line-height: 1.3;
-  color: var(--ink);
-  margin: 1.9em 0 0.55em;
-  scroll-margin-top: 1rem;
+  font-family: var(--font-sans);
+  color: var(--t-ink);
+  scroll-margin-top: 16px;
 }
 .snap-prose h1 {
-  font-size: 2.05rem;
+  font-size: 32px;
+  line-height: 40px;
+  letter-spacing: -1.35px;
   font-weight: 700;
-  letter-spacing: -0.022em;
-  line-height: 1.2;
-  margin: 0 0 0.6em;
+  margin: 0 0 20px;
 }
+/* A step: about 39 px of air above it, as the prototype's article margin. */
 .snap-prose h2 {
-  font-size: 1.45rem;
-  letter-spacing: -0.015em;
-  padding-bottom: 0.3em;
-  border-bottom: 1px solid var(--line);
+  font-size: 20px;
+  line-height: 27px;
+  letter-spacing: -0.65px;
+  font-weight: 600;
+  margin: 39px 0 13px;
+}
+/* The prototype steps the two big sizes down on a phone. */
+@media (max-width: 850px) {
+  .snap-prose h1 {
+    font-size: 26px;
+    line-height: 33px;
+    letter-spacing: -1.1px;
+  }
+  .snap-prose h2 {
+    font-size: 18px;
+    line-height: 25px;
+    letter-spacing: -0.55px;
+  }
 }
 .snap-prose h3 {
-  font-size: 1.14rem;
-  letter-spacing: -0.008em;
+  font-size: 17px;
+  line-height: 24px;
+  letter-spacing: -0.4px;
+  font-weight: 600;
+  margin: 28px 0 10px;
 }
 .snap-prose h4 {
-  font-size: 1rem;
+  font-size: 15px;
+  line-height: 26px;
+  letter-spacing: -0.2px;
+  font-weight: 600;
+  margin: 24px 0 8px;
 }
 .snap-prose h5,
 .snap-prose h6 {
-  font-size: 0.9rem;
-  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--t-quiet);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  margin: 24px 0 8px;
 }
 
 .snap-prose strong {
-  font-weight: 650;
+  font-weight: 600;
+  color: var(--t-ink);
 }
 
 .snap-prose a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--t-action);
+  text-decoration: none;
   text-underline-offset: 0.18em;
   cursor: text;
 }
 .snap-prose a:hover {
-  text-decoration-color: currentColor;
+  text-decoration: underline;
 }
 
-/* Lists */
+/* Lists share the paragraph rhythm. */
 .snap-prose ul,
 .snap-prose ol {
-  margin: 0 0 1em;
+  margin: 13px 0 20px;
   padding-left: 1.55em;
 }
 .snap-prose ul {
@@ -117,21 +154,21 @@ ol.ai-ins {
   list-style: decimal;
 }
 .snap-prose li {
-  margin: 0.28em 0;
+  margin: 4px 0;
   padding-left: 0.2em;
 }
 .snap-prose li > p {
-  margin: 0 0 0.4em;
+  margin: 0 0 6px;
 }
 .snap-prose li > p:last-child {
   margin-bottom: 0;
 }
 .snap-prose li > ul,
 .snap-prose li > ol {
-  margin: 0.3em 0 0.2em;
+  margin: 6px 0 4px;
 }
 .snap-prose li::marker {
-  color: var(--ink-faint);
+  color: var(--t-quiet);
 }
 
 /* Task list: a real, clickable checkbox. */
@@ -147,7 +184,7 @@ ol.ai-ins {
 }
 .snap-prose ul[data-type='taskList'] > li > label {
   flex: none;
-  margin-top: 0.42em;
+  margin-top: 5px;
   user-select: none;
   display: inline-flex;
 }
@@ -156,22 +193,22 @@ ol.ai-ins {
   width: 1.05rem;
   height: 1.05rem;
   margin: 0;
-  border: 1.5px solid var(--line-strong);
+  border: 1.5px solid var(--t-rule-strong);
   border-radius: 5px;
-  background: var(--paper);
+  background: var(--t-paper);
   cursor: pointer;
   display: grid;
   place-content: center;
   transition:
-    background 0.12s,
-    border-color 0.12s;
+    background-color var(--t-release) var(--t-ease),
+    border-color var(--t-release) var(--t-ease);
 }
 .snap-prose ul[data-type='taskList'] > li > label input[type='checkbox']:hover {
-  border-color: var(--accent);
+  border-color: var(--t-action);
 }
 .snap-prose ul[data-type='taskList'] > li > label input[type='checkbox']:checked {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--t-action);
+  border-color: var(--t-action);
 }
 .snap-prose ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after {
   content: '';
@@ -186,17 +223,20 @@ ol.ai-ins {
   min-width: 0;
 }
 .snap-prose ul[data-type='taskList'] > li[data-checked='true'] > div {
-  color: var(--ink-faint);
+  color: var(--t-quiet);
   text-decoration: line-through;
-  text-decoration-color: var(--line-strong);
+  text-decoration-color: var(--t-rule-strong);
 }
 
-/* Blockquote */
+/* Blockquote: same rhythm as a paragraph, a quiet rule on the left. */
 .snap-prose blockquote {
-  margin: 1.3em 0;
-  padding: 0.15em 0 0.15em 1.1em;
-  border-left: 3px solid var(--line-strong);
-  color: var(--ink-soft);
+  margin: 13px 0 20px;
+  padding: 0 0 0 16px;
+  border-left: 2px solid var(--t-rule-strong);
+  color: var(--t-ink-2);
+}
+.snap-prose blockquote > p {
+  margin: 0 0 10px;
 }
 .snap-prose blockquote > :last-child {
   margin-bottom: 0;
@@ -204,30 +244,31 @@ ol.ai-ins {
 
 .snap-prose hr {
   border: 0;
-  border-top: 1px solid var(--line);
-  margin: 2.2em 0;
+  border-top: 1px solid var(--t-rule);
+  margin: 39px 0;
 }
 
 /* Inline code and code blocks */
 .snap-prose code {
   font-family: var(--font-mono);
-  font-size: 0.86em;
-  background: var(--wash);
-  border: 1px solid var(--line);
+  font-size: 13px;
+  background: var(--snap-code-bg);
+  border: 0;
   border-radius: 5px;
-  padding: 0.1em 0.34em;
+  padding: 3px 6px;
 }
 .snap-prose pre {
   position: relative;
-  margin: 1.2em 0;
-  padding: 1rem 1.15rem;
-  background: #f6f6f4;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  margin: 20px 0;
+  padding: 16px;
+  background: var(--snap-code-bg);
+  border: 0;
+  border-radius: 12px;
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 0.84rem;
-  line-height: 1.65;
+  font-size: 13px;
+  line-height: 21px;
+  color: var(--t-ink);
   tab-size: 2;
 }
 .snap-prose pre code {
@@ -241,52 +282,42 @@ ol.ai-ins {
 .snap-prose pre[data-language]::before {
   content: attr(data-language);
   position: absolute;
-  top: 0.4rem;
-  right: 0.65rem;
+  top: 6px;
+  right: 12px;
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 11px;
   letter-spacing: 0.04em;
   text-transform: lowercase;
-  color: var(--ink-faint);
+  color: var(--t-quiet);
   pointer-events: none;
   user-select: none;
 }
 
-/* Tables */
+/* Tables: hairline rows, 10 px cells. A wide table pans inside its own wrapper, never the page. */
 .snap-prose .tableWrapper {
-  margin: 1.3em 0;
+  margin: 20px 0;
   overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  max-width: 100%;
 }
 .snap-prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.92rem;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 22px;
   margin: 0;
 }
 .snap-prose th,
 .snap-prose td {
   position: relative;
   min-width: 5rem;
-  padding: 0.55rem 0.8rem;
-  border-right: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
+  padding: 10px;
+  border-bottom: 1px solid var(--t-rule);
   vertical-align: top;
   text-align: left;
 }
-.snap-prose th:last-child,
-.snap-prose td:last-child {
-  border-right: 0;
-}
-.snap-prose tr:last-child td {
-  border-bottom: 0;
-}
 .snap-prose th {
-  background: var(--wash);
   font-weight: 600;
-  color: var(--ink);
+  color: var(--t-ink);
 }
 .snap-prose td[align='center'],
 .snap-prose th[align='center'] {
@@ -304,11 +335,11 @@ ol.ai-ins {
   content: '';
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--t-action) 12%, transparent);
   pointer-events: none;
 }
 
-/* Images */
+/* Images / captures */
 .snap-prose .image-node {
   display: inline-block;
   max-width: 100%;
@@ -319,58 +350,93 @@ ol.ai-ins {
   width: 100%;
 }
 .snap-prose p:has(> .image-node) {
-  margin: 1.3em 0;
+  margin: 20px 0;
 }
 .image-view {
   position: relative;
   display: block;
   max-width: 100%;
-  border-radius: 10px;
+  border-radius: var(--t-capture-r);
 }
+/* Full resolution, never downscaled by CSS beyond the column: width follows the image. */
 .image-view .snap-image {
+  position: relative; /* above the lift layer */
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  box-shadow: 0 1px 2px rgb(20 20 20 / 4%);
-  background: var(--paper);
+  border-radius: var(--t-capture-r);
+  border: 1px solid var(--t-rule);
+  box-shadow: var(--t-shadow);
+  background: var(--t-paper);
   cursor: pointer;
+}
+/*
+ * A capture is interactive, so it lifts on hover and focus. The lift shadow lives on a pseudo-element
+ * behind the image and fades in (opacity only); the shadow itself is never animated.
+ */
+.image-view::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--t-capture-r);
+  box-shadow: var(--t-shadow-lift);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--t-release) var(--t-ease);
+}
+@media (hover: hover) {
+  .image-view:hover::before {
+    opacity: 1;
+  }
+}
+.image-view:focus-within::before {
+  opacity: 1;
 }
 .image-view.is-selected .snap-image {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--t-action);
   outline-offset: 2px;
 }
-.image-view .image-edit {
+
+/*
+ * The per-capture note: 30 px to the right of the capture, a 2 px mint rule on its left, action-coloured
+ * text and small icons (the prototype's aside). ImageView sets data-note="side" only when the editor column
+ * has room for it; otherwise (and at 1000 px and below) it folds beneath the capture.
+ */
+.image-view .image-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 16px;
+  padding-left: 14px;
+  border-left: 2px solid #a8dace;
+  color: var(--t-action);
+}
+.image-view[data-note='side'] .image-note {
   position: absolute;
-  top: 0.55rem;
-  right: 0.55rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.65rem;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(27 29 33 / 82%);
-  color: #fff;
-  font-size: 0.76rem;
-  font-weight: 500;
+  left: calc(100% + 30px);
+  top: 24%;
+  width: 182px;
+  margin-top: 0;
+}
+@media (max-width: 1000px) {
+  .image-view[data-note='side'] .image-note {
+    position: static;
+    width: auto;
+    margin-top: 16px;
+  }
+}
+.image-view .image-edit {
+  height: auto;
+  min-height: 28px;
+  margin-left: -6px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--t-action);
   cursor: pointer;
-  opacity: 0;
-  transform: translateY(-2px);
-  transition:
-    opacity 0.14s,
-    transform 0.14s;
-  backdrop-filter: blur(4px);
 }
-.image-view:hover .image-edit,
-.image-view.is-selected .image-edit,
-.image-view .image-edit:focus-visible {
-  opacity: 1;
-  transform: none;
-}
-.image-view .image-edit:hover {
-  background: rgb(27 29 33 / 94%);
+.image-view .image-edit:hover:not(:disabled) {
+  background: var(--t-hover);
 }
 
 /* Upload placeholder, inserted as a widget while the file is on its way. */
@@ -380,10 +446,10 @@ ol.ai-ins {
   gap: 0.5rem;
   padding: 0.35rem 0.8rem;
   margin: 0 0.15rem;
-  border: 1px dashed var(--line-strong);
+  border: 1px dashed var(--t-rule-strong);
   border-radius: 8px;
-  background: var(--wash);
-  color: var(--ink-soft);
+  background: var(--t-hover);
+  color: var(--t-ink-2);
   font-family: var(--font-sans);
   font-size: 0.82rem;
   user-select: none;
@@ -392,64 +458,94 @@ ol.ai-ins {
   content: '';
   width: 0.8rem;
   height: 0.8rem;
-  border: 2px solid var(--line-strong);
-  border-top-color: var(--accent);
+  border: 2px solid var(--t-rule-strong);
+  border-top-color: var(--t-action);
   border-radius: 50%;
   animation: snap-spin 0.8s linear infinite;
 }
 
-/* Raw markdown the editor keeps verbatim but does not understand. */
+/* Raw markdown the editor keeps verbatim but does not understand: a quiet tag over mono source. */
 .raw-view {
   display: block;
   position: relative;
-  margin: 1.1em 0;
-  padding: 0.7rem 1rem;
-  border: 1px dashed var(--line-strong);
-  border-radius: 8px;
-  background: repeating-linear-gradient(135deg, var(--cream), var(--cream) 8px, var(--wash) 8px, var(--wash) 16px);
-  color: var(--ink-soft);
+  margin: 20px 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--snap-code-bg);
+  color: var(--t-ink-2);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 21px;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   user-select: none;
 }
 .raw-view .raw-tag {
   display: block;
-  margin-bottom: 0.25rem;
+  margin-bottom: 4px;
   font-family: var(--font-sans);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--t-quiet);
 }
 .raw-inline {
   display: inline;
-  padding: 0.05em 0.35em;
-  border: 1px dashed var(--line-strong);
+  padding: 3px 6px;
   border-radius: 5px;
-  background: var(--wash);
-  color: var(--ink-soft);
+  background: var(--snap-code-bg);
+  color: var(--t-ink-2);
   font-family: var(--font-mono);
-  font-size: 0.82em;
+  font-size: 13px;
   user-select: none;
 }
-/* Process map (`snapdoc-flow` fence): a read-only SVG preview, or the source kept as written. */
+
+/*
+ * Process map (`snapdoc-flow` fence): the soft mint-to-blue card of the prototype's .map with a header
+ * row, then a read-only SVG preview, the live canvas, or the source kept as written.
+ */
 .flow-view {
   display: block;
   position: relative;
-  margin: 1.1em 0;
-  padding: 0.7rem 1rem;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--cream);
+  margin: 20px 0;
+  padding: 12px 20px 19px;
+  border: 1px solid #dfebe7;
+  border-radius: var(--t-card-r);
+  background: linear-gradient(118deg, #f2f9f6, #f7f9fc);
+  color: var(--t-ink);
   user-select: none;
+}
+@media (max-width: 1000px) {
+  .flow-view {
+    padding: 12px;
+  }
+}
+.flow-view .flow-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 8px;
+  color: var(--t-action);
+  font-size: 14px;
+  line-height: 24px;
+}
+.flow-view .flow-head b {
+  font-weight: 700;
+}
+.flow-view .flow-count {
+  color: var(--t-quiet);
+  font-size: 12px;
 }
 .flow-view svg {
   display: block;
   width: 100%;
   height: auto;
+}
+/* Icons (header, Source, Change map) are glyphs, not the scene. */
+.flow-view svg[data-icon] {
+  width: 17px;
+  height: 17px;
+  flex: none;
 }
 /* Label widths are measured with kerning off; the browser must lay text out the same way. */
 .flow-view text {
@@ -458,20 +554,22 @@ ol.ai-ins {
 }
 .flow-view .flow-tag {
   display: block;
-  margin-bottom: 0.25rem;
+  margin-bottom: 4px;
   font-family: var(--font-sans);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--t-quiet);
 }
 .flow-view .flow-source {
   margin: 0;
-  color: var(--ink-soft);
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--snap-code-bg);
+  color: var(--t-ink-2);
   font-family: var(--font-mono);
-  font-size: 0.8rem;
-  line-height: 1.6;
+  font-size: 13px;
+  line-height: 21px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -479,54 +577,59 @@ ol.ai-ins {
 .flow-view .flow-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 8px;
   align-items: center;
-  margin-top: 0.6rem;
-  font-family: var(--font-sans);
-  font-size: 13px;
+  margin-top: 12px;
 }
-.flow-view .flow-toolbar button,
-.flow-view .flow-toolbar input {
-  min-height: 36px;
-  padding: 0 0.8rem;
-  border: 1px solid #DFE6E3;
-  border-radius: 9px;
-  background: #fff;
-  color: #202F32;
-  font: inherit;
-  font-weight: 500;
+.flow-view .flow-ask {
+  display: flex;
+  flex: 1 1 260px;
+  gap: 8px;
+  min-width: 0;
 }
-.flow-view .flow-toolbar button[aria-pressed="true"] { background: #E6F4EF; border-color: #086C5E; }
-.flow-view .flow-toolbar button.ai { background: #F2EFFF; border-color: #6551BF; color: #3F2F96; }
-.flow-view .flow-toolbar button:disabled { opacity: 0.5; }
-.flow-view .flow-ask { display: flex; flex: 1 1 260px; gap: 0.5rem; min-width: 0; }
-.flow-view .flow-ask input { flex: 1 1 auto; min-width: 0; }
+.flow-view .flow-ask .t-input {
+  flex: 1 1 auto;
+}
 .flow-view .flow-status {
   display: block;
   min-height: 1.2em;
-  margin-top: 0.3rem;
+  margin-top: 4px;
   font-family: var(--font-sans);
   font-size: 12px;
-  color: #637373;
-}
-/* One focus treatment for every flow control: 2 px violet ring, 3 px offset. */
-.flow-focus:focus-visible,
-.flow-view :is(button, input, textarea):focus-visible {
-  outline: 2px solid #6551BF;
-  outline-offset: 3px;
+  color: var(--t-quiet);
 }
 @media (pointer: coarse) {
-  .flow-view .flow-toolbar button,
-  .flow-view .flow-toolbar input { min-height: 44px; }
+  .flow-view .flow-toolbar .t-input {
+    height: var(--t-touch);
+  }
 }
+/*
+ * Inside the map block the entrance is the only motion: the motion gate counts every running animation
+ * here, and a hover or press fade on a button or input would be one. State changes are instant.
+ */
+.flow-view .t-btn,
+.flow-view .t-input {
+  transition: none;
+}
+
+/* A wide map pans inside its own block, never the page (the canvas and the read-only scene). */
+@media (max-width: 850px) {
+  .flow-view:has(> svg) {
+    overflow-x: auto;
+  }
+  .flow-view:has(> svg) > svg {
+    min-width: 600px;
+  }
+}
+
 .ProseMirror-selectednode > .flow-view,
 .ProseMirror-selectednode > .raw-view,
 .ProseMirror-selectednode.raw-inline,
 .ProseMirror-selectednode > .raw-inline {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--t-action);
   outline-offset: 2px;
 }
 
 .snap-prose .ProseMirror-gapcursor::after {
-  border-top-color: var(--ink);
+  border-top-color: var(--t-ink);
 }
