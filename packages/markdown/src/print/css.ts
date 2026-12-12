@@ -20,6 +20,11 @@ img { display: block; width: auto; height: auto; }
 figure { display: flex; flex-direction: column; align-items: flex-start; margin: 0 0 2mm; }
 figure > img { flex: 0 1 auto; min-height: 0; object-fit: contain; object-position: left top; }
 figcaption { flex: none; align-self: stretch; margin-top: 1mm; font-size: 9pt; line-height: 1.3; color: #46546a; }
+/* A process map is vector SVG scaled to the column. Kerning is off because flow measures labels as
+   the sum of Inter's advances; static, so nothing to animate, focus or hover in print. */
+figure.flow { display: block; break-inside: avoid; margin: 1mm 0 4mm; }
+figure.flow svg { display: block; width: 100%; height: auto; }
+figure.flow text { font-kerning: none; font-feature-settings: "kern" 0; }
 code { font-family: "JetBrains Mono", monospace; font-size: 0.9em; font-variant-ligatures: none; }
 pre {
   white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; orphans: 3; widows: 3;

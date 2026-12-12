@@ -173,8 +173,8 @@ export interface PlaywrightRendererOptions {
   deadlineMs?: number;
 }
 
-/** Bump when the print HTML, CSS or PDF post-step changes output bytes. */
-const PRINT_PIPELINE_VERSION = 2;
+/** Bump when the print HTML, CSS or PDF post-step changes output bytes (3: snapdoc-flow diagrams as vector SVG, Inter 600). */
+const PRINT_PIPELINE_VERSION = 3;
 const PLAYWRIGHT_VERSION = (createRequire(import.meta.url)('playwright/package.json') as { version: string }).version;
 /** Part of every export cache key: a new engine or pipeline never serves an old PDF. */
 export const PLAYWRIGHT_RENDERER_VERSION = `playwright-${PLAYWRIGHT_VERSION}+print-${PRINT_PIPELINE_VERSION}`;

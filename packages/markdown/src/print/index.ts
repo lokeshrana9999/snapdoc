@@ -1,8 +1,9 @@
 import type { Element, ElementContent, Root } from 'hast';
 import { toHtml } from 'hast-util-to-html';
 import { defaultHandlers, toHast, type Handlers } from 'mdast-util-to-hast';
-import type { Parents, Paragraph } from 'mdast';
+import type { Code, Parents, Paragraph } from 'mdast';
 import { imageNameFromSrc } from '@snapdoc/contracts';
+import { FLOW_LANG, SCENE_ATTRS, SCENE_TAGS, parse, scene, type SceneElement } from '@snapdoc/flow';
 import { splitFrontmatter } from '../frontmatter';
 import { normalizeSource, parseMarkdown } from '../parse';
 import { PRINT_CSS } from './css';
@@ -15,6 +16,41 @@ export interface PrintHtmlOptions {
 
 function element(tagName: string, children: ElementContent[] = [], properties: Element['properties'] = {}): Element {
   return { type: 'element', tagName, properties, children };
+}
+
+const SCENE_TAG_SET: ReadonlySet<string> = new Set(SCENE_TAGS);
+const SCENE_ATTR_SET: ReadonlySet<string> = new Set(SCENE_ATTRS);
+
+/**
+ * Map a flow scene tree to HAST, one node for one node. Only allowlisted tags and attributes
+ * get through (anything else is a bug in the scene, so it throws); text is always a text node,
+ * which the serializer escapes. Attribute names keep their SVG spelling (`stroke-width`,
+ * `viewBox`): hast-util-to-html looks properties up by name or attribute and writes the
+ * attribute form, so no camelCase translation is needed.
+ */
+export function sceneToHast(node: SceneElement): Element {
+  if (!SCENE_TAG_SET.has(node.tag)) throw new Error(`flow scene: tag "${node.tag}" is not allowed`);
+  const properties: Element['properties'] = {};
+  for (const [name, value] of Object.entries(node.attrs)) {
+    if (!SCENE_ATTR_SET.has(name)) throw new Error(`flow scene: attribute "${name}" is not allowed`);
+    if (typeof value !== 'string' && typeof value !== 'number') throw new Error(`flow scene: attribute "${name}" is not a string or number`);
+    properties[name] = value;
+  }
+  const children = node.children.map((child): ElementContent =>
+    child.tag === '#text' ? { type: 'text', value: child.value } : sceneToHast(child));
+  return element(node.tag, children, properties);
+}
+
+/** The paper-palette diagram figure for a `snapdoc-flow` body, or null when it is not a valid version 1 diagram. */
+function flowFigure(source: string): Element | null {
+  try {
+    const parsed = parse(source);
+    if (!parsed.ok) return null;
+    return element('figure', [sceneToHast(scene(parsed.graph, { palette: 'paper', title: 'Process map' }))], { className: ['flow'] });
+  } catch {
+    // A layout or scene failure must never fail the export: the source prints as code instead.
+    return null;
+  }
 }
 
 function imageParagraph(node: { type: string } | undefined): node is Paragraph {
@@ -52,6 +88,13 @@ function printTree(markdown: string): Root {
         return element('figure', children);
       }
       return defaultHandlers.paragraph(state, node);
+    },
+    // Before Shiki: a valid diagram becomes vector SVG; everything else (invalid, future version,
+    // fence metadata, ordinary code) takes the default handler. `snapdoc-flow` is not a bundled
+    // Shiki language, so a fallback block stays escaped plain code.
+    code(state, node: Code) {
+      const figure = node.lang === FLOW_LANG && !node.meta ? flowFigure(node.value) : null;
+      return figure ?? defaultHandlers.code(state, node);
     },
     html: (_state, node) => ({ type: 'text', value: node.value }),
   };
