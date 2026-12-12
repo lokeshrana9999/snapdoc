@@ -45,7 +45,7 @@ const SUITES: Suite[] = [
   { id: 'flow-editor', command: 'npm run build && npm run test:flow-editor', what: 'process map acceptance story, both motion preferences (browser)' },
   { id: 'motion', command: 'npm run build && npm run test:motion', what: 'Trace motion, reduced motion, keyboard, 1440/390 layout and 60 Hz frame times (browser)' },
   { id: 'paper', command: 'npm run test:paper', what: 'export metadata snapshot, footer and bookmark destinations on the three samples' },
-  { id: 'product-docs', command: 'npm run test:product-docs', what: 'the in-product docs round-trip, seed into the list, open, and export to PDFs that meet the print rules' },
+  { id: 'product-docs', command: 'npm run build && npm run test:product-docs', what: 'the in-product docs round-trip, seed into the list, open in the editor without errors, and export to PDFs that meet the print rules' },
   { id: 'maintenance', command: 'npm run build && npm run test:maintenance', what: 'screenshot swap keeps marks; opaque privacy masks flatten (browser)' },
   { id: 'demo', command: 'npm run build && npm run test:demo', what: 'the section 9 demo script end to end (browser)' },
 ];

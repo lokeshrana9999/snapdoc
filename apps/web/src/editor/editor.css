@@ -345,7 +345,12 @@ ol.ai-ins {
   max-width: 100%;
   vertical-align: bottom;
 }
-.snap-prose p > .image-node:first-child:nth-last-child(-n + 3) {
+/*
+ * A paragraph whose only element is the image (ProseMirror adds separator <img>s and a trailing <br>
+ * around an inline node, so :first-child never matches it): the capture takes the column width.
+ * Without this an annotated capture (a canvas at width 100%) shrink-wraps to the canvas default 300 px.
+ */
+.snap-prose p:not(:has(> :not(.image-node, .ProseMirror-separator, .ProseMirror-trailingBreak))) > .image-node:only-of-type {
   display: block;
   width: 100%;
 }

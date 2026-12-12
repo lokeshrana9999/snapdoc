@@ -64,6 +64,8 @@ type App = ReturnType<typeof buildApp>;
 export interface StartE2EOptions {
   /** Inline AI provider injected into buildApp (eg a FakeAiAdapter). Omitted: buildApp's own default (none under tests). */
   ai?: BuildAppOptions['ai'];
+  /** More seed folders (eg docs/product), installed after the samples. */
+  extraSeedDirs?: string[];
 }
 
 /** Boot the app on a fresh data dir and launch Chromium. Call from beforeAll. */
@@ -73,7 +75,10 @@ export async function startE2E(options: StartE2EOptions = {}): Promise<E2E> {
   let app: App | undefined;
   let browser: Browser | undefined;
   try {
-    app = buildApp({ dataDir, seedDir: SEED_DIR, webDist: WEB_DIST, logger: false, ...(options.ai !== undefined ? { ai: options.ai } : {}) });
+    app = buildApp({
+      dataDir, seedDir: SEED_DIR, extraSeedDirs: options.extraSeedDirs, webDist: WEB_DIST, logger: false,
+      ...(options.ai !== undefined ? { ai: options.ai } : {}),
+    });
     await app.listen({ port: 0, host: '127.0.0.1' });
     const address = app.server.address();
     if (!address || typeof address === 'string') throw new Error('server did not bind a TCP port');

@@ -17,7 +17,7 @@
     "docs:shots": "vitest run --config vitest.shots.config.ts",
     "test:maintenance": "vitest run --config vitest.maintenance.config.ts",
     "test:paper": "vitest run --config vitest.pdf.config.ts test/pdf/paper.pdf-suite.ts",
-    "test:product-docs": "tsx ../../scripts/check-product-docs.ts && vitest run --config vitest.pdf.config.ts test/pdf/product-docs.pdf-suite.ts",
+    "test:product-docs": "tsx ../../scripts/check-product-docs.ts && vitest run --config vitest.pdf.config.ts test/pdf/product-docs.pdf-suite.ts && vitest run --config vitest.product-docs.config.ts",
     "test:pdf": "vitest run --config vitest.pdf.config.ts test/pdf/samples.pdf-suite.ts test/pdf/renderer.pdf-suite.ts",
     "test:pagination": "vitest run --config vitest.pdf.config.ts test/pdf/pagination.pdf-suite.ts",
     "test:flow-pdf": "vitest run --config vitest.pdf.config.ts test/pdf/flow.pdf-suite.ts",
