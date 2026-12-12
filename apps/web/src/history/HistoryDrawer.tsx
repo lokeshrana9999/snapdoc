@@ -1,14 +1,31 @@
 /**
- * Version history: the timeline on the left, the selected version on the right (what restoring
- * it would change, and a read-only preview with composited images), and Restore.
+ * Version history, Trace style: a right-hand drawer with the timeline on the left and the
+ * selected version on the right (what restoring it would change at word level, image thumbnails
+ * with mark counts, a read-only preview with composited images), and Restore.
  * Modal while open, so nothing is typed into the document between "settle" and a restore.
+ *
+ * Restoring always leaves a way back: the server records the current state as a version in the
+ * same transaction (`RestoreResponse.undoVersionId`), and the shell offers Undo in a banner.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import type { DocId, RestoreResponse, VersionDetail, VersionSummary } from '@snapdoc/contracts';
 import { createVersion, getVersion, listVersions } from '../api';
+import { Icon } from '../shell/Icon';
 import { useToast } from '../shell/Toast';
-import { foldDiff, imageChangeText, relativeTime, statsLine, versionTitle } from './describe';
-import { previewHtml } from './preview';
+import {
+  foldDiff,
+  formatWhen,
+  imageChangeText,
+  markCounts,
+  pairWordRows,
+  statsLine,
+  summarizeChange,
+  VERSION_SOURCE,
+  versionTitle,
+  type WordSeg,
+} from './describe';
+import { previewHtml, thumbnailSource } from './preview';
+import './history.css';
 
 export interface HistoryDrawerProps {
   docId: DocId;
@@ -23,100 +40,167 @@ export interface HistoryDrawerProps {
   restore(versionId: string): Promise<RestoreResponse | null>;
   /** A restore succeeded and was loaded: the parent closes the drawer and offers Undo. */
   onRestored(result: RestoreResponse, from: VersionSummary): void;
+  /**
+   * The document has edits the server does not have yet (the save state is anything but
+   * 'saved'). Restore then asks first; the restore still sends them and records them as a
+   * version before it replaces the text. Read when Restore is clicked.
+   */
+  hasUnsavedChanges?: boolean;
 }
 
-const KIND_COLOR: Record<VersionSummary['kind'], string> = {
-  auto: '#8a857e',
-  manual: '#4c5d44',
-  export: '#2b8a3e',
-  restore: '#e8590c',
-  import: '#5f3dc4',
-  conflict: '#c92a2a',
-};
+/** The panel's slide and fade last `--t-rise` (270 ms); the parent is told once it is over. */
+const CLOSE_MS = 280;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const button =
-  'rounded-md border px-3 py-1 text-xs font-medium disabled:opacity-50';
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function Timeline({ versions, selected, onSelect }: { versions: VersionSummary[]; selected: string | null; onSelect(id: string): void }) {
+const FOCUSABLE = 'a[href], button:not(:disabled), iframe, [tabindex]:not([tabindex="-1"])';
+
+/** Words of a diff line or summary, with the changed ones as <del> and <ins>. */
+function Words({ segs }: { segs: readonly WordSeg[] }) {
   return (
-    <ol aria-label="Versions" className="flex flex-col">
-      {versions.map((v) => (
-        <li key={v.id}>
-          <button
-            type="button"
-            data-version-id={v.id}
-            data-kind={v.kind}
-            aria-current={v.id === selected ? 'true' : undefined}
-            onClick={() => onSelect(v.id)}
-            className="flex w-full gap-3 border-b px-4 py-2.5 text-left text-sm"
-            style={{ borderColor: 'var(--line)', background: v.id === selected ? 'var(--accent-soft)' : undefined }}
-          >
-            <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: KIND_COLOR[v.kind] }} />
-            <span className="min-w-0">
-              <span className="block truncate font-medium">{versionTitle(v)}</span>
-              <span className="block text-xs" style={{ color: 'var(--ink-faint)' }} title={new Date(v.createdAt).toLocaleString()}>
-                {relativeTime(v.createdAt)}
-                {statsLine(v) ? ` · ${statsLine(v)}` : ''}
+    <>
+      {segs.map((s, i) =>
+        s.op === 'del' ? <del key={i}>{s.text}</del> : s.op === 'ins' ? <ins key={i}>{s.text}</ins> : <span key={i}>{s.text}</span>,
+      )}
+    </>
+  );
+}
+
+function Timeline({
+  versions,
+  selected,
+  summary,
+  onSelect,
+}: {
+  versions: VersionSummary[];
+  selected: string | null;
+  /** What the selected version changes, in words (known once its detail has loaded). */
+  summary: ReactNode;
+  onSelect(id: string): void;
+}) {
+  return (
+    <ol aria-label="Versions">
+      {versions.map((v) => {
+        const current = v.id === selected;
+        const stats = statsLine(v);
+        return (
+          <li key={v.id}>
+            <button
+              type="button"
+              data-version-id={v.id}
+              data-kind={v.kind}
+              aria-current={current ? 'true' : undefined}
+              onClick={() => onSelect(v.id)}
+              className="hist-row"
+            >
+              <span className="hist-row-top">
+                <time dateTime={v.createdAt} title={new Date(v.createdAt).toLocaleString()}>{formatWhen(v.createdAt)}</time>
+                <span className="hist-chip" data-kind={v.kind}>{VERSION_SOURCE[v.kind]}</span>
               </span>
-            </span>
-          </button>
-        </li>
-      ))}
+              <span className="hist-row-title">{versionTitle(v)}</span>
+              {stats && <span className="hist-row-meta">{stats}</span>}
+              {current && summary && <span className="hist-row-sum">{summary}</span>}
+            </button>
+          </li>
+        );
+      })}
     </ol>
   );
 }
 
-function Changes({ detail }: { detail: VersionDetail }) {
+/** One image of the version, as it was: composited with its own edits, or nothing at all. */
+function Thumb({ docId, detail, name }: { docId: DocId; detail: VersionDetail; name: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setSrc(null);
+    void thumbnailSource(docId, detail, name).then((s) => live && setSrc(s ?? null));
+    return () => {
+      live = false;
+    };
+  }, [docId, detail, name]);
+  if (!src) return null;
+  return (
+    <span className="hist-thumb">
+      <img src={src} alt={`${name} in this version`} />
+    </span>
+  );
+}
+
+function MarkChips({ change }: { change: VersionDetail['imageChanges'][number] }) {
+  const counts = markCounts(change);
+  const chips = [
+    counts.restored > 0 && { key: 'restored', text: `${counts.restored} restored` },
+    counts.moved > 0 && { key: 'moved', text: `${counts.moved} moved` },
+    counts.retained > 0 && { key: 'retained', text: `${counts.retained} retained` },
+    counts.removed > 0 && { key: 'removed', text: `${counts.removed} removed` },
+  ].filter((c) => c !== false);
+  if (chips.length === 0 && !change.cropChanged) return null;
+  return (
+    <span className="hist-marks" role="group" aria-label={`Marks on ${change.name}`}>
+      {chips.map((c) => (
+        <span key={c.key} className="hist-mark" data-mark={c.key}>{c.text}</span>
+      ))}
+      {change.cropChanged && <span className="hist-mark" data-mark="crop">crop changes</span>}
+    </span>
+  );
+}
+
+function Changes({ docId, detail }: { docId: DocId; detail: VersionDetail }) {
   const { diff, imageChanges } = detail;
-  const rows = foldDiff(diff.lines);
+  const rows = useMemo(() => foldDiff(diff.lines), [diff.lines]);
+  const words = useMemo(() => pairWordRows(rows), [rows]);
   const nothing = diff.added === 0 && diff.removed === 0 && imageChanges.length === 0;
   return (
-    <div className="flex flex-col gap-4">
-      {nothing && !diff.truncated && detail.version.manifestSha !== null && <p className="text-sm" style={{ color: 'var(--ink-soft)' }}>This version matches the current document.</p>}
+    <div className="hist-changes">
+      {nothing && !diff.truncated && detail.version.manifestSha !== null && <p className="t-body" style={{ margin: 0 }}>This version matches the current document.</p>}
       {imageChanges.length > 0 && (
         <section aria-label="Image changes">
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ink-faint)' }}>Images</h3>
-          <ul className="flex flex-col gap-1 text-sm">
+          <h4>Images</h4>
+          <ul className="hist-images">
             {imageChanges.map((c) => (
-              <li key={c.name} data-image-change={c.name}>
-                <span className="font-mono text-xs">{c.name}</span>: {imageChangeText(c)}
+              <li key={c.name} data-image-change={c.name} className="hist-image">
+                <Thumb docId={docId} detail={detail} name={c.name} />
+                <div className="hist-image-body">
+                  <p>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>{c.name}</span>: {imageChangeText(c)}
+                  </p>
+                  <MarkChips change={c} />
+                </div>
               </li>
             ))}
           </ul>
         </section>
       )}
-      {!detail.images && <p className="text-xs" style={{ color: 'var(--ink-faint)' }}>Text only: restoring keeps the current image edits.</p>}
+      {!detail.images && <p className="t-meta" style={{ margin: 0 }}>Text only: restoring keeps the current image edits.</p>}
       {(diff.added > 0 || diff.removed > 0 || diff.truncated) && (
         <section aria-label="Text changes">
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--ink-faint)' }}>
-            Text: restoring adds {diff.added} and removes {diff.removed} line{diff.removed === 1 ? '' : 's'}
-          </h3>
+          <h4>Text: restoring adds {diff.added} and removes {diff.removed} line{diff.removed === 1 ? '' : 's'}</h4>
           {diff.truncated ? (
-            <p className="text-sm">Too many changes to show line by line; the preview shows this version.</p>
+            <p className="t-body" style={{ margin: 0 }}>Too many changes to show line by line; the preview shows this version.</p>
           ) : (
-            <pre className="overflow-x-auto rounded-md border text-xs leading-5" style={{ borderColor: 'var(--line)', fontFamily: 'var(--font-mono)' }}>
+            <div className="hist-diff">
               {rows.map((row, i) =>
                 row.op === 'skip' ? (
-                  <div key={i} className="px-3 italic" style={{ color: 'var(--ink-faint)', background: 'var(--wash)' }}>
+                  <div key={i} className="hist-skip">
                     {row.count} unchanged line{row.count === 1 ? '' : 's'}
                   </div>
                 ) : (
-                  <div
-                    key={i}
-                    data-op={row.op}
-                    className="whitespace-pre-wrap px-3"
-                    style={{
-                      background: row.op === 'add' ? '#e6f4ea' : row.op === 'del' ? '#fdecea' : undefined,
-                      color: row.op === 'del' ? '#8a1c1c' : undefined,
-                    }}
-                  >
-                    {row.op === 'add' ? '+ ' : row.op === 'del' ? '- ' : '  '}
-                    {row.text || ' '}
+                  <div key={i} data-op={row.op} className="hist-line">
+                    <span className="hist-sign" aria-hidden="true">{row.op === 'add' ? '+' : row.op === 'del' ? '−' : ''}</span>
+                    <span className="hist-text">
+                      {row.op !== 'eq' && <span className="sr-only">{row.op === 'add' ? 'Restored: ' : 'Removed: '}</span>}
+                      {row.op === 'eq' ? (
+                        row.text || ' '
+                      ) : (
+                        <Words segs={words[i] ?? [{ op: row.op === 'add' ? 'ins' : 'del', text: row.text || ' ' }]} />
+                      )}
+                    </span>
                   </div>
                 ),
               )}
-            </pre>
+            </div>
           )}
         </section>
       )}
@@ -136,28 +220,28 @@ function Preview({ docId, detail, title }: { docId: DocId; detail: VersionDetail
       live = false;
     };
   }, [docId, detail, title]);
-  if (error) return <p className="text-sm" style={{ color: 'var(--danger)' }}>Could not draw the preview: {error}</p>;
-  if (html === null) return <p className="text-sm" style={{ color: 'var(--ink-faint)' }}>Drawing the preview...</p>;
+  if (error) return <p className="t-body" style={{ margin: 0, color: 'var(--t-danger)' }}>Could not draw the preview: {error}</p>;
+  if (html === null) return <p className="t-meta" role="status" style={{ margin: 0 }}>Drawing the preview...</p>;
   // No allow-scripts, no same-origin: the version's HTML can do nothing but render.
-  return <iframe title="Version preview" sandbox="" srcDoc={html} className="h-[70vh] w-full rounded-md border bg-white" style={{ borderColor: 'var(--line)' }} />;
+  return <iframe title="Version preview" sandbox="" srcDoc={html} className="hist-preview" />;
 }
 
 function Tab({ active, onClick, children }: { active: boolean; onClick(): void; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={onClick}
-      className="border-b-2 px-1 pb-1.5 text-sm font-medium"
-      style={{ borderColor: active ? 'var(--accent)' : 'transparent', color: active ? 'var(--ink)' : 'var(--ink-faint)' }}
-    >
+    <button type="button" role="tab" aria-selected={active} onClick={onClick} className="hist-tab">
       {children}
     </button>
   );
 }
 
-export function HistoryDrawer({ docId, title, onClose: close, settle, restore: runRestore, onRestored }: HistoryDrawerProps) {
+/** Where focus goes back to on close: the History button that opened the drawer. */
+function findOpener(): HTMLElement | null {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && active !== document.body) return active;
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.trim() === 'History') ?? null;
+}
+
+export function HistoryDrawer({ docId, title, onClose: close, settle, restore: runRestore, onRestored, hasUnsavedChanges }: HistoryDrawerProps) {
   const toast = useToast();
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
@@ -166,16 +250,52 @@ export function HistoryDrawer({ docId, title, onClose: close, settle, restore: r
   const [detailError, setDetailError] = useState<string | null>(null);
   const [tab, setTab] = useState<'changes' | 'preview'>('changes');
   const [busy, setBusy] = useState<'save' | 'restore' | null>(null);
+  const [open, setOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const keepEditing = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const closing = useRef(false);
+  const closeTimer = useRef<number | undefined>(undefined);
   // The parent's settle changes identity with its session; the drawer wants the latest, once.
   const settleRef = useRef(settle);
   settleRef.current = settle;
+  const unsavedRef = useRef(hasUnsavedChanges);
+  unsavedRef.current = hasUnsavedChanges;
   // A restore in flight must finish where it started: no Escape, backdrop or Close meanwhile.
   const busyRef = useRef(busy);
   busyRef.current = busy;
+
+  // Slide in: the first paint is the closed state, then `open` flips and the transition runs.
+  useLayoutEffect(() => {
+    opener.current = findOpener();
+    void root.current?.getBoundingClientRect();
+    setOpen(true);
+  }, []);
+
+  // Slide out (a transition, so closing part-way through opening reverses it), then tell the parent.
+  // Nothing waits on the animation but this call: reduced motion closes at once.
   const onClose = useCallback(() => {
-    if (busyRef.current !== 'restore') close();
+    if (busyRef.current === 'restore' || closing.current) return;
+    closing.current = true;
+    if (prefersReducedMotion()) {
+      close();
+      return;
+    }
+    setOpen(false);
+    closeTimer.current = window.setTimeout(close, CLOSE_MS);
   }, [close]);
+
+  // Focus goes back to the History button however the drawer goes away (Escape, Close, backdrop, restore).
+  useEffect(
+    () => () => {
+      window.clearTimeout(closeTimer.current);
+      const back = opener.current;
+      if (back?.isConnected && !back.hasAttribute('disabled')) back.focus({ preventScroll: true });
+    },
+    [],
+  );
 
   const refresh = useCallback(async (select?: string) => {
     try {
@@ -194,7 +314,7 @@ export function HistoryDrawer({ docId, title, onClose: close, settle, restore: r
   }, [refresh]);
 
   useEffect(() => {
-    panel.current?.focus();
+    panel.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -203,6 +323,7 @@ export function HistoryDrawer({ docId, title, onClose: close, settle, restore: r
   }, [onClose]);
 
   useEffect(() => {
+    setConfirming(false);
     if (!selected) return;
     let live = true;
     setDetail(null);
@@ -212,6 +333,27 @@ export function HistoryDrawer({ docId, title, onClose: close, settle, restore: r
       live = false;
     };
   }, [docId, selected]);
+
+  useEffect(() => {
+    if (confirming) keepEditing.current?.focus();
+  }, [confirming]);
+
+  // Tab stays inside the drawer: the document behind it is not reachable while it is open.
+  const trapTab = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'Tab' || !panel.current) return;
+    const items = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null);
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!first || !last) return;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || active === panel.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   const saveVersion = async () => {
     setBusy('save');
@@ -229,6 +371,7 @@ export function HistoryDrawer({ docId, title, onClose: close, settle, restore: r
 
   const restore = async () => {
     if (!detail) return;
+    setConfirming(false);
     setBusy('restore');
     busyRef.current = 'restore';
     try {
@@ -241,59 +384,93 @@ export function HistoryDrawer({ docId, title, onClose: close, settle, restore: r
     }
   };
 
+  // Unsaved edits get an inline question first; the restore itself saves them as a version.
+  const askOrRestore = () => {
+    if (unsavedRef.current) setConfirming(true);
+    else void restore();
+  };
+
+  // What the selected row says about its change: words, else images, else "same as now".
+  const summary = useMemo<ReactNode>(() => {
+    if (!detail || detail.version.id !== selected) return null;
+    if (detail.diff.truncated) return 'Too many changes to summarise.';
+    const segs = summarizeChange(detail.diff.lines);
+    if (segs) return <Words segs={segs} />;
+    const images = detail.imageChanges.length;
+    if (images > 0) return `Restoring changes the edits on ${images} image${images === 1 ? '' : 's'}.`;
+    return detail.version.manifestSha !== null ? 'Matches the current document.' : null;
+  }, [detail, selected]);
+
+  const stats = detail ? statsLine(detail.version) : '';
+
   return (
-    <div className="fixed inset-0 z-40 flex justify-end" style={{ background: 'rgb(0 0 0 / 25%)' }} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div ref={root} className="hist-root" data-open={open ? 'true' : 'false'}>
+      <div className="hist-veil" aria-hidden="true" onMouseDown={onClose} />
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label="Version history"
         tabIndex={-1}
-        className="flex h-full w-[min(1100px,94vw)] flex-col shadow-xl outline-none"
-        style={{ background: 'var(--paper)' }}
+        className="hist-panel"
+        onKeyDown={trapTab}
       >
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b px-4" style={{ borderColor: 'var(--line)' }}>
-          <h2 className="flex-1 text-sm font-semibold">Version history</h2>
-          <button type="button" onClick={() => void saveVersion()} disabled={busy !== null} className={button} style={{ borderColor: 'var(--line-strong)' }}>
+        <header className="hist-head">
+          <Icon name="clock" />
+          <h2>Version history</h2>
+          <button type="button" onClick={() => void saveVersion()} disabled={busy !== null} className="t-btn t-line">
+            <Icon name="plus" />
             {busy === 'save' ? 'Saving…' : 'Save version'}
           </button>
-          <button type="button" onClick={onClose} className={button} style={{ borderColor: 'var(--line-strong)' }}>Close</button>
+          <button type="button" onClick={onClose} className="t-btn t-icon" aria-label="Close">
+            <Icon name="close" />
+          </button>
         </header>
-        <div className="flex min-h-0 flex-1">
-          <nav className="w-80 shrink-0 overflow-y-auto border-r" style={{ borderColor: 'var(--line)' }}>
-            {listError && <p className="p-4 text-sm" style={{ color: 'var(--danger)' }}>Could not load versions: {listError}</p>}
-            {!versions && !listError && <p className="p-4 text-sm" style={{ color: 'var(--ink-faint)' }}>Loading...</p>}
-            {versions?.length === 0 && <p className="p-4 text-sm">No versions yet.</p>}
-            {versions && <Timeline versions={versions} selected={selected} onSelect={setSelected} />}
+        <div className="hist-body">
+          <nav className="hist-list">
+            {listError && <p className="hist-note t-body" style={{ color: 'var(--t-danger)' }}>Could not load versions: {listError}</p>}
+            {!versions && !listError && <p className="hist-note t-meta" role="status">Loading...</p>}
+            {versions?.length === 0 && <p className="hist-note t-body">No versions yet.</p>}
+            {versions && <Timeline versions={versions} selected={selected} summary={summary} onSelect={setSelected} />}
           </nav>
-          <section className="flex min-w-0 flex-1 flex-col overflow-y-auto p-5" aria-label="Selected version">
-            {detailError && <p className="text-sm" style={{ color: 'var(--danger)' }}>Could not load this version: {detailError}</p>}
-            {!detail && !detailError && selected && <p className="text-sm" style={{ color: 'var(--ink-faint)' }}>Loading...</p>}
+          <section className="hist-detail" aria-label="Selected version">
+            {detailError && <p className="t-body" style={{ margin: 0, color: 'var(--t-danger)' }}>Could not load this version: {detailError}</p>}
+            {!detail && !detailError && selected && <p className="t-meta" role="status" style={{ margin: 0 }}>Loading...</p>}
             {detail && (
               <>
-                <div className="mb-4 flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="text-base font-semibold">{versionTitle(detail.version)}</h3>
-                    <p className="text-xs" style={{ color: 'var(--ink-faint)' }}>
-                      {new Date(detail.version.createdAt).toLocaleString()}
-                      {statsLine(detail.version) ? ` · ${statsLine(detail.version)}` : ''}
+                <div className="hist-detail-head">
+                  <div>
+                    <h3>{versionTitle(detail.version)}</h3>
+                    <p className="hist-detail-meta">
+                      <time dateTime={detail.version.createdAt} title={new Date(detail.version.createdAt).toLocaleString()}>
+                        {formatWhen(detail.version.createdAt)}
+                      </time>
+                      <span className="hist-chip" data-kind={detail.version.kind}>{VERSION_SOURCE[detail.version.kind]}</span>
+                      {stats && <span>{stats}</span>}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void restore()}
-                    disabled={busy !== null}
-                    className="rounded-md px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-                    style={{ background: 'var(--accent)' }}
-                  >
+                  <button type="button" onClick={askOrRestore} disabled={busy !== null} className="t-btn t-soft">
+                    <Icon name="undo" />
                     {busy === 'restore' ? 'Restoring…' : 'Restore this version'}
                   </button>
                 </div>
-                <div role="tablist" className="mb-4 flex gap-4 border-b" style={{ borderColor: 'var(--line)' }}>
+                {confirming && (
+                  <div className="hist-caution t-rise" role="alert" data-restore-confirm>
+                    <Icon name="alert" />
+                    <div className="hist-caution-body">
+                      <p>You have unsaved changes. They will be saved as a version before restoring.</p>
+                      <div className="hist-caution-actions">
+                        <button type="button" onClick={() => void restore()} className="t-btn t-primary">Restore anyway</button>
+                        <button type="button" ref={keepEditing} onClick={onClose} className="t-btn t-line">Keep editing</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                <div role="tablist" className="hist-tabs">
                   <Tab active={tab === 'changes'} onClick={() => setTab('changes')}>Changes</Tab>
                   <Tab active={tab === 'preview'} onClick={() => setTab('preview')}>Preview</Tab>
                 </div>
-                {tab === 'changes' ? <Changes detail={detail} /> : <Preview docId={docId} detail={detail} title={title} />}
+                {tab === 'changes' ? <Changes docId={docId} detail={detail} /> : <Preview docId={docId} detail={detail} title={title} />}
               </>
             )}
           </section>
