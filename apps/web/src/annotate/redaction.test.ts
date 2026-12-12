@@ -128,7 +128,7 @@ describe('redaction suggestions in the editor store', () => {
     expect(redactionErrorMessage(new ApiError(503, 'ocr_unavailable', 'x'))).toMatch(/turned off/);
     expect(redactionErrorMessage(new ApiError(429, 'busy', 'x'))).toMatch(/busy/);
     expect(redactionErrorMessage(new Error('boom'))).toMatch(/Could not scan/);
-    expect(Object.keys(KIND_LABEL).sort()).toEqual(['card', 'email', 'iban', 'secret', 'tax_id']);
+    expect(Object.keys(KIND_LABEL).sort()).toEqual(['card', 'email', 'iban', 'phone', 'secret', 'tax_id']);
   });
 });
 

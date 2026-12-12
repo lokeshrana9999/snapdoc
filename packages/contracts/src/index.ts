@@ -472,7 +472,7 @@ export type ReplaceImageResponse = z.infer<typeof ReplaceImageResponseSchema>;
 // ---------------------------------------------------------------------------
 
 /** What a suggested redaction covers. The matched text itself never leaves the server. */
-export const RedactionKindSchema = z.enum(['email', 'iban', 'card', 'tax_id', 'secret']);
+export const RedactionKindSchema = z.enum(['email', 'iban', 'card', 'tax_id', 'secret', 'phone']);
 export type RedactionKind = z.infer<typeof RedactionKindSchema>;
 
 export const RedactionSuggestionSchema = z.object({

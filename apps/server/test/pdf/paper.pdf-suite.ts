@@ -12,6 +12,8 @@
  *
  * Run by `npm run test:paper`.
  */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ExportAcceptedSchema, ExportJobSchema, ExportMetaSchema, type ExportJob, type ExportMeta } from '@snapdoc/contracts';
@@ -159,6 +161,13 @@ describe.each([DOC1, DOC2, DOC3])('paper: %s', (docId) => {
   beforeAll(async () => {
     first = await exportDoc(docId);
     second = await exportDoc(docId);
+    if (sha(first.pdf) !== sha(second.pdf)) {
+      // Keep both renders for diagnosis (byte determinism is the claim under test).
+      const dir = path.join(import.meta.dirname, '..', 'out');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, `paper-mismatch-${docId}-a.pdf`), first.pdf);
+      writeFileSync(path.join(dir, `paper-mismatch-${docId}-b.pdf`), second.pdf);
+    }
     pages = await inspectPdf(first.pdf);
     const markdown = (await env.app.inject(`/api/docs/${docId}`)).json() as { markdown: string; title: string };
     title = markdown.title;

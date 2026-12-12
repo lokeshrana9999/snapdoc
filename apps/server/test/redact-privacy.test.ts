@@ -66,6 +66,15 @@ describe('extended patterns', () => {
     expect(kinds('aadhaar 1843 9517 6046')).toEqual([]);
   });
 
+  it('finds phone numbers written with a country code or in (555) form, and ignores bare digit runs', () => {
+    expect(kinds('Phone +91 98765 43210')).toEqual(['phone']);
+    expect(kinds('call +1 (415) 555-0132 today')).toEqual(['phone']);
+    expect(kinds('+44 20 7946 0958')).toEqual(['phone']);
+    expect(kinds('desk (212) 555-0199')).toEqual(['phone']);
+    expect(kinds('order 9876543210 shipped')).toEqual([]);
+    expect(kinds('+1 2')).toEqual([]);
+  });
+
   it('never lets an Aadhaar-shaped slice of a card number swallow the card', () => {
     for (const card of ['4111 1111 1111 1111', '4242 4242 4242 4242', '5500 0055 5555 5559', '3782 8224 6310 005']) {
       const l = line(`card ${card} exp`);
@@ -89,7 +98,6 @@ describe('extended patterns', () => {
       '2026-12-12T09:14:03.221Z request ok',
       'order 1104 2026 total',
       'tracking 1Z999AA10123456784',
-      'Phone +91 98765 43210',
       'build 2026-12-12 12-12-2026',
     ]) {
       expect(kinds(text), text).toEqual([]);
@@ -138,7 +146,7 @@ async function detect(fixture: PrivacyFixture, size: { width: number; height: nu
 
 describe.each([
   ['4K log screenshot', renderLogScreenshot, LOG_SIZE, 12],
-  ['tall checkout page', renderCheckoutPage, CHECKOUT_SIZE, 8],
+  ['tall checkout page', renderCheckoutPage, CHECKOUT_SIZE, 9],
 ] as const)('privacy fixture: %s', (_label, render, size, expected) => {
   const fixture = render();
   let run: ReturnType<typeof detect> | undefined;

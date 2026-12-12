@@ -191,6 +191,18 @@ export const PATTERNS: readonly Pattern[] = [
     },
     within: cardWithin,
   },
+  // Phone numbers, written the way people write them on screens: international with a leading +
+  // (country code, then 2-5 groups), or North American "(555) 123-4567". 8-15 digits in all (E.164).
+  // A bare digit run is never a phone here: invoice, order and tracking numbers look the same.
+  // After the card pattern, so a 13-19 digit card with a + never reads as a phone.
+  {
+    kind: 'phone',
+    re: /(?:\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,5}|\(\d{3}\) ?\d{3}[ .-]\d{4})(?!\d)/g,
+    check(m) {
+      const digits = m.replace(/\D/g, '');
+      return digits.length >= 8 && digits.length <= 15 ? true : 'reject';
+    },
+  },
   // After the card pattern, so a card's digits are never read as an Aadhaar number.
   // US social security number (area 000, 666 and 9xx are never issued).
   { kind: 'tax_id', re: /\b(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}\b/g },

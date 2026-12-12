@@ -256,7 +256,7 @@ export function renderCheckoutPage(): PrivacyFixture {
   // Contact and shipping.
   sheet.text('Contact', 120, 620, SANS, 40, ink);
   row('Email', 'ananya.d@northstarlabs.io', 700, { kind: 'email', text: 'ananya.d@northstarlabs.io' });
-  row('Phone', '+91 98765 43210', 780);
+  row('Phone', '+91 98765 43210', 780, { kind: 'phone', text: '+91 98765 43210' });
   row('Name', 'Ananya Deshmukh', 860);
   sheet.text('Shipping address', 120, 1080, SANS, 40, ink);
   row('Street', '14 Lakeview Road, Indiranagar', 1160);
@@ -291,8 +291,7 @@ export function renderCheckoutPage(): PrivacyFixture {
     lines: sheet.lines,
     sensitive: sheet.sensitive,
     decoys: ['INV-2026-1104', '1Z999AA10123456784', 'SKU-48213-BLK', '$4,714.10', '560038'],
-    // Phone numbers need a RedactionKind that the contract does not have yet.
-    gaps: ['+91 98765 43210'],
+    gaps: [],
   };
 }
 
