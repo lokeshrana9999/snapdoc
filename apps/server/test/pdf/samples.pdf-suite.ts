@@ -7,7 +7,7 @@ import { ImageInfoSchema } from '@snapdoc/contracts';
 import { parseMarkdown } from '@snapdoc/markdown';
 import { referencedPrintImages } from '@snapdoc/markdown/print';
 import { DOC1, DOC2, DOC3, makeEnv, sampleImage, sha, type TestEnv } from '../helpers.js';
-import { checkFigures, checkTextAndPagination, embeddedImages, inspectPdf } from './check.js';
+import { checkFigures, checkPageFooters, checkTextAndPagination, embeddedImages, inspectPdf, pdfOutline } from './check.js';
 
 const OUT = new URL('../out/', import.meta.url);
 let env: TestEnv;
@@ -41,6 +41,12 @@ async function verify(id: string, bytes: Buffer, resize?: { name: string; width:
   expect(pages[0]?.text.trim()).toBeTruthy();
   const figures = checkFigures(pages, expected);
   checkTextAndPagination(parseMarkdown(markdown), pages, figures);
+  checkPageFooters(pages);
+  // Bookmarks: one per heading, nested by level, titled with the heading's text.
+  const outline = await pdfOutline(bytes);
+  const headings = [...markdown.matchAll(/^(#{1,6}) +(.+?) *$/gm)].map((m) => m[2]!.replace(/[*_`]/g, ''));
+  expect(outline.map((line) => line.replace(/^\d+:/, ''))).toEqual(headings);
+  expect(outline[0]).toMatch(/^0:/);
   return pages.length;
 }
 

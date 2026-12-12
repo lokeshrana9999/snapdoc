@@ -1,0 +1,64 @@
+/**
+ * The slash menu's rows. Each row is one entry here: a label, search words, and what it does to
+ * the block the `/query` sits in (the `/query` text itself is removed first).
+ */
+import type { ChainedCommands, Editor } from '@tiptap/core';
+
+export interface SlashContext {
+  /** Opens the image picker; chosen files upload and insert at the caret. */
+  pickImage(): void;
+}
+
+export interface SlashCommand {
+  id: string;
+  label: string;
+  hint: string;
+  /** Short glyph shown in the row's icon box. */
+  glyph: string;
+  keywords: string[];
+  apply(chain: ChainedCommands, ctx: SlashContext): ChainedCommands;
+  /** Runs after the chain (for things outside the document, like a file picker). */
+  after?(ctx: SlashContext): void;
+}
+
+export const slashCommands: SlashCommand[] = [
+  { id: 'text', label: 'Text', hint: 'Plain paragraph', glyph: 'T', keywords: ['paragraph', 'plain', 'p'], apply: (c) => c.setParagraph() },
+  { id: 'h1', label: 'Heading 1', hint: 'Big section title', glyph: 'H1', keywords: ['title', 'h1', '#'], apply: (c) => c.setHeading({ level: 1 }) },
+  { id: 'h2', label: 'Heading 2', hint: 'Section', glyph: 'H2', keywords: ['subtitle', 'h2', '##'], apply: (c) => c.setHeading({ level: 2 }) },
+  { id: 'h3', label: 'Heading 3', hint: 'Subsection', glyph: 'H3', keywords: ['h3', '###'], apply: (c) => c.setHeading({ level: 3 }) },
+  { id: 'bullet', label: 'Bulleted list', hint: 'Simple list', glyph: '•', keywords: ['ul', 'unordered', 'bullet', 'list'], apply: (c) => c.toggleBulletList() },
+  { id: 'ordered', label: 'Numbered list', hint: 'Steps in order', glyph: '1.', keywords: ['ol', 'ordered', 'steps', 'list'], apply: (c) => c.toggleOrderedList() },
+  { id: 'task', label: 'Task list', hint: 'Checkboxes', glyph: '☑', keywords: ['todo', 'checkbox', 'check', 'list'], apply: (c) => c.toggleTaskList() },
+  { id: 'quote', label: 'Quote', hint: 'Blockquote', glyph: '❝', keywords: ['blockquote', 'callout'], apply: (c) => c.toggleBlockquote() },
+  { id: 'code', label: 'Code block', hint: 'Fenced code', glyph: '</>', keywords: ['code', 'fence', 'snippet', 'pre'], apply: (c) => c.setCodeBlock() },
+  { id: 'table', label: 'Table', hint: '3 × 3 with header', glyph: '▦', keywords: ['grid', 'table'], apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
+  { id: 'divider', label: 'Divider', hint: 'Horizontal rule', glyph: '—', keywords: ['hr', 'rule', 'line', 'separator'], apply: (c) => c.setHorizontalRule() },
+  { id: 'image', label: 'Image', hint: 'Upload a screenshot', glyph: '▣', keywords: ['picture', 'screenshot', 'photo', 'img'], apply: (c) => c, after: (ctx) => ctx.pickImage() },
+];
+
+/**
+ * Rows matching `query`, best first: label prefix, then a word of the label or a keyword with
+ * that prefix, then anywhere in the label. Case-insensitive; an empty query lists everything.
+ */
+export function filterCommands(query: string, commands: SlashCommand[] = slashCommands): SlashCommand[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return commands;
+  const rank = (c: SlashCommand): number => {
+    const label = c.label.toLowerCase();
+    if (label.startsWith(q)) return 0;
+    if (label.split(/\s+/).some((w) => w.startsWith(q)) || c.keywords.some((k) => k.startsWith(q))) return 1;
+    if (label.includes(q)) return 2;
+    return -1;
+  };
+  return commands
+    .map((c, i) => ({ c, i, r: rank(c) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.c);
+}
+
+/** Remove the `/query` text in `[from, to)` and apply the command to the block it was in. */
+export function runSlashCommand(editor: Editor, command: SlashCommand, range: { from: number; to: number }, ctx: SlashContext): void {
+  command.apply(editor.chain().focus().deleteRange(range), ctx).run();
+  command.after?.(ctx);
+}

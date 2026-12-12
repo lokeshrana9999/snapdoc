@@ -1,5 +1,11 @@
 export const PRINT_CSS = `
-@page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+@page {
+  size: A4; margin: 18mm 16mm 20mm 16mm;
+  @bottom-center {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 8pt/1 Inter, sans-serif; color: #8a90a0; vertical-align: middle;
+  }
+}
 html { font: 10.5pt/1.5 Inter, sans-serif; color: #182130; }
 body { margin: 0; overflow-wrap: anywhere; }
 h1, h2, h3, h4, h5, h6 { break-after: avoid; line-height: 1.2; }

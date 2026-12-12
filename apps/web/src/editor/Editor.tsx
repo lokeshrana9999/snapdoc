@@ -11,8 +11,12 @@ import { useAiReview } from './ai/useAiReview';
 import { EditorEnvContext, type EditorEnv } from './EditorContext';
 import { createEmitter, type Emitter } from './emitter';
 import { editorExtensions } from './extensions';
-import { imageFilesOf, skippedFilesMessage, uploadAndInsert } from './imageInsert';
+import { ACCEPTED_IMAGE_TYPES, imageFilesOf, skippedFilesMessage, uploadAndInsert } from './imageInsert';
 import { safeOpenHref } from './link';
+import { Outline } from './outline/Outline';
+import type { SlashContext } from './slash/commands';
+import { SlashCommands } from './slash/extension';
+import { SlashMenu } from './slash/SlashMenu';
 import type { PendingEdits } from './useDocSession';
 import { Toolbar } from './Toolbar';
 import './editor.css';
@@ -49,8 +53,24 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
   const insertRef = useRef(insertImages);
   insertRef.current = insertImages;
 
+  // The slash menu's Image row: a one-off file input, so no element has to live in the page.
+  const slashCtx = useMemo<SlashContext>(() => ({
+    pickImage: () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = ACCEPTED_IMAGE_TYPES;
+      input.multiple = true;
+      input.addEventListener('change', () => {
+        const files = imageFilesOf(input.files);
+        if (files.length) insertRef.current(files);
+      });
+      input.click();
+    },
+  }), []);
+  const [extensions] = useState(() => [...editorExtensions, SlashCommands.configure(slashCtx)]);
+
   const editor = useEditor({
-    extensions: editorExtensions,
+    extensions,
     content: initialContent,
     editorProps: {
       attributes: { class: 'snap-prose', 'aria-label': 'Document' },
@@ -136,12 +156,16 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
           {editor && <Toolbar editor={editor} onPickImages={(files) => insertImages(files)} ai={aiToolbar} />}
         </div>
       </div>
-      <div ref={scrollRef} onKeyDownCapture={onEscape} className="relative min-h-0 flex-1 overflow-y-auto" style={{ background: 'var(--paper)' }}>
-        <div className="mx-auto w-full max-w-[760px] px-8 pb-40 pt-12">
-          <EditorContent editor={editor} />
+      <div className="flex min-h-0 flex-1">
+        <div ref={scrollRef} onKeyDownCapture={onEscape} className="relative min-h-0 flex-1 overflow-y-auto" style={{ background: 'var(--paper)' }}>
+          <div className="mx-auto w-full max-w-[760px] px-8 pb-40 pt-12">
+            <EditorContent editor={editor} />
+          </div>
+          <AiCard editor={editor} review={review} scrollRef={scrollRef} />
         </div>
-        <AiCard editor={editor} review={review} scrollRef={scrollRef} />
+        {editor && <Outline editor={editor} scrollRef={scrollRef} />}
       </div>
+      {editor && <SlashMenu editor={editor} ctx={slashCtx} />}
     </EditorEnvContext.Provider>
   );
 }
