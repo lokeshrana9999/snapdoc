@@ -1,21 +1,38 @@
 @import 'tailwindcss';
 
-/* Design tokens. Everything in the shell and the prose reads from these. */
+/*
+ * Design tokens. Everything in the shell and the prose reads from these.
+ * Colours and radii read from the computed styles of https://www.trupeer.ai on 2026-12-12
+ * (Playwright, read-only): warm near-black ink rgb(28,26,22), body copy rgb(89,85,78), muted
+ * rgb(138,133,126), cream surfaces #fbf5ef / #fffbf2, the sage primary button #4c5d44 with its
+ * pale green #dae9c4 / #e3efd2, rules rgb(237,237,237) and rgb(194,189,180), radii 6 / 8 / 12 px.
+ * Type: the site sets display text in Kalice (a licensed serif) and buttons in Inter; snapdoc keeps
+ * Inter everywhere (bundled, and the PDF's font) and uses a system serif for the document title only.
+ */
 :root {
   --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-display: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
 
-  --ink: #1b1d21;
-  --ink-soft: #4a4f57;
-  --ink-faint: #8a9099;
+  --ink: #1c1a16;
+  --ink-soft: #59554e;
+  --ink-faint: #8a857e;
   --paper: #ffffff;
-  --canvas: #fafaf9;
-  --line: #e7e7e4;
-  --line-strong: #d6d6d2;
-  --wash: #f3f3f1;
-  --accent: #3b5bdb;
-  --accent-soft: #eef1fd;
-  --danger: #c92a2a;
+  --canvas: #fbf5ef;
+  --cream: #fffbf2;
+  --line: #ecebe8;
+  --line-strong: #c2bdb4;
+  --wash: #f4f1ed;
+  --accent: #4c5d44;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3efd2;
+  --accent-pale: #dae9c4;
+  --danger: #b03a32;
+
+  --r-sm: 6px;
+  --r: 8px;
+  --r-lg: 12px;
+  --shadow-pop: 0 1px 2px rgb(28 26 22 / 0.06), 0 8px 24px rgb(28 26 22 / 0.12);
 
   font-family: var(--font-sans);
   color: var(--ink);
@@ -45,7 +62,40 @@ button {
 }
 
 ::selection {
-  background: #cfd9ff;
+  background: var(--accent-pale);
+}
+
+/* A floating panel (slash menu, popovers). */
+.snap-pop {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-pop);
+  animation: snap-rise 0.12s ease-out;
+}
+
+.snap-kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.35em;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  text-align: center;
+  color: var(--ink-soft);
+  background: var(--paper);
+}
+
+/* Primary action: the site's sage button. */
+.snap-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.snap-primary:hover:not(:disabled) {
+  background: #3f4e38;
 }
 
 @keyframes snap-spin {

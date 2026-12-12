@@ -10,12 +10,12 @@ export interface SidebarProps {
 /** Document list. Plain links: the hash route does the navigation. */
 export function Sidebar({ docs, error, activeId, onRetry }: SidebarProps) {
   return (
-    <nav aria-label="Documents" className="flex h-full w-64 shrink-0 flex-col border-r" style={{ borderColor: 'var(--line)', background: '#f6f6f4' }}>
+    <nav aria-label="Documents" className="flex h-full w-64 shrink-0 flex-col border-r" style={{ borderColor: 'var(--line)', background: 'var(--canvas)' }}>
       <div className="flex h-12 items-center gap-2 px-5">
-        <span className="grid h-6 w-6 place-content-center rounded-md text-[13px] font-bold text-white" style={{ background: 'var(--ink)' }} aria-hidden>
+        <span className="grid h-6 w-6 place-content-center rounded-md text-[13px] font-bold" style={{ background: 'var(--accent)', color: 'var(--accent-ink)' }} aria-hidden>
           s
         </span>
-        <span className="text-[15px] font-semibold tracking-tight">snapdoc</span>
+        <span className="text-[18px] tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>snapdoc</span>
       </div>
       <p className="px-5 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--ink-faint)' }}>
         Documents
@@ -37,8 +37,10 @@ export function Sidebar({ docs, error, activeId, onRetry }: SidebarProps) {
               <a
                 href={`#/doc/${doc.id}`}
                 aria-current={active ? 'page' : undefined}
-                className="block rounded-md px-3 py-2 text-sm leading-snug transition-colors hover:bg-black/5"
-                style={active ? { background: '#ecece8', fontWeight: 600 } : { color: 'var(--ink-soft)' }}
+                className="block rounded-md border px-3 py-2 text-sm leading-snug transition-colors hover:bg-black/5"
+                style={active
+                  ? { background: 'var(--paper)', borderColor: 'var(--line)', fontWeight: 600, boxShadow: '0 1px 2px rgb(28 26 22 / 0.05)' }
+                  : { color: 'var(--ink-soft)', borderColor: 'transparent' }}
               >
                 {doc.title}
               </a>

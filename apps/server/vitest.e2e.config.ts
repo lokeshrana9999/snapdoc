@@ -16,6 +16,6 @@ export default defineConfig({
   test: {
     ...E2E_TEST,
     include: ['test/e2e/*.e2e-suite.ts'],
-    exclude: ['test/e2e/history.e2e-suite.ts', 'test/e2e/redact.e2e-suite.ts', '**/node_modules/**'],
+    exclude: ['test/e2e/history.e2e-suite.ts', 'test/e2e/redact.e2e-suite.ts', 'test/e2e/demo.e2e-suite.ts', '**/node_modules/**'],
   },
 });

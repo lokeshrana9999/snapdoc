@@ -5,7 +5,7 @@ import { toPrintHtml } from '@snapdoc/markdown/print';
 import { verifiedBytes, type BrowserStatus, type RenderImage, type RenderInput, type RenderedPdf, type Renderer } from '../ports.js';
 import type { flatten } from '../pdf/composite.js';
 import { printFonts } from '../pdf/fonts.js';
-import { postprocessPdf } from '../pdf/postprocess.js';
+import { postprocessPdf, retitleOutline } from '../pdf/postprocess.js';
 import { deriveTitle } from '../title.js';
 
 const ORIGIN = 'https://print.snapdoc.invalid';
@@ -136,19 +136,21 @@ async function print(context: BrowserContext, input: RenderInput, signal: AbortS
   await routeAssets(page, images, signal);
   await page.emulateMedia({ media: 'print' });
   await page.setContent(html);
-  await page.evaluate(async () => {
+  // Returns the headings' text in document order: the bookmarks' titles (see retitleOutline).
+  const headings = await page.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all(Array.from(document.images, async (image) => {
       await image.decode();
       image.style.maxWidth = `min(100%, ${image.naturalWidth}px)`;
     }));
+    return Array.from(document.querySelectorAll('h1, h2, h3, h4, h5, h6'), (h) => (h.textContent ?? '').replace(/\s+/g, ' ').trim());
   });
   const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true, tagged: true, outline: true });
   // Skia writes the page tree after the page objects, with the total in /Count.
   const trees = pdf.toString('latin1').matchAll(/^\d+ 0 obj\r?\n<<\/Type \/Pages\s+\/Count (\d+)\b/gm);
   const pages = Number([...trees].at(-1)?.[1]);
   if (!pages) throw new Error('No pages in Chromium PDF');
-  return { bytes: postprocessPdf(pdf, input.createdAt), pages };
+  return { bytes: retitleOutline(postprocessPdf(pdf, input.createdAt), headings), pages };
 }
 
 /** The browser process id, from CDP (Playwright's Browser does not expose it); null if unavailable. */
@@ -172,7 +174,7 @@ export interface PlaywrightRendererOptions {
 }
 
 /** Bump when the print HTML, CSS or PDF post-step changes output bytes. */
-const PRINT_PIPELINE_VERSION = 1;
+const PRINT_PIPELINE_VERSION = 2;
 const PLAYWRIGHT_VERSION = (createRequire(import.meta.url)('playwright/package.json') as { version: string }).version;
 /** Part of every export cache key: a new engine or pipeline never serves an old PDF. */
 export const PLAYWRIGHT_RENDERER_VERSION = `playwright-${PLAYWRIGHT_VERSION}+print-${PRINT_PIPELINE_VERSION}`;

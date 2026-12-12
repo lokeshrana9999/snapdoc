@@ -44,9 +44,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className="pointer-events-auto flex max-w-md items-start gap-3 rounded-lg border px-4 py-2.5 text-sm shadow-lg"
             style={{
               animation: 'snap-rise 0.18s ease-out',
-              background: t.tone === 'error' ? '#fff5f5' : '#1b1d21',
+              background: t.tone === 'error' ? '#fff5f5' : '#1c1a16',
               color: t.tone === 'error' ? 'var(--danger)' : '#fff',
-              borderColor: t.tone === 'error' ? '#ffc9c9' : '#1b1d21',
+              borderColor: t.tone === 'error' ? '#ffc9c9' : '#1c1a16',
             }}
           >
             <span className="flex-1 leading-snug">{t.message}</span>

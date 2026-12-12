@@ -2,7 +2,7 @@
 
 A markdown and screenshot editor with PDF export: write documents in a single-surface markdown editor, annotate and redact screenshots non-destructively, and export crisp, deterministic PDFs.
 
-Status: phases 0-6 done (scaffold and spikes, markdown editor, screenshot editor, PDF export, export queue, inline AI, version history, smart redaction and extra tools).
+Status: phases 0-7 done (scaffold and spikes, markdown editor, screenshot editor, PDF export, export queue, inline AI, version history, smart redaction and extra tools, editor craft and the Trupeer look).
 
 ## Start
 
@@ -16,6 +16,14 @@ npm start
 Open http://127.0.0.1:3000. On first boot the three sample documents in `assignment/samples/` are copied into `data/` (gitignored); everything you write is stored there: markdown files on disk, edit layers and versions in SQLite (`data/app.db`). Delete `data/` to start over.
 
 Development with hot reload: `npm run dev` (Vite on http://localhost:5173, API on 3000).
+
+## Writing
+
+Markdown shortcuts work as you type (`## ` for a heading, `- ` for a list, `1. `, `[ ] `, `> `, three backticks). Type **/** at the start of a line (or after a space) for the block menu: Text, Heading 1-3, Bulleted, Numbered and Task list, Quote, Code block, Table, Divider, Image. Keep typing to filter (`/tab`, `/todo`, `/hr`), arrows to move, Enter or Tab to insert, Esc to close. The **On this page** outline on the right lists the document's headings; click one to jump there, and the section you are reading is highlighted as you scroll (hidden on windows narrower than 1024 px).
+
+Exported PDFs carry a bookmark per heading (nested by level, titled with the heading's exact text) and a "Page X of Y" footer on every page.
+
+The colours and radii follow trupeer.ai (read from the live site's computed styles; see the comment at the top of `apps/web/src/index.css`): warm near-black ink, cream surfaces, the sage primary button.
 
 ## Version history
 
@@ -84,6 +92,7 @@ The ordinary `npm install && npm start` path is unchanged. `npm run verify` forc
 | `npm run test:server` | save protocol (revisions, conflicts, no-op saves), seed, uploads, edit layers, path safety, version history (dedupe, diff, restore and undo, rollback on a failed write) |
 | `npm run test:history` | in a browser: edit text and blur an image, change both, restore the earlier version (both come back), Undo (later state back), reload; needs `npm run build` first |
 | `npm run test:redact` | in a browser with real OCR: Suggest redactions on sample 03 covers the IBAN, PAN and ERP key, Blur all saves them as one undo step; N and S place auto-numbered steps and a spotlight; needs `npm run build` first |
+| `npm run test:demo` | in a browser: the 2-minute demo script end to end on sample 03 (headings and a list as you type, a table from the slash menu, the outline, a pasted screenshot, Suggest redactions with real OCR, steps, arrow, crop, undo/redo, reload, reset crop, move a callout, export while typing, PDF bookmarks and footers, history restore and Undo); needs `npm run build` first |
 | `npm run test:extend` | a scratch copy of the annotate package gains a tool from one file plus one index line, and registry, hotkey, toolbar order, presets and `compose()` all pick it up |
 | `npm test` | all workspaces |
 

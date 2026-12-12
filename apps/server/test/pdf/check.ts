@@ -30,9 +30,39 @@ export interface TextRun {
 
 export interface Page {
   number: number;
+  /** Body text only: the footer in the bottom margin is in `footer`. */
   text: string;
   runs: TextRun[];
   figures: Figure[];
+  /** Text drawn in the bottom page margin (the "Page X of Y" line). */
+  footer?: string;
+}
+
+/** A4 is 297 mm tall and the bottom margin is 20 mm: a baseline below this is margin text. */
+const BODY_BOTTOM_MM = 278;
+
+/** PDF bookmarks as `depth:title` lines, in document order. */
+export async function pdfOutline(bytes: Buffer): Promise<string[]> {
+  const task = getDocument({ data: Uint8Array.from(bytes), isOffscreenCanvasSupported: false });
+  try {
+    const doc = await task.promise;
+    const out: string[] = [];
+    const walk = (items: { title: string; items: unknown[] }[] | null, depth: number) => {
+      for (const item of items ?? []) {
+        out.push(`${depth}:${item.title}`);
+        walk(item.items as typeof items, depth + 1);
+      }
+    };
+    walk(await doc.getOutline(), 0);
+    return out;
+  } finally {
+    await task.destroy();
+  }
+}
+
+/** Every page carries "Page N of TOTAL" in its footer. */
+export function checkPageFooters(pages: Page[]): void {
+  expect(pages.map((p) => p.footer?.replace(/\s+/g, ' ').trim())).toEqual(pages.map((p) => `Page ${p.number} of ${pages.length}`));
 }
 
 // The PDF transform operator prepends the supplied matrix to the current transform.
@@ -71,7 +101,10 @@ export async function inspectPdf(bytes: Buffer, rasterFirstPage = false): Promis
         top: (viewport.height - y1!) / PT_PER_MM,
         bottom: (viewport.height - y0!) / PT_PER_MM,
       });
-      const content = await page.getTextContent();
+      const all = (await page.getTextContent()).items;
+      const inMargin = (item: (typeof all)[number]) => 'str' in item && (viewport.height - item.transform[5]) / PT_PER_MM > BODY_BOTTOM_MM;
+      const content = { items: all.filter((item) => !inMargin(item)) };
+      const footer = all.filter(inMargin).map((item) => 'str' in item ? item.str : '').join('');
       const text = content.items.map((item) => 'str' in item ? item.str : '').join('');
       const runs = content.items.flatMap((item): TextRun[] => 'str' in item && item.str.trim()
         ? [{ str: item.str, baseline: (viewport.height - item.transform[5]) / PT_PER_MM, size: item.height / PT_PER_MM }]
@@ -113,7 +146,7 @@ export async function inspectPdf(bytes: Buffer, rasterFirstPage = false): Promis
         await page.render({ viewport, canvas: null, canvasContext: ctx as unknown as CanvasRenderingContext2D }).promise;
         expect(ctx.getImageData(60, 45, 470, 740).data.some((channel) => channel < 240)).toBe(true);
       }
-      pages.push({ number, text, runs, figures });
+      pages.push({ number, text, runs, figures, footer });
       page.cleanup();
     }
     return pages;

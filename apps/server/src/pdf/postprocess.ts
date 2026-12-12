@@ -113,6 +113,8 @@ function isName(value: Value | undefined, name: string): boolean {
 }
 
 interface PdfObject {
+  /** Offset of `N G obj`. */
+  offset: number;
   value: Value;
   /** Offset just after the object's first value. */
   end: number;
@@ -162,7 +164,7 @@ function objectTable(source: string) {
     const value = reader.read();
     if (!value || reader.pos > limit) return undefined;
     reader.peek();
-    const found = { value, end: Math.min(reader.pos, limit), limit };
+    const found = { offset, value, end: Math.min(reader.pos, limit), limit };
     objects.set(ref.value, found);
     return found;
   }
@@ -187,7 +189,82 @@ function objectTable(source: string) {
     return { dict: found.value, start, end };
   }
 
-  return { trailer, resolve, stream };
+  return { trailer, resolve, stream, object, xref };
+}
+
+/** A PDF text string: UTF-16BE with a byte-order mark, hex-encoded (no escaping to get wrong). */
+function pdfTextString(text: string): string {
+  let hex = 'FEFF';
+  for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0');
+  return `<${hex}>`;
+}
+
+/**
+ * Give the bookmarks the headings' own text. Chromium titles each bookmark from the heading's
+ * painted lines: a heading that wraps loses the space at the wrap ("Redaction Checklist" becomes
+ * "RedactionChecklist") and one whose box is fragmented can be titled twice over. `titles` are the
+ * headings in document order, which is the outline's depth-first order.
+ *
+ * Applied as an incremental update (rewritten outline items, an xref section for them and a
+ * trailer with /Prev), so no byte of Chromium's file moves and the in-place patches stay valid.
+ * Run it after `postprocessPdf`. If the outline does not have exactly one item per title, the PDF
+ * is returned unchanged.
+ */
+export function retitleOutline(bytes: Buffer, titles: string[]): Buffer {
+  const source = bytes.toString('latin1');
+  const table = objectTable(source);
+  if (!table) return bytes;
+  const catalog = table.resolve(get(table.trailer, 'Root'));
+  const outlines = table.resolve(get(catalog, 'Outlines'));
+  const items: { ref: string; object: PdfObject }[] = [];
+  const seen = new Set<string>();
+  const walk = (first: Value | undefined): boolean => {
+    for (let ref = first; ref; ) {
+      if (ref.kind !== 'ref' || seen.has(ref.value)) return false;
+      seen.add(ref.value);
+      const object = table.object(ref);
+      if (!object || object.value.kind !== 'dict') return false;
+      items.push({ ref: ref.value, object });
+      if (!walk(get(object.value, 'First'))) return false;
+      ref = get(object.value, 'Next');
+    }
+    return true;
+  };
+  if (!walk(get(outlines, 'First')) || items.length === 0 || items.length !== titles.length) return bytes;
+
+  const rewritten: { number: number; generation: number; text: string }[] = [];
+  for (const [index, { ref, object }] of items.entries()) {
+    const key = source.indexOf('/Title', object.offset);
+    if (key < 0 || key >= object.end) return bytes;
+    const reader = new Reader(source, key + '/Title'.length);
+    reader.peek();
+    const start = reader.pos;
+    if (!reader.read() || reader.pos > object.end) return bytes;
+    const [number, generation] = ref.split(' ').map(Number) as [number, number];
+    const body = source.slice(object.offset, start) + pdfTextString(titles[index]!) + source.slice(reader.pos, object.end);
+    rewritten.push({ number, generation, text: `${body.trimEnd()}\nendobj\n` });
+  }
+
+  const trailerAt = source.lastIndexOf('trailer', source.lastIndexOf('startxref'));
+  const trailerDict = new Reader(source, trailerAt + 'trailer'.length);
+  trailerDict.peek();
+  const dictStart = trailerDict.pos;
+  if (trailerAt < 0 || trailerDict.read()?.kind !== 'dict') return bytes;
+  const dict = source.slice(dictStart, trailerDict.pos).replace(/\/Prev\s+\d+/, '').replace(/>>\s*$/, ` /Prev ${table.xref} >>`);
+
+  let tail = source.endsWith('\n') ? '' : '\n';
+  const offsets: number[] = [];
+  for (const object of rewritten) {
+    offsets.push(source.length + tail.length);
+    tail += object.text;
+  }
+  const xrefAt = source.length + tail.length;
+  tail += 'xref\n';
+  rewritten.forEach((object, i) => {
+    tail += `${object.number} 1\n${String(offsets[i]).padStart(10, '0')} ${String(object.generation).padStart(5, '0')} n\r\n`;
+  });
+  tail += `trailer\n${dict}\nstartxref\n${xrefAt}\n%%EOF\n`;
+  return Buffer.concat([bytes, Buffer.from(tail, 'latin1')]);
 }
 
 /** Same-width XMP dates only; any other format or width is left alone. */
