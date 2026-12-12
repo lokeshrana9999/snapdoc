@@ -1,0 +1,299 @@
+/*
+ * Flow canvas (FlowCanvas.tsx). Calm and quiet: design-system tokens only (Action #086C5E,
+ * Proposal #6551BF for the selected node and the focus ring, Caution #946120, Rule #DFE6E3, Ink
+ * #202F32, Quiet #637373). Decoration animates transforms and opacity only; geometry writes are
+ * limited to the active drag (see FlowCanvas.tsx). Nothing here is loaded for print.
+ */
+.flow-canvas {
+  --flow-action: #086c5e;
+  --flow-action-tint: #e6f4ef;
+  --flow-proposal: #6551bf;
+  --flow-proposal-tint: #f2efff;
+  --flow-caution: #946120;
+  --flow-caution-tint: #fff9ef;
+  --flow-rule: #dfe6e3;
+  --flow-ink: #202f32;
+  --flow-quiet: #637373;
+  --flow-danger: #b03a32;
+  position: relative;
+  display: block;
+  font-family: var(--font-sans, Inter, system-ui, sans-serif);
+}
+
+/* ---- Focus: one 2 px violet ring, 3 px offset, on every HTML control ---- */
+.flow-canvas .flow-focus:focus-visible {
+  outline: 2px solid var(--flow-proposal);
+  outline-offset: 3px;
+}
+
+/* ---- Tools ---- */
+.flow-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 0.6rem;
+}
+.flow-tool,
+.flow-btn {
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--flow-rule);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--flow-ink);
+  font: 500 13px/1 var(--font-sans, Inter, system-ui, sans-serif);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 110ms cubic-bezier(0.2, 0.75, 0.22, 1);
+}
+.flow-tool:hover:not(:disabled),
+.flow-btn:hover:not(:disabled) {
+  border-color: var(--flow-quiet);
+}
+.flow-tool:active:not(:disabled),
+.flow-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.flow-tool[aria-pressed='true'] {
+  border-color: var(--flow-action);
+  background: var(--flow-action-tint);
+  color: var(--flow-action);
+}
+.flow-tool:disabled {
+  color: var(--flow-quiet);
+  opacity: 0.55;
+  cursor: default;
+}
+.flow-btn--primary {
+  border-color: var(--flow-action);
+  background: var(--flow-action);
+  color: #fff;
+}
+.flow-btn--primary:hover:not(:disabled) {
+  border-color: var(--flow-action);
+}
+.flow-btn--danger {
+  color: var(--flow-danger);
+}
+
+/* ---- Stage: the scene and the overlay share one box ---- */
+.flow-stage {
+  position: relative;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Dragging may leave the visible rows (the sheet is four columns by three rows). */
+.flow-stage > svg {
+  overflow: visible;
+}
+.flow-stage > svg.flow-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+/* ---- Hit targets (transparent; the scene underneath is what is drawn) ---- */
+.flow-node-hit {
+  outline: none;
+  cursor: grab;
+}
+/* Pointer dragging must not scroll the page on touch; empty canvas still scrolls. */
+.flow-canvas.is-editable .flow-node-hit {
+  touch-action: none;
+}
+.flow-canvas.is-dragging .flow-node-hit {
+  cursor: grabbing;
+}
+.flow-canvas.is-connecting .flow-node-hit {
+  cursor: crosshair;
+}
+.flow-hit-rect {
+  fill: transparent;
+  pointer-events: all;
+}
+.flow-ring {
+  fill: none;
+  stroke: var(--flow-proposal);
+  stroke-width: 2;
+  opacity: 0;
+  pointer-events: none;
+}
+.flow-node-hit[data-selected='true'] .flow-ring--select {
+  opacity: 1;
+}
+/* Keyboard focus shows the offset ring alone, so a focused, selected node never carries two rings. */
+.flow-node-hit:focus-visible .flow-ring--focus {
+  opacity: 1;
+}
+.flow-node-hit:focus-visible .flow-ring--select {
+  opacity: 0;
+}
+
+.flow-edge-hit {
+  outline: none;
+  cursor: pointer;
+}
+.flow-edge-stroke {
+  fill: none;
+  stroke: transparent;
+  pointer-events: stroke;
+}
+.flow-edge-mark {
+  fill: none;
+  stroke: var(--flow-proposal);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  opacity: 0;
+  pointer-events: none;
+}
+.flow-edge-handle {
+  fill: transparent;
+  pointer-events: all;
+}
+.flow-edge-dot {
+  fill: var(--flow-proposal);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .flow-edge-hit:hover .flow-edge-mark {
+    opacity: 0.45;
+  }
+  .flow-edge-hit:hover .flow-edge-dot {
+    opacity: 0.8;
+  }
+}
+.flow-edge-hit[data-selected='true'] .flow-edge-mark,
+.flow-edge-hit:focus-visible .flow-edge-mark {
+  opacity: 1;
+}
+.flow-edge-hit[data-selected='true'] .flow-edge-dot,
+.flow-edge-hit:focus-visible .flow-edge-dot {
+  opacity: 1;
+}
+.flow-canvas.is-dragging .flow-edge-hit,
+.flow-canvas.is-connecting .flow-edge-hit {
+  pointer-events: none;
+}
+
+/* ---- Drag feedback: the snapped cell and the live wire ---- */
+.flow-snap {
+  fill: var(--flow-action-tint);
+  fill-opacity: 0.6;
+  stroke: var(--flow-action);
+  stroke-width: 2;
+  stroke-dasharray: 6 5;
+  pointer-events: none;
+}
+.flow-snap[data-blocked='true'] {
+  fill: var(--flow-caution-tint);
+  stroke: var(--flow-caution);
+}
+.flow-wire {
+  fill: none;
+  stroke: var(--flow-proposal);
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  pointer-events: none;
+}
+
+/* ---- Floating controls placed over the stage (percent positions set inline) ---- */
+.flow-anchor {
+  position: absolute;
+  z-index: 5;
+  --w: min(17rem, 100%);
+  width: var(--w);
+  left: clamp(0px, calc(var(--x) - var(--w) / 2), calc(100% - var(--w)));
+}
+.flow-anchor--card {
+  top: calc(var(--y) + var(--gap, 16px));
+}
+.flow-anchor--card[data-place='above'] {
+  top: calc(var(--y) - var(--gap, 16px));
+  transform: translateY(-100%);
+}
+.flow-anchor--rename {
+  --w: max(19%, 9rem);
+  top: calc(var(--y) - 1.25rem);
+}
+.flow-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--flow-rule);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--flow-ink);
+  box-shadow: 0 1px 2px rgb(32 47 50 / 0.06), 0 8px 24px rgb(32 47 50 / 0.14);
+}
+.flow-card__title {
+  color: var(--flow-quiet);
+  font: 400 12px/16px var(--font-sans, Inter, system-ui, sans-serif);
+  overflow-wrap: anywhere;
+}
+.flow-card__text {
+  margin: 0;
+  font: 500 13px/18px var(--font-sans, Inter, system-ui, sans-serif);
+  overflow-wrap: anywhere;
+}
+.flow-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.flow-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--flow-rule);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--flow-ink);
+  font: 500 14px/1 var(--font-sans, Inter, system-ui, sans-serif);
+}
+.flow-anchor--rename .flow-input {
+  min-height: 40px;
+  border: 2px solid var(--flow-proposal);
+  box-shadow: 0 6px 18px rgb(32 47 50 / 0.16);
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---- Touch: tap targets of at least 44 px; the tools wrap at 390 px and never overflow ---- */
+@media (pointer: coarse) {
+  .flow-tool,
+  .flow-btn,
+  .flow-input {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .flow-tools {
+    gap: 8px;
+  }
+  .flow-anchor--rename .flow-input {
+    min-height: 44px;
+  }
+}
+.flow-tools > * {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-tool,
+  .flow-btn {
+    transition: none;
+  }
+  .flow-tool:active:not(:disabled),
+  .flow-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
