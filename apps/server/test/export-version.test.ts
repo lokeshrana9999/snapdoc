@@ -378,11 +378,14 @@ describe('requestExport', () => {
     const job = await requestExport(base, { docId: DOC3 });
     const committed = commitExportVersion(deps, DOC3);
     expect(committed.created).toBe(false);
+    const meta = queue.enqueued[0]!.meta!;
+    expect(meta).toMatchObject({ brand: 'snapdoc' });
     expect(queue.enqueued).toEqual([{
       docId: DOC3,
       versionId: committed.versionId,
-      cacheKey: exportCacheKey(committed.manifestSha, 'fake-1'),
+      cacheKey: exportCacheKey(committed.manifestSha, 'fake-1', RENDER_OPTIONS, meta),
       force: false,
+      meta,
     }]);
     expect(job.versionId).toBe(committed.versionId);
   });

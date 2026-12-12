@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { referencedPrintImages, toPrintHtml } from '../src/print';
+import { cssString, printCss } from '../src/print/css';
+import { footerText, referencedPrintImages, toPrintHtml } from '../src/print';
 
 const print = (markdown: string) => toPrintHtml(markdown, { title: '<Review>', imageUrl: (name) => '/assets/' + name });
 
@@ -33,5 +34,63 @@ describe('print HTML', () => {
     expect(html).toContain('<span>Remote</span>');
     expect(html).toContain('&#x3C;script>alert(1)');
     expect(html).not.toContain('https://example.com/remote.png');
+  });
+});
+
+describe('Paper: brand line, title block and footer', () => {
+  const meta = {
+    brand: 'snapdoc', title: 'SSO onboarding', owner: 'IT Operations', revision: 'r7 · 3f2a9c1', date: '12 Dec 2026',
+  };
+  const paper = (markdown: string, over: Partial<typeof meta> = {}) =>
+    toPrintHtml(markdown, { title: 'T', imageUrl: () => undefined, meta: { ...meta, ...over } });
+
+  it('prints the footer as one string with the page counters, identical for every page', async () => {
+    const html = await paper('# SSO onboarding\n\nBody');
+    expect(html).toContain('content: "snapdoc · SSO onboarding · r7 · 3f2a9c1 · 12 Dec 2026 — Page " counter(page) " of " counter(pages);');
+    expect(footerText(meta)).toBe('snapdoc · SSO onboarding · r7 · 3f2a9c1 · 12 Dec 2026');
+  });
+
+  it('puts the brand line first and the title block under the document title, without making headings', async () => {
+    const html = await paper('# SSO onboarding\n\nBody\n\n## Next');
+    const body = html.slice(html.indexOf('<body>'));
+    expect(body).toMatch(/^<body><p class="brand-line">snapdoc<\/p>\n?<h1>SSO onboarding<\/h1><div class="doc-meta">/);
+    expect(body).toContain('<small>Owner</small>IT Operations');
+    expect(body).toContain('<small>Version</small>r7 · 3f2a9c1');
+    expect(body).toContain('<small>Updated</small>12 Dec 2026');
+    expect((body.match(/<h[1-6]/g) ?? []).length).toBe(2);
+  });
+
+  it('carries the title itself, as a paragraph, when the document does not open with a title', async () => {
+    const html = await paper('Some intro\n\n# Later title', { title: 'Later title' });
+    const body = html.slice(html.indexOf('<body>'));
+    expect(body).toMatch(/^<body><p class="brand-line">snapdoc<\/p><p class="doc-title">Later title<\/p><div class="doc-meta">/);
+    expect(body.indexOf('doc-meta')).toBeLessThan(body.indexOf('Some intro'));
+  });
+
+  it('clips a long footer title with an ellipsis but never the title block', async () => {
+    const title = 'A very long document title that keeps going well past the width of a footer line';
+    const lead = footerText({ ...meta, title });
+    expect(lead).toBe(`snapdoc · ${[...title].slice(0, 47).join('')}… · r7 · 3f2a9c1 · 12 Dec 2026`);
+    const html = await paper(`# ${title}\n\nBody`, { title });
+    expect(html).toContain(`<h1>${title}</h1>`);
+  });
+
+  it('keeps metadata from leaving its CSS string or the style element', async () => {
+    const hostile = 'x" } </style><script>alert(1)</script> \\ end';
+    const html = await paper('# Hi\n\nBody', { title: hostile, owner: hostile });
+    expect(html.match(/<\/style>/g)).toHaveLength(1);
+    expect(html).not.toContain('<script>alert(1)');
+    expect(cssString(hostile)).toBe('"x\\" } \\3c /style\\3e \\3c script\\3e alert(1)\\3c /script\\3e  \\\\ end"');
+  });
+
+  it('prints only "Page X of Y" and no paper blocks without metadata', async () => {
+    const html = await print('# Hi\n\nBody');
+    expect(html).toContain('content: "Page " counter(page) " of " counter(pages);');
+    expect(html).not.toContain('class="brand-line"');
+    expect(html).not.toContain('class="doc-meta"');
+  });
+
+  it('keeps A4 with 16 mm side margins', () => {
+    expect(printCss(meta)).toContain('size: A4; margin: 18mm 16mm 20mm 16mm;');
   });
 });

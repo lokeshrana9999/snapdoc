@@ -65,6 +65,23 @@ describe.each(factories)('JobStore contract: $name', ({ make }) => {
     h.close();
   });
 
+  describe('meta', () => {
+    const meta = { brand: 'snapdoc', title: 'T', owner: 'O', revision: 'r1 · abcdef0', date: '12 Dec 2026' };
+
+    it('returns the frozen metadata of a job, none for a job without it, and keeps it off the Job', () => {
+      store.insert(newJob('j1', { meta }));
+      store.insertCached(newJob('j2', { meta: { ...meta, title: 'U' } }), result(), t(1));
+      store.insert(newJob('j3'));
+      expect(store.metaOf('j1')).toEqual(meta);
+      expect(store.metaOf('j2')).toEqual({ ...meta, title: 'U' });
+      expect(store.metaOf('j3')).toBeUndefined();
+      expect(store.metaOf('nope')).toBeUndefined();
+      expect(store.get('j1')).not.toHaveProperty('meta');
+      store.claimNext(t(2));
+      expect(store.metaOf('j1')).toEqual(meta);
+    });
+  });
+
   describe('insert', () => {
     it('persists a queued job with attempt 0 and no result', () => {
       const job = store.insert(newJob('j1', { docId: 'doc-x', versionId: 'v9', cacheKey: 'k9', maxAttempts: 5, createdAt: t(7) }));

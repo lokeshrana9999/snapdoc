@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { ExportMetaSchema, type ExportMeta } from '@snapdoc/contracts';
 import type { Job, JobResult, JobState, JobStore, NewJob } from '../ports.js';
 
 interface JobRow {
@@ -29,17 +30,34 @@ function toJob(r: JobRow): Job {
   };
 }
 
+/**
+ * Add the Paper metadata column to a table created before phase 7.5d. Idempotent, and safe when
+ * a second connection to the same file adds it first.
+ */
+function ensureMetaColumn(db: Database.Database): void {
+  const columns = db.pragma('table_info(export_jobs)') as { name: string }[];
+  if (columns.some((column) => column.name === 'meta_json')) return;
+  try {
+    db.exec('ALTER TABLE export_jobs ADD COLUMN meta_json TEXT');
+  } catch (error) {
+    const again = db.pragma('table_info(export_jobs)') as { name: string }[];
+    if (!again.some((column) => column.name === 'meta_json')) throw error;
+  }
+}
+
 /** JobStore on the export_jobs table (store/db.ts). Ordering is by insertion (seq). */
 export class SqliteJobStore implements JobStore {
   private readonly s;
 
   constructor(private readonly db: Database.Database) {
+    ensureMetaColumn(db);
     const insert = `INSERT INTO export_jobs
-      (id, doc_id, version_id, cache_key, state, max_attempts, cached, pages, bytes, pdf_sha, not_before, created_at, finished_at)
-      VALUES (@id, @docId, @versionId, @cacheKey, @state, @maxAttempts, @cached, @pages, @bytes, @pdfSha, @createdAt, @createdAt, @finishedAt)`;
+      (id, doc_id, version_id, cache_key, state, max_attempts, cached, pages, bytes, pdf_sha, not_before, created_at, finished_at, meta_json)
+      VALUES (@id, @docId, @versionId, @cacheKey, @state, @maxAttempts, @cached, @pages, @bytes, @pdfSha, @createdAt, @createdAt, @finishedAt, @metaJson)`;
     this.s = {
       insert: db.prepare(insert),
       get: db.prepare<[string], JobRow>('SELECT * FROM export_jobs WHERE id = ?'),
+      meta: db.prepare<[string], { meta_json: string | null }>('SELECT meta_json FROM export_jobs WHERE id = ?'),
       recent: db.prepare<[number], JobRow>('SELECT * FROM export_jobs ORDER BY seq DESC LIMIT ?'),
       recentOf: db.prepare<[string, number], JobRow>('SELECT * FROM export_jobs WHERE doc_id = ? ORDER BY seq DESC LIMIT ?'),
       findActive: db.prepare<[string], JobRow>(
@@ -77,13 +95,19 @@ export class SqliteJobStore implements JobStore {
   }
 
   insert(job: NewJob): Job {
-    this.s.insert.run({ ...job, state: 'queued', cached: 0, pages: null, bytes: null, pdfSha: null, finishedAt: null });
+    const { meta, ...fields } = job;
+    this.s.insert.run({
+      ...fields, metaJson: meta ? JSON.stringify(meta) : null,
+      state: 'queued', cached: 0, pages: null, bytes: null, pdfSha: null, finishedAt: null,
+    });
     return this.must(job.id);
   }
 
   insertCached(job: NewJob, result: JobResult, finishedAt: string): Job {
+    const { meta, ...fields } = job;
     this.s.insert.run({
-      ...job, state: 'done', cached: 1, pages: result.pages, bytes: result.bytes, pdfSha: result.pdfSha, finishedAt,
+      ...fields, metaJson: meta ? JSON.stringify(meta) : null,
+      state: 'done', cached: 1, pages: result.pages, bytes: result.bytes, pdfSha: result.pdfSha, finishedAt,
     });
     return this.must(job.id);
   }
@@ -91,6 +115,17 @@ export class SqliteJobStore implements JobStore {
   get(jobId: string): Job | undefined {
     const row = this.s.get.get(jobId);
     return row && toJob(row);
+  }
+
+  metaOf(jobId: string): ExportMeta | undefined {
+    const json = this.s.meta.get(jobId)?.meta_json;
+    if (!json) return undefined;
+    try {
+      const parsed = ExportMetaSchema.safeParse(JSON.parse(json));
+      return parsed.success ? parsed.data : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   recent(limit: number, docId?: string): Job[] {

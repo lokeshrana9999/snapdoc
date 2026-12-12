@@ -60,9 +60,28 @@ export async function pdfOutline(bytes: Buffer): Promise<string[]> {
   }
 }
 
-/** Every page carries "Page N of TOTAL" in its footer. */
-export function checkPageFooters(pages: Page[]): void {
-  expect(pages.map((p) => p.footer?.replace(/\s+/g, ' ').trim())).toEqual(pages.map((p) => `Page ${p.number} of ${pages.length}`));
+/** A footer with its page numbers cut off: "snapdoc · Title · r3 · abc1234 · 12 Dec 2026 — Page 2 of 5" gives the part before "Page". */
+export function footerLead(page: Page): string {
+  const footer = (page.footer ?? '').replace(/\s+/g, ' ').trim();
+  return footer.replace(/\s*Page \d+ of \d+$/, '').replace(/\s+—$/, '');
+}
+
+/**
+ * Every page carries "Page N of TOTAL" in its footer, after the export metadata when the render had
+ * any (Paper: "<brand> · <title> · <revision> · <date> — Page N of TOTAL"). With `lead`, that text is
+ * exactly the metadata line.
+ */
+export function checkPageFooters(pages: Page[], lead?: string): void {
+  const tail = (p: Page) => `Page ${p.number} of ${pages.length}`;
+  const footers = pages.map((p) => p.footer?.replace(/\s+/g, ' ').trim());
+  if (lead === undefined) {
+    footers.forEach((footer, index) => {
+      const expected = tail(pages[index]!);
+      expect(footer === expected || footer?.endsWith(` — ${expected}`), `footer of page ${index + 1}: ${footer}`).toBe(true);
+    });
+  } else {
+    expect(footers).toEqual(pages.map((p) => `${lead} — ${tail(p)}`));
+  }
 }
 
 // The PDF transform operator prepends the supplied matrix to the current transform.
