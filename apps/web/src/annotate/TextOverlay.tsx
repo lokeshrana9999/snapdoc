@@ -60,7 +60,7 @@ export function TextOverlay({ item, env, scale, stagePos }: Props) {
           commit();
         }
       }}
-      className="absolute m-0 resize-none overflow-hidden whitespace-pre border-0 outline-2 outline-offset-2 outline-blue-500"
+      className="snap-an-text absolute m-0 resize-none overflow-hidden whitespace-pre border-0"
       style={{
         left: stagePos.x + (at.x - pad) * scale,
         top: stagePos.y + (at.y - pad) * scale,

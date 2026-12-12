@@ -9,6 +9,7 @@ import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { AI_FLOW_INSTRUCTION_MAX } from '@snapdoc/contracts';
 import { parse, scene, serialize, type FlowGraph, type ParseResult } from '@snapdoc/flow';
 import { useAiStatus } from '../ai';
+import { Icon } from '../shell/Icon';
 import { commitFlowSource } from './flow/commit';
 import { FlowCanvas } from './flow/FlowCanvas';
 import { FlowReview } from './flow/FlowReview';
@@ -93,6 +94,12 @@ export function FlowBlockView({ node, selected, editor, getPos }: ReactNodeViewP
         if (!wrapper.current?.contains(event.relatedTarget as Node | null)) setFocusWithin(false);
       }}
     >
+      <div className="flow-head">
+        <Icon name="map" />
+        <b>Process map</b>
+        {parsed.ok && <span className="flow-count">· {parsed.graph.nodes.length} {parsed.graph.nodes.length === 1 ? 'step' : 'steps'}</span>}
+      </div>
+
       {mode.kind === 'source' ? (
         <div data-flow-interactive>
           <SourcePanel source={source} onApply={commitSource} onClose={() => closeLayer(sourceButton.current)} />
@@ -127,7 +134,7 @@ export function FlowBlockView({ node, selected, editor, getPos }: ReactNodeViewP
       ) : (
         <>
           <span className="flow-tag">
-            Process map (kept as written): {parsed.reason === 'version' ? 'needs a newer Snapdoc' : parsed.errors[0] ?? 'not a valid diagram'}
+            Kept as written: {parsed.reason === 'version' ? 'needs a newer Snapdoc' : parsed.errors[0] ?? 'not a valid diagram'}
           </span>
           <pre className="flow-source">{source}</pre>
         </>
@@ -138,23 +145,25 @@ export function FlowBlockView({ node, selected, editor, getPos }: ReactNodeViewP
           <button
             ref={sourceButton}
             type="button"
-            className={FOCUS_CLASS}
+            className={`t-btn t-line ${FOCUS_CLASS}`}
             aria-pressed={mode.kind === 'source'}
             onClick={() => (mode.kind === 'source' ? closeLayer(sourceButton.current) : setMode({ kind: 'source' }))}
           >
+            <Icon name="source" />
             Source
           </button>
           {aiAvailable && parsed.ok && mode.kind === 'view' && (
             <form className="flow-ask" onSubmit={startChange}>
               <input
-                className={FOCUS_CLASS}
+                className={`t-input ${FOCUS_CLASS}`}
                 aria-label="Map instruction"
                 placeholder="Change this map… e.g. add a failed pilot branch"
                 maxLength={AI_FLOW_INSTRUCTION_MAX}
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
               />
-              <button ref={changeButton} type="submit" className={`ai ${FOCUS_CLASS}`} disabled={!instruction.trim()}>
+              <button ref={changeButton} type="submit" className={`t-btn t-ai ${FOCUS_CLASS}`} disabled={!instruction.trim()}>
+                <Icon name="ai" />
                 Change map
               </button>
             </form>

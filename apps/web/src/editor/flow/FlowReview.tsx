@@ -8,9 +8,10 @@
  * navigation, a document switch and a version restore abort the run: the NodeView or chooser
  * goes away and the cleanup disposes the controller.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { scene, type FlowGraph, type GraphDiff } from '@snapdoc/flow';
 import { runAi } from '../../ai';
+import { Icon } from '../../shell/Icon';
 import './flow-review.css';
 import {
   createFlowReviewController, graphFromLive, MSG_STALE_MAP,
@@ -82,27 +83,49 @@ function Ready({ original, proposed, diff, summary, meta, accepted, refusal, onA
   return (
     <>
       <div className="flow-review-bar">
-        <span className="flow-review-badge">{view === 'proposed' ? 'Proposed' : 'Original'}</span>
         <span className="flow-review-counts">{graph ? countsOf(graph) : ''}</span>
-        <button
-          type="button"
-          className={`flow-review-toggle ${FOCUS_CLASS}`}
-          aria-pressed={view === 'proposed'}
-          disabled={!hasOriginal}
-          onClick={() => setShowing(view === 'proposed' ? 'original' : 'proposed')}
-        >
-          {view === 'proposed' ? 'Original' : 'Proposed'}
-        </button>
+        {/* A segmented pair: the pressed one is the map on screen (aria-pressed, never colour alone). */}
+        <div className="flow-review-seg" role="group" aria-label="Map view">
+          <button
+            type="button"
+            className={`t-btn flow-review-toggle ${FOCUS_CLASS}`}
+            aria-pressed={view === 'original'}
+            disabled={!hasOriginal}
+            onClick={() => setShowing('original')}
+          >
+            Original
+          </button>
+          <button
+            type="button"
+            className={`t-btn flow-review-toggle ${FOCUS_CLASS}`}
+            aria-pressed={view === 'proposed'}
+            onClick={() => setShowing('proposed')}
+          >
+            Proposed
+          </button>
+        </div>
       </div>
       <div ref={figure} className="flow-review-figure">
         <div key={view}>{graph && <MapDrawing graph={graph} />}</div>
       </div>
-      <p className="flow-review-summary" data-flow-diff aria-live="polite">{summary}</p>
-      {refusal && <p className="flow-review-message" role="alert">{refusal}</p>}
+      <p className="t-chip t-chip--proposal flow-review-summary" data-flow-diff aria-live="polite">
+        <Icon name="ai" />
+        <span>{summary}</span>
+      </p>
+      {refusal && (
+        <p className="flow-review-message" role="alert">
+          <Icon name="alert" />
+          <span>{refusal}</span>
+        </p>
+      )}
       <div className="flow-review-actions">
-        <button type="button" className={`flow-review-primary ${FOCUS_CLASS}`} disabled={accepted} onClick={onAccept}>Accept</button>
-        <button type="button" className={`flow-review-secondary ${FOCUS_CLASS}`} onClick={onDiscard}>Discard</button>
-        {meta && <span className="flow-review-meta">{meta}</span>}
+        <button type="button" className={`t-btn t-primary ${FOCUS_CLASS}`} disabled={accepted} onClick={onAccept}>
+          <Icon name="check" />
+          Accept
+        </button>
+        <button type="button" className={`t-btn t-line ${FOCUS_CLASS}`} onClick={onDiscard}>Discard</button>
+        {/* Model and timing are a visual footnote; they vary run to run, so keep them out of the a11y tree. */}
+        {meta && <span className="t-meta flow-review-meta" aria-hidden="true">{meta}</span>}
       </div>
     </>
   );
@@ -191,12 +214,16 @@ export function FlowReview({ mode, current, baseSource, liveSource, instruction,
       discard();
     } else if (event.key === 'o' && !event.metaKey && !event.ctrlKey && !event.altKey && phase === 'ready' && mode === 'change') {
       event.preventDefault();
-      section.current?.querySelector<HTMLButtonElement>('.flow-review-toggle')?.click();
+      // The segmented pair: `o` presses whichever view is not showing.
+      section.current?.querySelector<HTMLButtonElement>('.flow-review-toggle[aria-pressed="false"]:not(:disabled)')?.click();
     }
   };
 
+  // Header row: the state in an icon and a verb, so it never rests on colour alone.
+  let head: { icon: 'ai' | 'alert'; verb: ReactNode };
   let body;
   if (phase === 'ready' && state.phase === 'ready') {
+    head = { icon: 'ai', verb: 'Ready to review' };
     const meta = [state.model, seconds(state.elapsedMs)].filter(Boolean).join(' · ');
     body = (
       <Ready
@@ -213,6 +240,7 @@ export function FlowReview({ mode, current, baseSource, liveSource, instruction,
       />
     );
   } else if (phase === 'stale') {
+    head = { icon: 'alert', verb: 'Out of date' };
     body = (
       <>
         <p className="flow-review-message" role="alert">
@@ -220,39 +248,55 @@ export function FlowReview({ mode, current, baseSource, liveSource, instruction,
           {retryError && <span className="flow-review-detail">{retryError}</span>}
         </p>
         <div className="flow-review-actions">
-          <button type="button" className={`flow-review-primary ${FOCUS_CLASS}`} onClick={retryFromLive}>Retry</button>
-          <button type="button" className={`flow-review-secondary ${FOCUS_CLASS}`} onClick={discard}>Discard</button>
+          <button type="button" className={`t-btn ${FOCUS_CLASS}`} onClick={retryFromLive}>
+            <Icon name="undo" />
+            Retry
+          </button>
+          <button type="button" className={`t-btn t-line ${FOCUS_CLASS}`} onClick={discard}>Discard</button>
         </div>
       </>
     );
   } else if (phase === 'failed' && state.phase === 'failed') {
+    head = { icon: 'alert', verb: "Couldn't finish" };
     body = (
       <>
         <p className="flow-review-message" role="alert">{state.message}</p>
         <div className="flow-review-actions">
-          {state.canRetry && <button type="button" className={`flow-review-primary ${FOCUS_CLASS}`} onClick={retry}>Retry</button>}
-          <button type="button" className={`flow-review-secondary ${FOCUS_CLASS}`} onClick={discard}>Discard</button>
+          {state.canRetry && (
+            <button type="button" className={`t-btn ${FOCUS_CLASS}`} onClick={retry}>
+              <Icon name="undo" />
+              Retry
+            </button>
+          )}
+          <button type="button" className={`t-btn t-line ${FOCUS_CLASS}`} onClick={discard}>Discard</button>
         </div>
       </>
     );
   } else {
     const received = state.phase === 'running' ? state.preview : 0;
-    body = (
-      <>
-        <p className="flow-review-running">
+    head = {
+      icon: 'ai',
+      verb: (
+        <>
           <span aria-live="polite">Drafting map…</span>
           {received > 0 && <span className="flow-review-detail">{received.toLocaleString('en-US')} characters received</span>}
-        </p>
-        <div className="flow-review-actions">
-          <button type="button" className={`flow-review-secondary ${FOCUS_CLASS}`} onClick={discard}>Cancel</button>
-        </div>
-      </>
+        </>
+      ),
+    };
+    body = (
+      <div className="flow-review-actions">
+        <button type="button" className={`t-btn ${FOCUS_CLASS}`} onClick={discard}>Cancel</button>
+      </div>
     );
   }
 
   return (
-    <section ref={section} className="flow-review" aria-label="Proposed map" data-review={phase} onKeyDown={onKeyDown}>
-      {body}
+    <section ref={section} className="flow-review t-card" aria-label="Proposed map" data-review={phase} onKeyDown={onKeyDown}>
+      <div className="flow-review-head">
+        <Icon name={head.icon} className={head.icon === 'alert' ? 'flow-review-alert' : undefined} />
+        <span className="flow-review-verb">{head.verb}</span>
+      </div>
+      <div className="flow-review-body">{body}</div>
     </section>
   );
 }

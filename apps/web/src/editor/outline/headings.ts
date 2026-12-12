@@ -5,6 +5,8 @@ export interface OutlineEntry {
   pos: number;
   level: number;
   text: string;
+  /** `src` of the first image under this heading (before the next heading), if any. */
+  image: string | null;
 }
 
 /**
@@ -14,17 +16,36 @@ export interface OutlineEntry {
  */
 export function headingsOf(doc: PMNode): OutlineEntry[] {
   const out: OutlineEntry[] = [];
+  let open: OutlineEntry | null = null; // the entry whose section the walk is inside
   doc.forEach((node, offset) => {
-    if (node.type.name !== 'heading') return;
-    const text = node.textContent.replace(/\s+/g, ' ').trim();
-    if (text) out.push({ pos: offset, level: Number(node.attrs.level) || 1, text });
+    if (node.type.name === 'heading') {
+      const text = node.textContent.replace(/\s+/g, ' ').trim();
+      open = text ? { pos: offset, level: Number(node.attrs.level) || 1, text, image: null } : null;
+      if (open) out.push(open);
+      return;
+    }
+    const section: OutlineEntry | null = open;
+    if (!section || section.image !== null) return;
+    const take = (n: PMNode): boolean => {
+      if (section.image !== null) return false;
+      if (n.type.name !== 'image') return true;
+      section.image = String(n.attrs.src ?? '') || null;
+      return false;
+    };
+    if (take(node)) node.descendants(take);
   });
   return out;
 }
 
 /** Same entries, compared cheaply: lets the outline skip re-renders while typing in a paragraph. */
 export function sameOutline(a: OutlineEntry[], b: OutlineEntry[]): boolean {
-  return a.length === b.length && a.every((x, i) => x.pos === b[i]!.pos && x.level === b[i]!.level && x.text === b[i]!.text);
+  return a.length === b.length && a.every((x, i) => x.pos === b[i]!.pos && x.level === b[i]!.level && x.text === b[i]!.text && x.image === b[i]!.image);
+}
+
+/** The line a heading must cross to count as "current": 55 % of the scroller's height from its top. */
+export const ACTIVE_FRACTION = 0.55;
+export function activeLine(scrollerHeight: number): number {
+  return scrollerHeight * ACTIVE_FRACTION;
 }
 
 /**

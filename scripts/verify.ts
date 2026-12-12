@@ -43,6 +43,7 @@ const SUITES: Suite[] = [
   { id: 'history', command: 'npm run build && npm run test:history', what: 'restore text + blur, then Undo (browser)' },
   { id: 'redact', command: 'npm run build && npm run test:redact -w @snapdoc/server', what: 'Suggest redactions 3/3 on sample 03, real OCR (browser)' },
   { id: 'flow-editor', command: 'npm run build && npm run test:flow-editor', what: 'process map acceptance story, both motion preferences (browser)' },
+  { id: 'motion', command: 'npm run build && npm run test:motion', what: 'Trace motion, reduced motion, keyboard, 1440/390 layout and 60 Hz frame times (browser)' },
   { id: 'demo', command: 'npm run build && npm run test:demo', what: 'the section 9 demo script end to end (browser)' },
 ];
 
@@ -71,6 +72,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'Phase 7.5: edit a process map by hand, from steps or with AI review (fake); undo, save and reopen', suites: ['flow', 'flow-editor', 'unit'] },
   { line: 'Extensible: a new annotation tool is one file plus one index line', suites: ['extend', 'parity'] },
   { line: 'Craft: slash menu, outline, PDF bookmarks and "Page X of Y"; the demo script runs end to end', suites: ['unit', 'pdf', 'demo'] },
+  { line: 'Phase 7.5: Trace design across the app; reduced motion, keyboard-only, 1440/390 layout and 60 Hz frame times', suites: ['motion', 'e2e', 'flow-editor'] },
 ];
 
 type Outcome = 'PASS' | 'FAIL' | 'SKIP';

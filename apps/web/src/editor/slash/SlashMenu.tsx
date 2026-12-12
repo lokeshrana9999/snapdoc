@@ -2,7 +2,9 @@ import { useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
 import { filterCommands, runSlashCommand, slashCommands, type SlashContext } from './commands';
+import { Icon } from '../../shell/Icon';
 import { slashKey, type SlashMeta } from './state';
+import './slash.css';
 
 const MENU_WIDTH = 280;
 const MENU_MAX_HEIGHT = 320;
@@ -41,13 +43,13 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashContext }
       role="listbox"
       aria-label="Insert block"
       data-testid="slash-menu"
-      className="snap-pop fixed z-40 overflow-y-auto p-1.5"
+      className="snap-pop slash-menu"
       style={{ ...style, maxHeight: MENU_MAX_HEIGHT }}
       // Keep focus (and the caret) in the document while clicking a row.
       onMouseDown={(e) => e.preventDefault()}
     >
       {items.length === 0 ? (
-        <p className="px-3 py-2 text-sm" style={{ color: 'var(--ink-faint)' }}>No matching blocks</p>
+        <p className="t-meta slash-empty">No matching blocks</p>
       ) : (
         items.map((item, i) => {
           const active = i === Math.min(index, items.length - 1);
@@ -58,24 +60,16 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashContext }
               aria-selected={active}
               data-index={i}
               data-command={item.id}
-              className="flex cursor-pointer items-center gap-3 rounded-[var(--r-sm)] px-2 py-1.5"
-              style={active ? { background: 'var(--accent-soft)' } : undefined}
+              className="slash-row"
+              data-active={active ? 'true' : undefined}
               onMouseEnter={() => {
                 if (!active) editor.view.dispatch(editor.state.tr.setMeta(slashKey, { index: i } satisfies SlashMeta));
               }}
               onClick={() => choose(i)}
             >
-              <span
-                className="grid h-8 w-8 shrink-0 place-content-center rounded-[var(--r-sm)] border text-[12px] font-semibold"
-                style={{ borderColor: 'var(--line)', background: 'var(--paper)', color: active ? 'var(--accent)' : 'var(--ink-soft)' }}
-                aria-hidden
-              >
-                {item.glyph}
-              </span>
-              <span className="min-w-0">
-                <span className="block text-sm font-medium" style={{ color: 'var(--ink)' }}>{item.label}</span>
-                <span className="block text-xs" style={{ color: 'var(--ink-faint)' }}>{item.hint}</span>
-              </span>
+              <Icon name={item.glyph} />
+              <span className="slash-label">{item.label}</span>
+              <span className="t-meta slash-hint">{item.hint}</span>
             </div>
           );
         })

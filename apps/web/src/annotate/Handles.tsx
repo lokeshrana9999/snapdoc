@@ -4,7 +4,7 @@
  * Rendered inside <Stage>, where React context does not reach, so everything arrives as props.
  */
 import type { RefObject } from 'react';
-import { Circle, Rect, Transformer } from 'react-konva';
+import { Rect, Transformer } from 'react-konva';
 import type Konva from 'konva';
 import { getTool, type DrawEnv } from '@snapdoc/annotate';
 import { getShapeItem, setShapeItem } from '@snapdoc/annotate/konva';
@@ -13,8 +13,26 @@ import type { EditorStore } from './store';
 import { clampToBox } from './useCreateGesture';
 import type { ShapeMap } from './useItemShapes';
 
-export const ACCENT = '#2563eb';
+/**
+ * A Trace colour for canvas drawing. Konva paints to a <canvas>, which cannot read CSS variables,
+ * so the token is resolved once from :root (index.css owns the value); the fallback only covers
+ * a document without the stylesheet (unit tests).
+ */
+const resolved = new Map<string, string>();
+export function traceToken(name: string, fallback: string): string {
+  const hit = resolved.get(name);
+  if (hit) return hit;
+  const value = typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (value) resolved.set(name, value);
+  return value || fallback;
+}
+
+/** Handles and the selection outline: --t-action. Read when drawn, so the stylesheet has loaded. */
+export const accent = (): string => traceToken('--t-action', '#086c5e');
 const MIN_BOX_PX = 6;
+const HANDLE_STROKE = 1.5;
+/** Square endpoint handle, in screen px (the circle it replaces was 12 px across). */
+const ENDPOINT_PX = 11;
 
 interface Props {
   store: EditorStore;
@@ -49,6 +67,8 @@ export function Handles({ store, shapes, transformerRef, item, env, scale, win, 
 
   const line = item && tool?.handles === 'line' && !moving ? tool.getPoints?.(item) : undefined;
   const box = item && tool?.handles === 'point' && !moving ? tool.bounds(item, env) : undefined;
+  const ACCENT = accent();
+  const half = ENDPOINT_PX / 2 / scale;
 
   return (
     <>
@@ -59,10 +79,12 @@ export function Handles({ store, shapes, transformerRef, item, env, scale, win, 
         flipEnabled={false}
         ignoreStroke
         borderStroke={ACCENT}
+        borderStrokeWidth={HANDLE_STROKE}
         anchorStroke={ACCENT}
+        anchorStrokeWidth={HANDLE_STROKE}
         anchorFill="#fff"
         anchorSize={9}
-        anchorCornerRadius={2}
+        anchorCornerRadius={0}
         boundBoxFunc={(oldBox, newBox) =>
           newBox.width < MIN_BOX_PX || newBox.height < MIN_BOX_PX ? oldBox : newBox
         }
@@ -74,22 +96,26 @@ export function Handles({ store, shapes, transformerRef, item, env, scale, win, 
           width={box.w}
           height={box.h}
           stroke={ACCENT}
-          strokeWidth={1.5 / scale}
+          strokeWidth={HANDLE_STROKE / scale}
           dash={[5 / scale, 4 / scale]}
           listening={false}
         />
       )}
       {line &&
         ([0, 1] as const).map((which) => (
-          <Circle
+          // A white square centred on the endpoint (offset keeps x/y the endpoint itself).
+          <Rect
             key={`${item?.id}:${which}`}
             x={line[which].x}
             y={line[which].y}
-            radius={6 / scale}
+            width={half * 2}
+            height={half * 2}
+            offsetX={half}
+            offsetY={half}
             fill="#fff"
             stroke={ACCENT}
-            strokeWidth={2 / scale}
-            hitStrokeWidth={8 / scale}
+            strokeWidth={HANDLE_STROKE / scale}
+            hitStrokeWidth={9 / scale}
             draggable
             onDragMove={(e) => {
               // Endpoints stay inside the visible window so they can be grabbed again.

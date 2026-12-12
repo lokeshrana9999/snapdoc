@@ -1,13 +1,9 @@
-/* Source panel for a flow block. Tokens from plans/astra/design-system.md: Rule, Ink, Action. */
+/* Source panel for a flow block. Trace tokens only (index.css); the buttons are .t-btn variants. */
 .flow-source-panel {
-  --rule: #dfe6e3;
-  --ink-flow: #202f32;
-  --action: #086c5e;
-  --focus: #6551bf;
   box-sizing: border-box;
   max-width: 100%;
   margin-top: 8px;
-  color: var(--ink-flow);
+  color: var(--t-ink);
 }
 
 .flow-source-input {
@@ -18,11 +14,11 @@
   min-height: calc(12 * 21px + 20px);
   margin: 0;
   padding: 10px 12px;
-  border: 1px solid var(--rule);
+  border: 1px solid var(--t-rule-strong);
   border-radius: 9px;
-  background: #fff;
-  color: var(--ink-flow);
-  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  background: var(--t-paper);
+  color: var(--t-ink);
+  font-family: var(--font-mono);
   font-size: 13px;
   line-height: 21px;
   resize: vertical;
@@ -30,15 +26,16 @@
 }
 
 .flow-source-input[aria-invalid='true'] {
-  border-color: var(--danger, #b03a32);
+  border-color: var(--t-danger);
 }
 
 .flow-source-errors {
   margin-top: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--danger, #b03a32);
+  border: 1px solid var(--t-danger);
   border-radius: 9px;
-  color: var(--danger, #b03a32);
+  background: var(--t-danger-tint);
+  color: var(--t-danger);
   font-size: 13px;
   line-height: 20px;
   overflow-wrap: anywhere;
@@ -50,14 +47,14 @@
 
 .flow-source-hint {
   margin: 8px 0 0;
-  color: #59686b;
+  color: var(--t-quiet);
   font-size: 13px;
   line-height: 20px;
   overflow-wrap: anywhere;
 }
 
 .flow-source-hint[data-ok='false'] {
-  color: var(--danger, #b03a32);
+  color: var(--t-danger);
 }
 
 .flow-source-actions {
@@ -65,38 +62,6 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
-}
-
-.flow-source-btn {
-  box-sizing: border-box;
-  height: 36px;
-  padding: 0 16px;
-  border: 1px solid var(--rule);
-  border-radius: 9px;
-  background: #fff;
-  color: var(--ink-flow);
-  font: 500 14px/1 var(--font-sans, Inter, system-ui, sans-serif);
-  cursor: pointer;
-}
-
-.flow-source-btn:hover {
-  background: #f3f6f5;
-}
-
-.flow-source-apply {
-  border-color: var(--action);
-  background: var(--action);
-  color: #fff;
-}
-
-.flow-source-apply:hover {
-  background: #065a4e;
-}
-
-/* The shared flow focus ring: 2 px violet, 3 px offset. */
-.flow-source-panel .flow-focus:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {

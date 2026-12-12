@@ -1,44 +1,61 @@
 /**
- * Left tool rail, undo/redo and zoom controls. Drawing tools come from the registry
- * (label, hotkey, icon, order), so a new tool shows up here without touching this file.
+ * Tool bar, undo/redo and zoom controls (Trace). Drawing tools come from the registry (label,
+ * hotkey, icon, order), so a new tool shows up here without touching this file. Select leads and
+ * Crop (an editor mode, not a registry tool) sits after Blur, where the design puts it.
  */
 import { tools } from '@snapdoc/annotate';
+import { Icon, ICON_PATHS, type IconName } from '../shell/Icon';
 import { canRedo, canUndo } from './history';
 import { CROP, resolveStateView, SELECT } from './store';
 import { useEditor, useEditorStore } from './useEditor';
 
-/** Icons of the editor modes; tools bring their own (ToolDef.icon). */
-const MODE_ICONS: Record<string, string> = {
-  [SELECT]: 'M5 3l14 8-6.5 1.8L10 19.5z',
-  [CROP]: 'M7 3v14h14M3 7h14v14',
-};
-const ICONS: Record<string, string | undefined> = {
-  ...MODE_ICONS,
-  ...Object.fromEntries(tools.map((t) => [t.type, t.icon])),
-};
-
-const btnBase =
-  'group relative flex h-10 w-10 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-neutral-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent';
-
-function Icon({ id, label }: { id: string; label: string }) {
-  const d = ICONS[id];
-  if (!d) return <span className="text-sm font-semibold">{label.slice(0, 1)}</span>;
+/** Same stroke as <Icon>, for a path that is not in the Trace set (Select, and a tool the set does not draw). */
+function PathIcon({ d, size = 18 }: { d: string; size?: number }) {
   return (
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
       <path d={d} />
     </svg>
   );
 }
 
-function Tip({ label, hotkey, side = 'right' }: { label: string; hotkey?: string; side?: 'right' | 'bottom' }) {
-  const pos = side === 'right' ? 'left-full top-1/2 ml-2 -translate-y-1/2' : 'left-1/2 top-full mt-2 -translate-x-1/2';
+const SELECT_PATH = 'M5 3l14 8-6.5 1.8L10 19.5z';
+
+interface Entry {
+  id: string;
+  label: string;
+  hotkey: string | undefined;
+  /** Registry icon path, used only when the Trace set has no icon of that name. */
+  path: string | undefined;
+}
+
+const isTraceIcon = (id: string): id is IconName => id in ICON_PATHS;
+
+function ToolIcon({ entry }: { entry: Entry }) {
+  if (isTraceIcon(entry.id)) return <Icon name={entry.id} size={18} />;
+  if (entry.path) return <PathIcon d={entry.path} />;
+  return <span aria-hidden="true">{entry.label.slice(0, 1)}</span>;
+}
+
+/**
+ * Where Crop (an editor mode, not a registry tool) sits among the registry's `order` values: after
+ * the tools that edit the picture's pixels, before the markers (Step, Spotlight). The registry
+ * order itself is untouched; no tool type is named here (packages/annotate/test/extend.test.ts).
+ */
+const CROP_SLOT = 55;
+
+function entries(): Entry[] {
+  const toEntry = (t: (typeof tools)[number]): Entry => ({ id: t.type, label: t.label, hotkey: t.hotkey, path: t.icon });
+  const before = tools.filter((t) => (t.order ?? Infinity) < CROP_SLOT).map(toEntry);
+  const after = tools.filter((t) => (t.order ?? Infinity) >= CROP_SLOT).map(toEntry);
+  const crop: Entry = { id: CROP, label: 'Crop', hotkey: 'C', path: undefined };
+  return [{ id: SELECT, label: 'Select', hotkey: 'V', path: SELECT_PATH }, ...before, crop, ...after];
+}
+
+function Tip({ label, hotkey }: { label: string; hotkey?: string }) {
   return (
-    <span
-      role="tooltip"
-      className={`pointer-events-none absolute z-30 flex items-center gap-1.5 whitespace-nowrap rounded-md bg-black px-2 py-1 text-xs text-white opacity-0 shadow-lg transition-opacity delay-300 group-hover:opacity-100 group-focus-visible:opacity-100 ${pos}`}
-    >
+    <span role="tooltip" className="snap-an-tip">
       {label}
-      {hotkey && <kbd className="rounded bg-neutral-700 px-1 font-mono text-[10px] text-neutral-200">{hotkey}</kbd>}
+      {hotkey && <kbd>{hotkey}</kbd>}
     </span>
   );
 }
@@ -46,32 +63,29 @@ function Tip({ label, hotkey, side = 'right' }: { label: string; hotkey?: string
 export function ToolRail() {
   const store = useEditorStore();
   const active = useEditor((s) => s.tool);
-  const entries = [
-    { id: SELECT, label: 'Select', hotkey: 'V' },
-    ...tools.map((t) => ({ id: t.type, label: t.label, hotkey: t.hotkey })),
-    { id: CROP, label: 'Crop', hotkey: 'C' },
-  ];
   return (
-    <nav aria-label="Tools" className="flex w-14 shrink-0 flex-col items-center gap-1 border-r border-neutral-700 bg-neutral-900 py-3">
-      {entries.map((t) => (
+    <nav aria-label="Tools" className="snap-an-tools">
+      {entries().map((t) => (
         <button
           key={t.id}
           type="button"
           aria-label={t.hotkey ? `${t.label} (${t.hotkey})` : t.label}
           aria-pressed={active === t.id}
           onClick={() => store.getState().setTool(t.id)}
-          className={`${btnBase} ${active === t.id ? 'bg-blue-600 text-white hover:bg-blue-600' : ''}`}
+          className="t-btn snap-an-tool"
         >
-          <Icon id={t.id} label={t.label} />
-          <Tip label={t.label} hotkey={t.hotkey} />
+          <ToolIcon entry={t} />
+          <span aria-hidden="true">{t.label}</span>
+          {t.hotkey && (
+            <kbd aria-hidden="true" className="snap-kbd">
+              {t.hotkey}
+            </kbd>
+          )}
         </button>
       ))}
     </nav>
   );
 }
-
-const undoIcon = <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />;
-const redoIcon = <path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />;
 
 export function HistoryButtons() {
   const store = useEditorStore();
@@ -79,44 +93,35 @@ export function HistoryButtons() {
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
   const mod = mac ? 'Cmd' : 'Ctrl';
   return (
-    <div className="flex items-center gap-1">
-      <button type="button" aria-label="Undo" disabled={!canUndo(history)} onClick={() => store.getState().undo()} className={btnBase}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{undoIcon}</svg>
-        <Tip label="Undo" hotkey={`${mod}+Z`} side="bottom" />
+    <div className="snap-an-group">
+      <button type="button" aria-label="Undo" disabled={!canUndo(history)} onClick={() => store.getState().undo()} className="t-btn t-icon snap-an-tipped">
+        <Icon name="undo" />
+        <Tip label="Undo" hotkey={`${mod}+Z`} />
       </button>
-      <button type="button" aria-label="Redo" disabled={!canRedo(history)} onClick={() => store.getState().redo()} className={btnBase}>
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{redoIcon}</svg>
-        <Tip label="Redo" hotkey={`${mod}+Shift+Z`} side="bottom" />
+      <button type="button" aria-label="Redo" disabled={!canRedo(history)} onClick={() => store.getState().redo()} className="t-btn t-icon snap-an-tipped">
+        <Icon name="redo" />
+        <Tip label="Redo" hotkey={`${mod}+Shift+Z`} />
       </button>
     </div>
   );
 }
-
-const small =
-  'flex h-8 min-w-8 items-center justify-center rounded-md px-2 text-sm text-neutral-200 hover:bg-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
 
 export function ZoomControls() {
   const store = useEditorStore();
   const percent = useEditor((s) => Math.round(resolveStateView(s).scale * 100));
   const fit = useEditor((s) => s.view.zoom === null);
   return (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Zoom">
-      <button type="button" aria-label="Zoom out" onClick={() => store.getState().zoomBy(1 / 1.25)} className={small}>
+    <div className="snap-an-group" role="group" aria-label="Zoom">
+      <button type="button" aria-label="Zoom out" onClick={() => store.getState().zoomBy(1 / 1.25)} className="t-btn t-icon">
         -
       </button>
-      <span className="w-12 text-center text-sm tabular-nums text-neutral-300" aria-live="polite">
+      <span className="snap-an-percent" aria-live="polite">
         {percent}%
       </span>
-      <button type="button" aria-label="Zoom in" onClick={() => store.getState().zoomBy(1.25)} className={small}>
+      <button type="button" aria-label="Zoom in" onClick={() => store.getState().zoomBy(1.25)} className="t-btn t-icon">
         +
       </button>
-      <button
-        type="button"
-        aria-pressed={fit}
-        onClick={() => store.getState().zoomFit()}
-        className={`${small} ${fit ? 'text-white' : ''}`}
-        title="Fit to window"
-      >
+      <button type="button" aria-pressed={fit} onClick={() => store.getState().zoomFit()} className="t-btn" title="Fit to window">
         Fit
       </button>
     </div>

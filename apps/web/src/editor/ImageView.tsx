@@ -1,7 +1,16 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { NodeViewWrapper, type ReactNodeViewProps } from '@tiptap/react';
 import { imageNameFromSrc, type ImageName } from '@snapdoc/contracts';
 import { AnnotatedImage, useEditVersion } from '../annotate';
+import { Icon } from '../shell/Icon';
 import { useEditorEnv } from './EditorContext';
+
+/** The side note is 182 px wide and sits 30 px to the right of the capture (see editor.css). */
+const NOTE_WIDTH = 182;
+const NOTE_GAP = 30;
+/** At and below this window width the note always folds beneath the capture. */
+const FOLD_AT = 1000;
+const EDGE_MARGIN = 12;
 
 /** imageNameFromSrc throws on malformed percent-encoding; such a src just renders as a plain img. */
 function localImageName(src: string): ImageName | null {
@@ -12,20 +21,61 @@ function localImageName(src: string): ImageName | null {
   }
 }
 
+function scrollParentOf(el: HTMLElement): HTMLElement | null {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') return node;
+  }
+  return null;
+}
+
+/**
+ * 'side' when the editor column has room right of the capture for the note, 'below' otherwise.
+ * It measures the scrolling column, not the window: the sidebar and outline take part of the width.
+ */
+function useNotePlacement(ref: { current: HTMLElement | null }): 'side' | 'below' {
+  const [placement, setPlacement] = useState<'side' | 'below'>('below');
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const scroller = scrollParentOf(el);
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      const right = scroller ? scroller.getBoundingClientRect().left + scroller.clientLeft + scroller.clientWidth : window.innerWidth;
+      const fits = window.innerWidth > FOLD_AT && right - box.right >= NOTE_GAP + NOTE_WIDTH + EDGE_MARGIN;
+      setPlacement(fits ? 'side' : 'below');
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (scroller) observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [ref]);
+  return placement;
+}
+
 function LocalImage({ name, alt, selected }: { name: ImageName; alt: string; selected: boolean }) {
   const env = useEditorEnv();
   const version = useEditVersion(env.docId, name);
   const open = () => env.editImage(name, alt);
+  const wrapper = useRef<HTMLElement | null>(null);
+  const placement = useNotePlacement(wrapper);
   return (
-    <NodeViewWrapper as="span" className={`image-view${selected ? ' is-selected' : ''}`} data-image-name={name}>
+    <NodeViewWrapper
+      as="span"
+      ref={wrapper}
+      className={`image-view${selected ? ' is-selected' : ''}`}
+      data-image-name={name}
+      data-note={placement}
+    >
       <AnnotatedImage docId={env.docId} name={name} alt={alt} version={version} className="snap-image" onClick={open} />
-      <button type="button" className="image-edit" onClick={open} contentEditable={false} aria-label={`Edit image ${alt || name}`}>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M12 20h9" />
-          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-        </svg>
-        Edit
-      </button>
+      <span className="image-note" contentEditable={false}>
+        <button type="button" className="t-btn image-edit" onClick={open} contentEditable={false} aria-label={`Edit image ${alt || name}`}>
+          <Icon name="edit" size={14} />
+          Edit screenshot
+        </button>
+      </span>
     </NodeViewWrapper>
   );
 }

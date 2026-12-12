@@ -82,8 +82,8 @@ export function SourcePanel({ source, onApply, onClose }: SourcePanelProps) {
       ) : null}
       <p id="flow-source-hint" className="flow-source-hint" data-ok={hint.ok} aria-live="polite">{hint.text}</p>
       <div className="flow-source-actions">
-        <button type="button" className={`flow-source-btn flow-source-apply ${FOCUS_CLASS}`} onClick={apply}>Apply</button>
-        <button type="button" className={`flow-source-btn ${FOCUS_CLASS}`} onClick={onClose}>Cancel</button>
+        <button type="button" className={`t-btn t-primary ${FOCUS_CLASS}`} onClick={apply}>Apply</button>
+        <button type="button" className={`t-btn t-line ${FOCUS_CLASS}`} onClick={onClose}>Cancel</button>
       </div>
     </section>
   );

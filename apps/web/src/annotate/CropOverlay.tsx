@@ -8,10 +8,11 @@ import { Rect, Transformer } from 'react-konva';
 import type Konva from 'konva';
 import type { Box } from '@snapdoc/contracts';
 import { useEditor, useEditorStore } from './useEditor';
-import { ACCENT } from './Handles';
+import { accent, traceToken } from './Handles';
 import { clampAbsBox } from './view';
 
-const DIM = 'rgba(0,0,0,0.6)';
+/** What the crop leaves out: the Trace ink at 55 %, so it reads as shade on the light surround too. */
+const dim = (): string => traceToken('--t-ink', '#202f32') + '8c';
 const MIN_CROP_PX = 8;
 
 interface LayerProps {
@@ -56,6 +57,8 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
   const b = live ?? draft;
   const x1 = b.x + b.w;
   const y1 = b.y + b.h;
+  const ACCENT = accent();
+  const DIM = dim();
   return (
     <>
       <Rect x={0} y={0} width={width} height={b.y} fill={DIM} listening={false} />
@@ -92,10 +95,12 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
         flipEnabled={false}
         ignoreStroke
         borderStroke={ACCENT}
+        borderStrokeWidth={1.5}
         anchorStroke={ACCENT}
+        anchorStrokeWidth={1.5}
         anchorFill="#fff"
         anchorSize={10}
-        anchorCornerRadius={2}
+        anchorCornerRadius={0}
         boundBoxFunc={(oldBox, newBox) => {
           const st = rectRef.current?.getStage();
           if (!st) return newBox;
@@ -109,9 +114,6 @@ export function CropNodes({ draft, width, height, scale, onChange }: LayerProps)
   );
 }
 
-const btn =
-  'rounded-md px-3 py-1.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
-
 /** Floating Apply / Reset / Cancel bar for crop mode (plain HTML over the workspace). */
 export function CropBar() {
   const store = useEditorStore();
@@ -119,26 +121,17 @@ export function CropBar() {
   const hasCrop = useEditor((s) => s.history.present.crop !== null);
   if (!draft) return null;
   return (
-    <div
-      role="toolbar"
-      aria-label="Crop"
-      className="absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-neutral-600 bg-neutral-900/95 px-3 py-2 text-neutral-100 shadow-lg backdrop-blur"
-    >
-      <span className="mr-1 text-sm tabular-nums text-neutral-300">
+    <div role="toolbar" aria-label="Crop" className="snap-an-float snap-an-crop t-rise">
+      <span className="snap-an-crop-size">
         Crop {draft.w} x {draft.h} px
       </span>
-      <button
-        type="button"
-        disabled={!hasCrop}
-        onClick={() => store.getState().resetCrop()}
-        className={`${btn} text-neutral-200 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40`}
-      >
+      <button type="button" disabled={!hasCrop} onClick={() => store.getState().resetCrop()} className="t-btn">
         Reset crop
       </button>
-      <button type="button" onClick={() => store.getState().cancelCrop()} className={`${btn} text-neutral-200 hover:bg-neutral-700`}>
+      <button type="button" onClick={() => store.getState().cancelCrop()} className="t-btn t-line">
         Cancel
       </button>
-      <button type="button" onClick={() => store.getState().applyCrop()} className={`${btn} bg-blue-600 text-white hover:bg-blue-500`}>
+      <button type="button" onClick={() => store.getState().applyCrop()} className="t-btn t-primary">
         Apply
       </button>
     </div>

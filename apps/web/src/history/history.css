@@ -1,0 +1,504 @@
+/*
+ * Version history drawer, Trace style (prototypes/final-r3/editor.html `#panel.drawer`).
+ * Colours, shape and motion come from the tokens in index.css; the scrim is the prototype's
+ * dialog backdrop, which has no token.
+ *
+ * Motion: the panel and the scrim open and close with a transition (not a keyframe), so a
+ * reversal part-way interrupts cleanly. Only transform and opacity change. The global
+ * reduced-motion rule in index.css zeroes it.
+ */
+.hist-root {
+  --hist-scrim: #18363326;
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.hist-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--hist-scrim);
+  opacity: 0;
+  transition: opacity var(--t-rise) var(--t-ease);
+}
+
+.hist-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(960px, 100vw);
+  height: 100%;
+  background: var(--t-paper);
+  border-left: 1px solid var(--t-rule);
+  box-shadow: var(--t-shadow);
+  color: var(--t-ink-2);
+  outline: none;
+  opacity: 0;
+  transform: translateX(40px);
+  transition:
+    transform var(--t-rise) var(--t-ease),
+    opacity var(--t-rise) var(--t-ease);
+}
+
+.hist-root[data-open='true'] .hist-veil,
+.hist-root[data-open='true'] .hist-panel {
+  opacity: 1;
+}
+
+.hist-root[data-open='true'] .hist-panel {
+  transform: none;
+}
+
+/* Header */
+.hist-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  height: var(--t-header-h);
+  padding: 0 16px 0 24px;
+  border-bottom: 1px solid var(--t-rule);
+  color: var(--t-ink);
+}
+
+.hist-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 20px;
+  line-height: 27px;
+  letter-spacing: -0.65px;
+  font-weight: 600;
+}
+
+.hist-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Timeline */
+.hist-list {
+  flex: none;
+  width: 320px;
+  overflow-y: auto;
+  border-right: 1px solid var(--t-rule);
+}
+
+.hist-list ol {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+
+.hist-note {
+  margin: 0;
+  padding: 16px;
+}
+
+.hist-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  min-height: var(--t-touch);
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--t-btn-r);
+  background: transparent;
+  color: var(--t-ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-release) var(--t-ease);
+}
+
+.hist-row:hover {
+  background: var(--t-hover);
+}
+
+.hist-row[aria-current='true'] {
+  background: var(--t-action-tint);
+  border-color: color-mix(in srgb, var(--t-action) 22%, transparent);
+}
+
+.hist-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--t-quiet);
+}
+
+.hist-row-title {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--t-ink);
+  overflow-wrap: anywhere;
+}
+
+.hist-row-meta {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--t-quiet);
+}
+
+.hist-row-sum {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--t-ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* Source of a version: a word, never colour alone. */
+.hist-chip {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--t-hover);
+  color: var(--t-ink-2);
+  font: 500 12px/18px var(--font-sans);
+  white-space: nowrap;
+}
+
+.hist-chip[data-kind='manual'],
+.hist-chip[data-kind='export'] {
+  background: var(--t-action-tint);
+  color: var(--t-action);
+}
+
+.hist-chip[data-kind='restore'] {
+  background: var(--t-caution-tint);
+  color: var(--t-caution);
+}
+
+.hist-chip[data-kind='conflict'] {
+  background: var(--t-danger-tint);
+  color: var(--t-danger);
+}
+
+/* Word-level marks, as in the prototype: del #ffebe7, ins action tint. */
+.hist-root del {
+  background: var(--t-danger-tint);
+  color: var(--t-ink-2);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--t-danger) 60%, transparent);
+  border-radius: 3px;
+}
+
+.hist-root ins {
+  background: var(--t-action-tint);
+  color: var(--t-ink);
+  text-decoration: none;
+  border-radius: 3px;
+}
+
+/* Selected version */
+.hist-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 20px 24px 24px;
+}
+
+.hist-detail-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.hist-detail-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.hist-detail-head h3 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 27px;
+  letter-spacing: -0.65px;
+  font-weight: 600;
+  color: var(--t-ink);
+  overflow-wrap: anywhere;
+}
+
+.hist-detail-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--t-quiet);
+}
+
+/* Unsaved-changes warning before a restore */
+.hist-caution {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--t-caution) 30%, transparent);
+  border-radius: var(--t-capture-r);
+  background: var(--t-caution-tint);
+  color: var(--t-caution);
+}
+
+.hist-caution > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.hist-caution p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+.hist-caution-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hist-caution-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Tabs */
+.hist-tabs {
+  display: flex;
+  gap: 20px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--t-rule);
+}
+
+.hist-tab {
+  min-height: var(--t-btn-h);
+  margin-bottom: -1px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--t-quiet);
+  font: 500 13px/1 var(--font-sans);
+  cursor: pointer;
+  transition: color var(--t-release) var(--t-ease);
+}
+
+.hist-tab:hover {
+  color: var(--t-action);
+}
+
+.hist-tab[aria-selected='true'] {
+  border-bottom-color: var(--t-action);
+  color: var(--t-ink);
+}
+
+/* Changes */
+.hist-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.hist-changes h4 {
+  margin: 0 0 8px;
+  font: 600 12px/18px var(--font-sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--t-quiet);
+}
+
+.hist-images {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hist-image {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--t-rule);
+  border-radius: var(--t-capture-r);
+}
+
+.hist-thumb {
+  flex: none;
+  width: 96px;
+  height: 64px;
+  overflow: hidden;
+  border: 1px solid var(--t-rule);
+  border-radius: 8px;
+  background: var(--t-canvas);
+}
+
+.hist-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hist-image-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hist-image-body p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.hist-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hist-mark {
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--t-hover);
+  color: var(--t-ink-2);
+  font: 500 12px/18px var(--font-sans);
+}
+
+.hist-mark[data-mark='restored'] {
+  background: var(--t-action-tint);
+  color: var(--t-action);
+}
+
+.hist-mark[data-mark='moved'] {
+  background: var(--t-caution-tint);
+  color: var(--t-caution);
+}
+
+.hist-mark[data-mark='removed'] {
+  background: var(--t-danger-tint);
+  color: var(--t-danger);
+}
+
+.hist-diff {
+  margin: 0;
+  overflow-x: auto;
+  border: 1px solid var(--t-rule);
+  border-radius: var(--t-capture-r);
+  font: 400 13px/22px var(--font-sans);
+  color: var(--t-ink-2);
+}
+
+.hist-line {
+  display: flex;
+  gap: 10px;
+  padding: 2px 12px;
+}
+
+.hist-sign {
+  flex: none;
+  width: 1ch;
+  color: var(--t-quiet);
+  font-family: var(--font-mono);
+  user-select: none;
+}
+
+.hist-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hist-skip {
+  padding: 2px 12px;
+  background: var(--t-canvas);
+  color: var(--t-quiet);
+  font-style: italic;
+}
+
+.hist-preview {
+  display: block;
+  width: 100%;
+  height: max(360px, 62vh);
+  border: 1px solid var(--t-rule);
+  border-radius: var(--t-capture-r);
+  background: var(--t-paper);
+}
+
+/* In the selected row the tint is the row's own, so a restored word sits on white. */
+.hist-row[aria-current='true'] ins {
+  background: var(--t-paper);
+}
+
+/* Narrow screens: the drawer is the whole screen, the list sits above the version. */
+@media (max-width: 760px) {
+  .hist-head {
+    gap: 8px;
+    padding: 0 8px 0 16px;
+  }
+
+  .hist-head > svg {
+    display: none;
+  }
+
+  .hist-head h2 {
+    font-size: 18px;
+    white-space: nowrap;
+  }
+
+  .hist-body {
+    flex-direction: column;
+  }
+
+  .hist-list {
+    width: 100%;
+    max-height: 34%;
+    border-right: 0;
+    border-bottom: 1px solid var(--t-rule);
+  }
+
+  .hist-detail {
+    padding: 16px;
+  }
+
+  .hist-detail-head {
+    flex-wrap: wrap;
+  }
+
+  .hist-image {
+    flex-direction: column;
+  }
+}
+
+@media (pointer: coarse) {
+  .hist-tab {
+    min-height: var(--t-touch);
+  }
+}

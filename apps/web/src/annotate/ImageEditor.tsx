@@ -9,6 +9,8 @@ import { useStore } from 'zustand';
 import { emptyLayer } from '@snapdoc/annotate';
 import type { DocId, EditLayer, ImageName } from '@snapdoc/contracts';
 import { getEdit } from '../api';
+import { Icon } from '../shell/Icon';
+import './annotate.css';
 import { CropBar } from './CropOverlay';
 import { Inspector } from './Inspector';
 import { SuggestButton } from './RedactionPanel';
@@ -58,10 +60,8 @@ function isStale(stored: EditLayer, info: ImageAssets['info']): boolean {
   return s.sha256 !== info.sha256 || s.width !== info.width || s.height !== info.height;
 }
 
-const primary =
-  'rounded-md bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 disabled:opacity-50';
-const secondary =
-  'rounded-md border border-neutral-600 px-4 py-1.5 text-sm text-neutral-100 hover:bg-neutral-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400';
+const primary = 't-btn t-primary';
+const secondary = 't-btn t-line';
 
 interface ShellProps {
   label: string;
@@ -120,7 +120,7 @@ function Shell({ label, onEscape, focusKey, children }: ShellProps) {
       aria-label={label}
       tabIndex={-1}
       onKeyDown={trap}
-      className="fixed inset-0 z-[1000] flex flex-col bg-neutral-950 text-neutral-100 outline-none"
+      className="snap-an"
     >
       {children}
     </div>
@@ -128,22 +128,23 @@ function Shell({ label, onEscape, focusKey, children }: ShellProps) {
 }
 
 function Centered({ children }: { children: ReactNode }) {
-  return <div className="flex flex-1 items-center justify-center p-6 text-center">{children}</div>;
+  return <div className="snap-an-center">{children}</div>;
 }
 
+/** The one save-state region: a verb and an icon next to the colour; the text changes only on a real state change. */
 function SaveBadge({ state, onRetry }: { state: SaverState; onRetry(): void }) {
   if (state.status === 'error') {
     return (
-      <button type="button" onClick={onRetry} title={state.error ?? undefined} className="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-red-300 hover:bg-red-950/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400">
-        <span className="h-2 w-2 rounded-full bg-red-400" />
+      <button type="button" onClick={onRetry} title={state.error ?? undefined} className="t-btn t-danger snap-an-save">
+        <Icon name="alert" />
         Save failed – retry
       </button>
     );
   }
   const saving = state.status === 'saving';
   return (
-    <span role="status" className="flex items-center gap-2 px-2 text-sm text-neutral-300">
-      <span className={`h-2 w-2 rounded-full ${saving ? 'animate-pulse bg-amber-400' : 'bg-emerald-400'}`} />
+    <span role="status" className={`t-chip snap-an-save ${saving ? 't-chip--caution' : 't-chip--action'}`}>
+      <Icon name={saving ? 'clock' : 'check'} size={14} />
       {saving ? 'Saving…' : 'Saved'}
     </span>
   );
@@ -239,40 +240,45 @@ function Ready({
   return (
     <EditorStoreContext.Provider value={store}>
       <Shell label={`Edit image ${alt || name}`} focusKey={editingId}>
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-neutral-700 bg-neutral-900 px-3">
-          <div className="min-w-0 flex-1 truncate text-sm">
-            <span className="font-medium">{name}</span>
-            {alt && <span className="ml-2 text-neutral-400">{alt}</span>}
+        <header className="snap-an-head">
+          <div className="snap-an-title">
+            <span className="snap-an-name">{name}</span>
+            {alt && <span className="snap-an-alt">{alt}</span>}
           </div>
           <HistoryButtons />
-          <div className="h-5 w-px bg-neutral-700" />
+          <div className="snap-an-sep" aria-hidden="true" />
           <ZoomControls />
-          <div className="h-5 w-px bg-neutral-700" />
-          <SuggestButton onSuggest={() => void suggest()} />
-          <div className="flex flex-1 items-center justify-end gap-3">
+          <div className="snap-an-sep" aria-hidden="true" />
+          <div className="snap-an-group">
+            <SuggestButton onSuggest={() => void suggest()} />
+          </div>
+          <div className="snap-an-end">
             <SaveBadge state={save} onRetry={flush} />
             <button type="button" onClick={() => void requestClose()} disabled={closing} className={primary}>
               {closing ? 'Saving…' : 'Done'}
             </button>
           </div>
         </header>
-        <div className="flex min-h-0 flex-1">
-          <ToolRail />
-          <main className="relative min-w-0 flex-1 bg-neutral-800">
-            <EditorStage assets={assets} />
-            <CropBar />
-            {save.status === 'error' && (
-              <div role="alert" className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-red-500/50 bg-red-950/95 px-4 py-2.5 text-sm text-red-100 shadow-lg">
-                <span>Couldn't save your edits{save.error ? ` (${save.error})` : ''}. They are still here.</span>
-                <button type="button" onClick={flush} className={primary}>
-                  Retry
-                </button>
-                <button type="button" onClick={discard} className={secondary}>
-                  Close without saving
-                </button>
-              </div>
-            )}
-          </main>
+        <div className="snap-an-body">
+          <div className="snap-an-work">
+            <main className="snap-an-stage">
+              <EditorStage assets={assets} />
+              <CropBar />
+              {save.status === 'error' && (
+                <div role="alert" className="snap-an-float snap-an-banner">
+                  <Icon name="alert" />
+                  <span>Couldn't save your edits{save.error ? ` (${save.error})` : ''}. They are still here.</span>
+                  <button type="button" onClick={flush} className={primary}>
+                    Retry
+                  </button>
+                  <button type="button" onClick={discard} className={secondary}>
+                    Close without saving
+                  </button>
+                </div>
+              )}
+            </main>
+            <ToolRail />
+          </div>
           <Inspector preserved={preserved} onSuggest={() => void suggest()} />
         </div>
       </Shell>
@@ -288,13 +294,13 @@ export function ImageEditor(props: ImageEditorProps) {
 
   let body: ReactNode;
   if (load.status === 'loading') {
-    body = <Centered><p className="text-neutral-300">Loading image…</p></Centered>;
+    body = <Centered><p className="t-body">Loading image…</p></Centered>;
   } else if (load.status === 'error') {
     body = (
       <Centered>
-        <div className="max-w-md space-y-4">
-          <p className="text-red-300">Couldn't open the image editor: {load.error.message}</p>
-          <div className="flex justify-center gap-2">
+        <div className="t-card snap-an-dialog">
+          <p className="snap-an-error">Couldn't open the image editor: {load.error.message}</p>
+          <div className="snap-an-actions">
             <button type="button" className={primary} onClick={retry}>Retry</button>
             <button type="button" className={secondary} onClick={() => onClose(false)}>Close</button>
           </div>
@@ -304,13 +310,13 @@ export function ImageEditor(props: ImageEditorProps) {
   } else if (load.stored && isStale(load.stored, load.assets.info) && !fresh) {
     body = (
       <Centered>
-        <div className="max-w-md space-y-4">
-          <h2 className="text-lg font-semibold">These edits belong to a different version of this image</h2>
-          <p className="text-sm leading-relaxed text-neutral-300">
+        <div className="t-card snap-an-dialog">
+          <h2>These edits belong to a different version of this image</h2>
+          <p>
             The saved annotations were drawn on pixels that no longer match this file, so they would land in the wrong place.
             Start fresh to discard them, or cancel to leave everything as it is.
           </p>
-          <div className="flex justify-center gap-2">
+          <div className="snap-an-actions">
             <button type="button" className={secondary} onClick={() => onClose(false)}>Cancel</button>
             <button type="button" className={primary} onClick={() => setFresh(true)}>Discard old edits and start fresh</button>
           </div>
