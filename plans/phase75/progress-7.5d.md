@@ -8,3 +8,4 @@
 - refresh web (Swap image, dialog, swapBus, 31 unit tests, maintenance 16/16): b3eccfe
 - paper (meta frozen per job in meta_json, print-4 footer/title block, bookmark destinations verified, paper 17/17): d266912
 - phone kind + paper mismatch dump: 0c0ff65
+MERGED: PR #30 47a0fa26ac9928e1053b77dc0161dc442e79a3ff
