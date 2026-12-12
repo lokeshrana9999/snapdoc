@@ -268,6 +268,14 @@ export function checkTextAndPagination(root: MarkdownNode, pages: Page[], figure
       figure = figures[image++]!;
       expect(figure, 'missing image placement').toBeDefined();
       page = figure.page;
+    } else if (node.type === 'code' && (node as { lang?: string | null }).lang === 'snapdoc-flow') {
+      // A process map prints as a vector diagram, not as its JSON: its node labels are the text.
+      const labels = (JSON.parse(node.value ?? '{}') as { nodes?: { label: string }[] }).nodes?.map((n) => compact(n.label)).filter(Boolean) ?? [];
+      if (labels.length === 0) continue;
+      const indexes = labels.map((label) => locate(label, cursor));
+      page = ends.findIndex((end) => Math.min(...indexes) < end) + 1;
+      cursor = Math.min(...indexes);
+      figure = undefined;
     } else {
       const value = compact(plain(node));
       if (!value) continue;
