@@ -215,7 +215,7 @@ function Shell() {
         )}
         {!activeId && !error && docs?.length === 0 && <p className="snap-message">No documents yet.</p>}
       </main>
-      {ready && <ExportTray docId={ready.docId} exporter={exporter} />}
+      {ready && <ExportTray docId={ready.docId} exporter={exporter} title={title} />}
       {ready && editing && <ImageEditor docId={ready.docId} name={editing.name} alt={editing.alt} onClose={closeImageEditor} />}
       {ready && historyOpen && (
         <Suspense fallback={null}>
@@ -224,6 +224,7 @@ function Shell() {
             title={title}
             settle={settle}
             restore={runRestore}
+            hasUnsavedChanges={saveState.status !== 'saved'}
             onClose={() => setHistoryOpen(false)}
             onRestored={onRestored}
           />

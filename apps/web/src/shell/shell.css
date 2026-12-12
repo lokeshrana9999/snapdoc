@@ -95,12 +95,12 @@
 .snap-toasts {
   position: fixed;
   z-index: 50;
+  /* Bottom-left, as the prototype's output: clear of the export tray at bottom-right. */
   bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 5vw;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   width: max-content;
   max-width: calc(100vw - 24px);
@@ -201,4 +201,9 @@
   .snap-actions { gap: 2px; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
   .snap-ai[data-state='ready'] .snap-ai-label, .snap-ai[data-state='ready'] > span[aria-hidden] { display: none; }
   .snap-ai[data-state='ready'] { width: var(--t-btn-h); padding: 0; }
+}
+
+/* Under 768 px the export tray docks full-width at the bottom; toasts drop from the header instead. */
+@media (max-width: 767px) {
+  .snap-toasts { top: calc(var(--t-header-h) + 8px); bottom: auto; left: 12px; right: 12px; width: auto; }
 }

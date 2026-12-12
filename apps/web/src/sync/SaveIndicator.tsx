@@ -1,3 +1,4 @@
+import { Icon, type IconName } from '../shell/Icon';
 import type { DocSync, SaveStatus } from './docSync';
 import { useSaveState } from './useSaveState';
 
@@ -9,12 +10,20 @@ const LABEL: Record<SaveStatus, string> = {
   conflict: 'Conflict',
 };
 
-const DOT: Record<SaveStatus, string> = {
-  saved: 'bg-emerald-500',
-  saving: 'bg-sky-500 animate-pulse',
-  unsaved: 'bg-amber-500',
-  offline: 'bg-red-500 animate-pulse',
-  conflict: 'bg-red-600',
+const ICON: Record<SaveStatus, IconName> = {
+  saved: 'check',
+  saving: 'spinner',
+  unsaved: 'edit',
+  offline: 'alert',
+  conflict: 'alert',
+};
+
+const TONE: Record<SaveStatus, string> = {
+  saved: 'var(--t-quiet)',
+  saving: 'var(--t-quiet)',
+  unsaved: 'var(--t-caution)',
+  offline: 'var(--t-danger)',
+  conflict: 'var(--t-danger)',
 };
 
 export function SaveBadge({ status, title, className = '' }: { status: SaveStatus; title?: string; className?: string }) {
@@ -24,9 +33,10 @@ export function SaveBadge({ status, title, className = '' }: { status: SaveStatu
       aria-live="polite"
       title={title}
       data-status={status}
-      className={`inline-flex items-center gap-1.5 text-xs text-neutral-600 ${className}`}
+      className={`inline-flex items-center gap-1.5 text-xs ${className}`}
+      style={{ color: TONE[status] }}
     >
-      <span aria-hidden className={`h-2 w-2 rounded-full ${DOT[status]}`} />
+      <Icon name={ICON[status]} size={15} />
       {LABEL[status]}
     </span>
   );
