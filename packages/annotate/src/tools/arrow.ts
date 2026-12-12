@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Box } from '@snapdoc/contracts';
 import { defineTool } from '../define';
-import { PtSchema, StyleSchema, resetState, restyleStroke, translatePt } from './common';
+import { PtSchema, StyleSchema, projectPt, projectStyle, resetState, restyleStroke, translatePt } from './common';
 
 const schema = z.looseObject({
   id: z.string().min(1),
@@ -75,6 +75,12 @@ export const arrow = defineTool<ArrowItem>({
     ...item,
     from: translatePt(item.from, dx, dy),
     to: translatePt(item.to, dx, dy),
+  }),
+  project: (item, projection) => ({
+    ...item,
+    from: projectPt(item.from, projection),
+    to: projectPt(item.to, projection),
+    style: projectStyle(item.style, projection),
   }),
   getPoints: (item) => [{ ...item.from }, { ...item.to }],
   setPoints: (item, from, to) => ({ ...item, from: { ...from }, to: { ...to } }),

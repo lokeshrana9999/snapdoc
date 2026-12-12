@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import type { Box, Pt } from '@snapdoc/contracts';
 import { BoxSchema, PtSchema } from '@snapdoc/contracts';
-import type { Ctx2D } from '../define';
+import type { Ctx2D, Projection } from '../define';
 
 export { BoxSchema, PtSchema };
 
@@ -53,6 +53,45 @@ export function contrastColor(color: string): string {
 /** Copy of an item's `style` with a preset's colour and stroke width (rect, ellipse, arrow). */
 export function restyleStroke<T extends { style: Style }>(item: T, style: { color: string; strokeWidth: number }): T {
   return { ...item, style: { ...item.style, color: style.color, width: style.strokeWidth } };
+}
+
+// --- Projection helpers (phase 7.5d Refresh), used by each tool's `project` ---
+
+/** Smallest length a projected stroke, font, disc or box side may take (schemas want positive). */
+export const MIN_PROJECTED_LENGTH = 0.01;
+
+/** Round to 2 decimals (never -0), so projected layers are stable. */
+export function round2(n: number): number {
+  return Math.round(n * 100) / 100 + 0;
+}
+
+/** A point mapped through `projection`, rounded to 2 decimals. */
+export function projectPt(p: Pt, projection: Projection): Pt {
+  const q = projection.pt(p);
+  return { x: round2(q.x), y: round2(q.y) };
+}
+
+/** A box whose two corners are mapped through `projection`: positive w and h, 2 decimals. */
+export function projectBox(box: Box, projection: Projection): Box {
+  const a = projection.pt({ x: box.x, y: box.y });
+  const b = projection.pt({ x: box.x + box.w, y: box.y + box.h });
+  return {
+    x: round2(Math.min(a.x, b.x)),
+    y: round2(Math.min(a.y, b.y)),
+    w: Math.max(MIN_PROJECTED_LENGTH, round2(Math.abs(b.x - a.x))),
+    h: Math.max(MIN_PROJECTED_LENGTH, round2(Math.abs(b.y - a.y))),
+  };
+}
+
+/** A length times the projection's scale: positive, 2 decimals. Non-numbers pass through. */
+export function projectLength<V>(value: V, projection: Projection): V | number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return value;
+  return Math.max(MIN_PROJECTED_LENGTH, round2(value * projection.scale));
+}
+
+/** A copy of a `style` with its stroke width scaled (rect, ellipse, arrow). */
+export function projectStyle<S extends Style>(style: S, projection: Projection): S {
+  return { ...style, width: projectLength(style.width, projection) as number };
 }
 
 /**
