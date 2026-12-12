@@ -87,7 +87,7 @@ describe('adding a tool takes one file plus one index line', () => {
     expect(lib.getTool('dot')?.label).toBe('Dot');
     expect(lib.isKnown('dot')).toBe(true);
     expect(lib.getToolByHotkey('d')?.type).toBe('dot');
-    expect(lib.tools.map((t) => t.type)).toEqual(['rect', 'ellipse', 'arrow', 'text', 'blur', 'step', 'dot', 'spotlight']);
+    expect(lib.tools.map((t) => t.type)).toEqual(['rect', 'ellipse', 'arrow', 'text', 'blur', 'mask', 'step', 'dot', 'spotlight']);
 
     // create() -> compose() draws it.
     const W = 60;
@@ -111,7 +111,7 @@ describe('adding a tool takes one file plus one index line', () => {
 
   it('the web toolbar and hotkeys name no tool type: they read the registry', () => {
     const web = path.resolve(HERE, '../../../apps/web/src/annotate');
-    const types = ['rect', 'ellipse', 'arrow', 'text', 'blur', 'step', 'spotlight'];
+    const types = ['rect', 'ellipse', 'arrow', 'text', 'blur', 'mask', 'step', 'spotlight'];
     for (const file of ['Toolbar.tsx', 'useHotkeys.ts']) {
       const source = readFileSync(path.join(web, file), 'utf8');
       for (const t of types) {

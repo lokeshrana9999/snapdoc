@@ -91,9 +91,9 @@ function expectGolden(name: string, canvas: CanvasLike): void {
 }
 
 describe('registry', () => {
-  it('lists the seven tools in toolbar order with unique hotkeys R O A T B N S (V and C are editor modes)', () => {
-    expect(tools.map((t) => t.type)).toEqual(['rect', 'ellipse', 'arrow', 'text', 'blur', 'step', 'spotlight']);
-    expect(tools.map((t) => t.hotkey)).toEqual(['R', 'O', 'A', 'T', 'B', 'N', 'S']);
+  it('lists the eight tools in toolbar order with unique hotkeys R O A T B M N S (V and C are editor modes)', () => {
+    expect(tools.map((t) => t.type)).toEqual(['rect', 'ellipse', 'arrow', 'text', 'blur', 'mask', 'step', 'spotlight']);
+    expect(tools.map((t) => t.hotkey)).toEqual(['R', 'O', 'A', 'T', 'B', 'M', 'N', 'S']);
     expect(getToolByHotkey('r')?.type).toBe('rect');
     expect(getToolByHotkey('n')?.type).toBe('step');
     expect(getToolByHotkey('S')?.type).toBe('spotlight');

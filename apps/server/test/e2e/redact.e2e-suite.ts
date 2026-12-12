@@ -1,7 +1,7 @@
 /**
  * Smart redaction in a real browser (phase 6 done-when): on sample 03's billing screen, "Suggest
  * redactions" (REAL local OCR: tesseract.js, no fake) finds the IBAN, the PAN and the ERP webhook
- * key; "Blur all" turns every suggestion into a blur item in ONE undo step, saved on the server.
+ * key; "Mask all" turns every suggestion into an opaque mask item in ONE undo step, saved on the server.
  * Then the new tools by hotkey: N places auto-numbered steps, S drags a spotlight.
  */
 import { AI_HEADER, type Box, type EditLayer, type RedactionResponse } from '@snapdoc/contracts';
@@ -65,7 +65,7 @@ const layer = () => e2e.getEdit(DOC3, IMAGE);
 const itemsOf = (l: EditLayer | null, type: string) => (l?.items ?? []).filter((i) => i.type === type);
 
 describe('Suggest redactions on sample 03 (real OCR)', () => {
-  it('finds 3/3 targets, Blur all saves one blur per suggestion as one undo step', async () => {
+  it('finds 3/3 targets, Mask all saves one mask per suggestion as one undo step', async () => {
     const page = await e2e.newPage();
     await openDoc(e2e, page, DOC3);
     const dialog = await openImageEditor(page);
@@ -88,22 +88,22 @@ describe('Suggest redactions on sample 03 (real OCR)', () => {
     );
     console.log(`[redact] targets covered: ${found.length}/3 (${found.map(([k]) => k).join(', ')})`);
     expect(found.length).toBe(3);
-    expect(itemsOf(await layer(), 'blur')).toHaveLength(0); // nothing drawn before the user accepts
+    expect(itemsOf(await layer(), 'mask')).toHaveLength(0); // nothing drawn before the user accepts
 
-    // Blur all -> one blur per suggestion on the server, covering each target.
-    await dialog.getByRole('button', { name: /^Blur all \d+$/ }).click();
-    const saved = await poll('blurs saved', layer, (l) => itemsOf(l, 'blur').length === kinds.length);
+    // Mask all -> one mask per suggestion on the server, covering each target.
+    await dialog.getByRole('button', { name: /^Mask all \d+$/ }).click();
+    const saved = await poll('masks saved', layer, (l) => itemsOf(l, 'mask').length === kinds.length);
     for (const [kind, target] of Object.entries(TARGETS)) {
-      expect(itemsOf(saved, 'blur').some((b) => coverage((b as unknown as { box: Box }).box, target) >= 0.95), `${kind} blurred`).toBe(true);
+      expect(itemsOf(saved, 'mask').some((b) => coverage((b as unknown as { box: Box }).box, target) >= 0.95), `${kind} masked`).toBe(true);
     }
     await dialog.getByText(`All ${kinds.length} suggestions handled.`).waitFor();
 
-    // One undo step removes every accepted blur; redo brings them back.
+    // One undo step removes every accepted mask; redo brings them back.
     await page.keyboard.press('Control+z');
-    await poll('undo removes all blurs', layer, (l) => itemsOf(l, 'blur').length === 0);
+    await poll('undo removes all masks', layer, (l) => itemsOf(l, 'mask').length === 0);
     await expect.poll(() => list.locator('li').count(), { message: 'undo shows the suggestions again' }).toBe(kinds.length);
     await page.keyboard.press('Control+Shift+z');
-    await poll('redo restores the blurs', layer, (l) => itemsOf(l, 'blur').length === kinds.length);
+    await poll('redo restores the masks', layer, (l) => itemsOf(l, 'mask').length === kinds.length);
     await dialog.getByText(`All ${kinds.length} suggestions handled.`).waitFor();
 
     await dialog.getByRole('button', { name: 'Done' }).click();

@@ -68,6 +68,11 @@ export const ITEMS: Record<string, EditItem> = {
     mode: 'solid',
     block: 8,
   },
+  mask: {
+    id: 'k1',
+    type: 'mask',
+    box: { x: 560.4, y: 405.6, w: 480.2, h: 60.3 },
+  },
   step: {
     id: 's1',
     type: 'step',
@@ -112,6 +117,7 @@ export function allToolsItems(): EditItem[] {
     ITEMS['text']!,
     ITEMS['text-plain']!,
     { ...ITEMS['blur-solid']!, id: 'b3', box: { x: 1100, y: 420, w: 200, h: 40 } },
+    { ...ITEMS['mask']!, id: 'k2', box: { x: 880.4, y: 560.6, w: 220.2, h: 60.3 } },
     ITEMS['step']!,
     ITEMS['step-wide']!,
   ];

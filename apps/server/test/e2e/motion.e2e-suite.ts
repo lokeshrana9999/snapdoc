@@ -514,16 +514,16 @@ describe('OCR candidates and accepted masks stay distinct with animation off', (
       const candidateDetail = await regionDetail(candidateShot, rect, 2);
 
       // Accept the IBAN: the dashed candidate goes, an opaque mask takes its place.
-      await list.locator('li[data-kind="iban"]').getByRole('button', { name: /^Blur/ }).click();
+      await list.locator('li[data-kind="iban"]').getByRole('button', { name: /^Mask/ }).click();
       await eventually('the accepted candidate is no longer a candidate', async () => {
         const left = await page.evaluate(() => (window as unknown as { Konva?: { stages: { find(s: string): unknown[] }[] } }).Konva?.stages.at(-1)?.find('.redaction-suggestion').length ?? -1);
         return left === candidates.length - 1;
       });
-      await until('the blur is saved', async () => {
+      await until('the mask is saved', async () => {
         const res = await fetch(`${server.baseUrl}/api/docs/${DOC3}/edits/${IMAGE}`, { cache: 'no-store' });
         if (!res.ok) return false;
         const layer = (await res.json()) as { items?: { type: string }[] };
-        return (layer.items ?? []).some((item) => item.type === 'blur');
+        return (layer.items ?? []).some((item) => item.type === 'mask');
       }, 15_000);
       await eventually('no animation runs after accepting', async () => (await settleAnimations(page)).length === 0);
       const maskShot = await page.screenshot();
