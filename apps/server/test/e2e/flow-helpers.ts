@@ -326,6 +326,20 @@ export interface NodeInfo {
 }
 
 /** Every drawn node in DOM order: id, label and kind from `aria-label`, cell from `transform`. */
+/**
+ * A map just inserted from the `/flow` chooser is on the page and editable: its scene is drawn and
+ * the interactive canvas (a lazy chunk; the plain drawing shows first) has its hit layer with the
+ * named nodes that `nodeInfos` reads.
+ */
+export async function insertedMapReady(page: Page): Promise<void> {
+  await page.locator('.flow-view[data-flow="scene"]').last().waitFor();
+  // Every drawn map, the new one included, has its interactive layer (older maps already do).
+  await page.waitForFunction(() => {
+    const scenes = Array.from(document.querySelectorAll('.flow-view[data-flow="scene"]'));
+    return scenes.length > 0 && scenes.every((s) => s.querySelector('[data-part="hit"] g[data-node]'));
+  });
+}
+
 export function nodeInfos(page: Page): Promise<NodeInfo[]> {
   return page.evaluate(() =>
     (() => {
