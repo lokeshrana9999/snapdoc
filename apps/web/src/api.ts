@@ -9,9 +9,12 @@ import {
   CreateVersionResponseSchema,
   DocDetailSchema,
   RedactionResponseSchema,
+  ReplaceImageResponseSchema,
   RestoreResponseSchema,
   VersionDetailSchema,
   type RedactionResponse,
+  type ReplaceImageRequest,
+  type ReplaceImageResponse,
   VersionSummarySchema,
   type CreateVersionRequest,
   type CreateVersionResponse,
@@ -111,6 +114,21 @@ export function uploadImage(id: DocId, file: Blob): Promise<ImageInfo> {
     headers: { 'Content-Type': file.type || 'application/octet-stream' },
     body: file,
   }).then((r) => json(r, ImageInfoSchema));
+}
+
+/**
+ * Swap the screenshot `name` for the already uploaded `request.to`, carrying `request.layer`
+ * (reprojected onto the new pixels) with it, in one server transaction. Throws ApiError: 404
+ * unknown doc or image, 409 `conflict` (the document moved on since `baseRev`), 422.
+ */
+export async function replaceImage(id: DocId, name: ImageName, request: ReplaceImageRequest): Promise<ReplaceImageResponse> {
+  const res = await fetch(`${api.image(id, name)}/replace`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  if (res.status === 409) throw new ApiError(409, 'conflict', 'The document changed somewhere else. Reload it, then swap the screenshot again.');
+  return json(res, ReplaceImageResponseSchema);
 }
 
 /** URL of the original bytes. */

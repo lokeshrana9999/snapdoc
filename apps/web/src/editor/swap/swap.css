@@ -1,0 +1,199 @@
+/*
+ * Screenshot swap (phase 7.5d Refresh), Trace style: a .t-card dialog over a scrim, a fixed frame
+ * holding the old and new pictures, and the per-image "Swap image" action in the side note.
+ *
+ * Motion: the two pictures stack in one frame and the switch is an OPACITY transition over
+ * --swap-fade (240 ms, inside the 200-280 ms window) on --t-ease. Nothing else moves, so the marks
+ * keep their place. The global reduced-motion rule in index.css zeroes the duration: the switch is
+ * then instant, with no animation object at all.
+ */
+.swap-root {
+  --swap-fade: 240ms;
+  --swap-scrim: #18363326;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+.swap-veil {
+  position: absolute;
+  inset: 0;
+  background: var(--swap-scrim);
+}
+
+.swap-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(920px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 20px 22px 18px;
+  color: var(--t-ink-2);
+  outline: none;
+}
+
+.swap-head h2 {
+  margin: 0;
+}
+.swap-head p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.swap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.swap-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.swap-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+.swap-toggle .t-btn[aria-pressed='true'] {
+  background: var(--t-action-tint);
+  border-color: var(--t-action);
+  color: var(--t-action);
+}
+
+/* The frame: a fixed size, so switching views never moves anything. */
+.swap-stage {
+  position: relative;
+  width: 100%;
+  height: min(52vh, 480px);
+  border-radius: var(--t-capture-r);
+  border: 1px solid var(--t-rule);
+  background: var(--t-surround);
+  overflow: hidden;
+}
+
+.swap-layer {
+  position: absolute;
+  inset: 0;
+  padding: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--swap-fade) var(--t-ease);
+}
+.swap-layer[data-on='true'] {
+  opacity: 1;
+}
+
+.swap-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.swap-fail {
+  margin: 0;
+  color: var(--t-danger);
+}
+
+.swap-pending {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--t-quiet);
+}
+
+.swap-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font: 400 13px/1.35 var(--font-sans);
+}
+.swap-line svg {
+  flex: none;
+}
+.swap-line[data-tone='caution'] {
+  background: var(--t-caution-tint);
+  color: var(--t-caution);
+}
+.swap-line[data-tone='danger'] {
+  background: var(--t-danger-tint);
+  color: var(--t-danger);
+}
+.swap-retry {
+  margin-left: auto;
+}
+
+.swap-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+}
+.swap-choices {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+.swap-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 13px var(--font-sans);
+  color: var(--t-ink);
+  cursor: pointer;
+}
+.swap-choice input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--t-action);
+}
+
+.swap-note {
+  margin: 0;
+}
+
+.swap-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* The side-note action beside "Edit screenshot" (same look as .image-edit in editor.css). */
+.image-view .image-swap {
+  height: auto;
+  min-height: 28px;
+  margin-left: -6px;
+  padding: 0 6px;
+  font-size: 12px;
+  color: var(--t-action);
+  cursor: pointer;
+}
+.image-view .image-swap:hover:not(:disabled) {
+  background: var(--t-hover);
+}
+.image-view .image-swap-input {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .swap-card {
+    padding: 16px 14px 14px;
+  }
+  .swap-stage {
+    height: min(40vh, 320px);
+  }
+}
