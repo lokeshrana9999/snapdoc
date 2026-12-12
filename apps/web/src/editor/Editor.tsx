@@ -25,12 +25,14 @@ export interface EditorProps {
   /** Lets the session flush (or drop) pending serialisation (page hide, doc switch, load). */
   setPending(controls: PendingEdits | null): void;
   onEditImage(name: ImageName, alt: string): void;
+  /** No typing while true (a version restore is replacing the text). */
+  readOnly?: boolean;
 }
 
 const toDoc = (markdown: string): JSONContent => markdownToPM(markdown) as JSONContent;
 
 /** The single editable surface for one open document. */
-export function Editor({ docId, sync, markdown, setPending, onEditImage }: EditorProps) {
+export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false }: EditorProps) {
   const toast = useToast();
   const emitter = useRef<Emitter | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
@@ -105,6 +107,10 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage }: Edito
       emitter.current = null;
     };
   }, [editor, sync, setPending]);
+
+  useEffect(() => {
+    if (editor && !editor.isDestroyed) editor.setEditable(!readOnly, false); // no update event: the text did not change
+  }, [editor, readOnly]);
 
   const env = useMemo<EditorEnv>(() => ({ docId, editImage: onEditImage }), [docId, onEditImage]);
 

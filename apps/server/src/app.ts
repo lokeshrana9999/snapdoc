@@ -13,9 +13,10 @@ import { MemoryEventStream } from './adapters/memory-event-stream.js';
 import { WorkerRenderer } from './adapters/worker-renderer.js';
 import { SqliteJobStore } from './adapters/sqlite-job-store.js';
 import { SqliteRepo } from './adapters/sqlite-repo.js';
-import { cryptoIds, nodeLagMonitor, systemClock } from './adapters/system.js';
+import { SqliteVersionStore } from './adapters/sqlite-version-store.js';
+import { cryptoIds, nodeLagMonitor, systemClock, systemTimers } from './adapters/system.js';
 import { installErrorHandling } from './http.js';
-import type { AiPort, AiTimeouts, AppDeps, Clock, Deps, Ids, Renderer } from './ports.js';
+import type { AiPort, AiTimeouts, AppDeps, Clock, Deps, Ids, Renderer, Timers } from './ports.js';
 import { aiRoutes } from './routes/ai.js';
 import { docsRoutes } from './routes/docs.js';
 import { editRoutes } from './routes/edits.js';
@@ -23,8 +24,11 @@ import { eventRoutes } from './routes/events.js';
 import { exportRoutes } from './routes/exports.js';
 import { healthRoutes } from './routes/health.js';
 import { imageRoutes } from './routes/images.js';
+import { versionRoutes } from './routes/versions.js';
 import { AiStatusService } from './services/ai.js';
 import { AiLimiter } from './services/ai-limiter.js';
+import { AutoVersions, DEFAULT_IDLE_MS } from './services/auto-versions.js';
+import { recordCurrent } from './services/versions.js';
 import { reconcileDocs } from './services/docs.js';
 import { versionRenderInput } from './services/export.js';
 import { ExportQueue, type ExportQueueOptions } from './services/export-queue.js';
@@ -51,6 +55,15 @@ export interface BuildAppOptions {
   ai?: AiPort | null;
   /** AI limits, mostly for tests. Defaults: AI_MAX_CONCURRENT (1..4, else 2) running, 2 queued, 20 s wait. */
   aiTuning?: AiTuning;
+  /** Quiet time before an idle auto-version. Default VERSION_IDLE_MS, else 60 s. */
+  versionIdleMs?: number;
+  timers?: Timers;
+}
+
+/** VERSION_IDLE_MS when it is a positive number of ms; otherwise 60 s. */
+export function versionIdleFromEnv(env: Env): number {
+  const raw = Number(env.VERSION_IDLE_MS);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_IDLE_MS;
 }
 
 export interface AiTuning {
@@ -129,6 +142,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
   const renderer = opts.renderer ?? new WorkerRenderer({ deadlineMs: timeoutMs, warm: opts.warmRenderer });
   const base: Deps = {
     repo: new SqliteRepo(db),
+    versions: new SqliteVersionStore(db),
     docs: new FsDocFiles(docsDir),
     images: new FsImageFiles(docsDir),
     clock: opts.clock ?? systemClock,
@@ -148,6 +162,15 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
     loadInput: (versionId) => versionRenderInput(base, versionId),
     log: (message) => app.log.warn(message),
   }, { ...queueOptions, timeoutMs });
+  const autoVersions = new AutoVersions(
+    opts.timers ?? systemTimers,
+    (docId) => {
+      if (base.docs.exists(docId)) recordCurrent(base, docId, { kind: 'auto', label: 'idle' });
+    },
+    opts.versionIdleMs ?? versionIdleFromEnv(process.env),
+    (message) => app.log.warn(message),
+  );
+  base.changes = autoVersions;
   const deps: AppDeps = {
     ...base, queue, events, exportFiles, lag, rendererVersion: renderer.version ?? 'unknown',
   };
@@ -156,6 +179,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
     // Stop taking jobs, close the browser (rejects attempts in flight), wait for them, then the db.
     const settled = queue.stop();
     try {
+      autoVersions.flushAndStop(); // waiting idle versions are taken now, while the db is open
       await renderer.close?.();
       await settled;
     } finally {
@@ -171,6 +195,7 @@ export function buildApp(opts: BuildAppOptions): FastifyInstance {
   docsRoutes(app, deps);
   imageRoutes(app, deps);
   editRoutes(app, deps);
+  versionRoutes(app, deps);
   exportRoutes(app, deps);
   eventRoutes(app, deps);
 

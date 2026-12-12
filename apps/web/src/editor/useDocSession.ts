@@ -4,7 +4,8 @@
  * here so that leaving the page or the document sends the very latest text first.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DocId } from '@snapdoc/contracts';
+import type { DocId, RestoreResponse } from '@snapdoc/contracts';
+import { publishEdit } from '../annotate/editVersion';
 import { createDocSync, discardDraft, getDraft, installLifecycle, loadDocWithDraft, type Draft, type DocSync } from '../sync';
 
 /** Markdown to put in the editor. A new `n` remounts the editor with it; it never counts as an edit. */
@@ -48,6 +49,13 @@ export interface SessionControls {
   discardStaleDraft(): void;
   keepMine(): void;
   acceptTheirs(): void;
+  /**
+   * Send everything typed so the server holds the latest text (before taking or restoring a
+   * version). False when it could not: a conflict is waiting or the save failed.
+   */
+  settle(): Promise<boolean>;
+  /** A restore changed the server: load its text into the editor and its layers into the images. */
+  applyRestore(result: RestoreResponse): Promise<void>;
 }
 
 /** Run a step whose failure must not stop the teardown steps after it. */
@@ -160,5 +168,23 @@ export function useDocSession(docId: DocId | null): SessionControls {
     });
   }, [session, patchReady]);
 
-  return { session, setPending, flushPending, retry, restoreStaleDraft, discardStaleDraft, keepMine, acceptTheirs };
+  const settle = useCallback(async (): Promise<boolean> => {
+    if (session.status !== 'ready') return false;
+    attempt(() => pending.current?.flush());
+    await session.sync.flush();
+    return session.sync.getState().status === 'saved';
+  }, [session]);
+
+  const applyRestore = useCallback(async (result: RestoreResponse): Promise<void> => {
+    if (session.status !== 'ready') return;
+    const { docId: id, sync } = session;
+    attempt(() => pending.current?.cancel()); // the restored text replaces anything typed meanwhile
+    await sync.adopt({ rev: result.rev, markdown: result.markdown });
+    for (const image of result.images) publishEdit(id, image.name, image.layer);
+    patchReady((s) => (s.sync === sync ? { ...s, conflict: false, staleDraft: null, load: { markdown: result.markdown, n: s.load.n + 1 } } : s));
+  }, [session, patchReady]);
+
+  return {
+    session, setPending, flushPending, retry, restoreStaleDraft, discardStaleDraft, keepMine, acceptTheirs, settle, applyRestore,
+  };
 }

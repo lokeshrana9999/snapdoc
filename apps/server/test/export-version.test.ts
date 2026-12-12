@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FsDocFiles } from '../src/adapters/fs-doc-files.js';
 import { FsImageFiles } from '../src/adapters/fs-image-files.js';
 import { SqliteRepo } from '../src/adapters/sqlite-repo.js';
+import { SqliteVersionStore } from '../src/adapters/sqlite-version-store.js';
 import { cryptoIds } from '../src/adapters/system.js';
 import { verifiedBytes, type Clock, type Deps } from '../src/ports.js';
 import { getDoc, saveDoc } from '../src/services/docs.js';
@@ -42,7 +43,7 @@ beforeEach(() => {
   db = openDb(path.join(dir, 'app.db'));
   const docs = new FsDocFiles(docsDir);
   docs.seedFrom(SEED_DIR);
-  deps = { repo: new SqliteRepo(db), docs, images: new FsImageFiles(docsDir), clock, ids: cryptoIds };
+  deps = { repo: new SqliteRepo(db), versions: new SqliteVersionStore(db), docs, images: new FsImageFiles(docsDir), clock, ids: cryptoIds };
 });
 
 afterEach(() => {
@@ -70,7 +71,7 @@ function saveMarkdown(markdown: string): void {
   expect(result.kind).toBe('saved');
 }
 
-const exportVersionCount = (): number => deps.repo.countVersions(DOC3, 'export');
+const exportVersionCount = (): number => deps.versions.count(DOC3, 'export');
 
 describe('commitExportVersion', () => {
   it('creates an export version on the first call and reuses it while nothing changed', () => {
@@ -79,14 +80,14 @@ describe('commitExportVersion', () => {
     const second = commitExportVersion(deps, DOC3);
     expect(second).toEqual({ versionId: first.versionId, manifestSha: first.manifestSha, created: false });
     expect(exportVersionCount()).toBe(1);
-    const row = deps.repo.getVersion(first.versionId);
+    const row = deps.versions.get(first.versionId);
     expect(row).toMatchObject({ doc_id: DOC3, kind: 'export', manifest_sha: first.manifestSha });
     expect(row?.md_sha).toBe(sha(getDoc(deps, DOC3).markdown));
   });
 
   it('records every referenced image, sorted by name, with no edit layer yet', () => {
     const { versionId } = commitExportVersion(deps, DOC3);
-    const entries = JSON.parse(deps.repo.getVersion(versionId)!.edits_json!) as { name: string; sha256: string; layerSha: string | null }[];
+    const entries = JSON.parse(deps.versions.get(versionId)!.edits_json!) as { name: string; sha256: string; layerSha: string | null }[];
     expect(entries.map((e) => e.name)).toEqual(ALL_IMAGES);
     expect(entries.every((e) => e.layerSha === null)).toBe(true);
     expect(entries.find((e) => e.name === NAME)?.sha256).toBe(sha(sampleImage(DOC3, NAME)));
@@ -94,7 +95,7 @@ describe('commitExportVersion', () => {
 
   it('stores the markdown it exported so it can be read back later', () => {
     const { versionId } = commitExportVersion(deps, DOC3);
-    const mdSha = deps.repo.getVersion(versionId)!.md_sha!;
+    const mdSha = deps.versions.get(versionId)!.md_sha!;
     expect(deps.repo.getBlob(mdSha)).toBe(getDoc(deps, DOC3).markdown);
   });
 
@@ -126,7 +127,7 @@ describe('commitExportVersion', () => {
     expect(second.created).toBe(true);
     expect(second.versionId).not.toBe(first.versionId);
     expect(second.manifestSha).not.toBe(first.manifestSha);
-    const entries = JSON.parse(deps.repo.getVersion(second.versionId)!.edits_json!) as { name: string; layerSha: string | null }[];
+    const entries = JSON.parse(deps.versions.get(second.versionId)!.edits_json!) as { name: string; layerSha: string | null }[];
     expect(entries.find((e) => e.name === NAME)?.layerSha).toBe(layerSha);
     expect(entries.filter((e) => e.name !== NAME).every((e) => e.layerSha === null)).toBe(true);
   });
@@ -156,7 +157,7 @@ describe('commitExportVersion', () => {
     const first = commitExportVersion(deps, DOC3);
     saveMarkdown(getDoc(deps, DOC3).markdown.replace(/!\[[^\]]*\]\(\.\/images\/payment-state-diagram\.png\)/, 'No diagram here.'));
     const second = commitExportVersion(deps, DOC3);
-    const entries = JSON.parse(deps.repo.getVersion(second.versionId)!.edits_json!) as { name: string }[];
+    const entries = JSON.parse(deps.versions.get(second.versionId)!.edits_json!) as { name: string }[];
     expect(entries.map((e) => e.name)).toEqual(ALL_IMAGES.filter((n) => n !== OTHER));
     expect(second.manifestSha).not.toBe(first.manifestSha);
   });
@@ -164,7 +165,7 @@ describe('commitExportVersion', () => {
   it('exports a document without images with an empty image list', () => {
     saveMarkdown('# Plain\n\nNo pictures.\n');
     const { versionId } = commitExportVersion(deps, DOC3);
-    expect(JSON.parse(deps.repo.getVersion(versionId)!.edits_json!)).toEqual([]);
+    expect(JSON.parse(deps.versions.get(versionId)!.edits_json!)).toEqual([]);
     expect(versionRenderInput(deps, versionId).images).toEqual([]);
   });
 
@@ -273,7 +274,7 @@ describe('exportCacheKey', () => {
 describe('versionRenderInput', () => {
   it('rebuilds the markdown, document id, options, timestamp and images of the version', () => {
     const { versionId } = commitExportVersion(deps, DOC3);
-    const version = deps.repo.getVersion(versionId)!;
+    const version = deps.versions.get(versionId)!;
     const input = versionRenderInput(deps, versionId);
     expect(input.docId).toBe(DOC3);
     expect(input.markdown).toBe(getDoc(deps, DOC3).markdown);
@@ -289,7 +290,7 @@ describe('versionRenderInput', () => {
 
   it('pins the timestamp to the version, not to the time of the render or of a repeated commit', () => {
     const first = commitExportVersion(deps, DOC3);
-    const createdAt = deps.repo.getVersion(first.versionId)!.created_at;
+    const createdAt = deps.versions.get(first.versionId)!.created_at;
     const again = commitExportVersion(deps, DOC3);
     expect(again.versionId).toBe(first.versionId);
     expect(versionRenderInput(deps, again.versionId).createdAt).toBe(createdAt);
@@ -363,7 +364,7 @@ describe('versionRenderInput', () => {
   });
 
   it('throws for a version that is not an export version', () => {
-    deps.repo.insertVersion({
+    deps.versions.insert({
       id: 'auto-1', docId: DOC3, kind: 'auto', mdSha: sha('x'), createdAt: new Date(0).toISOString(),
     });
     expect(() => versionRenderInput(deps, 'auto-1')).toThrowError(/auto-1.*missing/);

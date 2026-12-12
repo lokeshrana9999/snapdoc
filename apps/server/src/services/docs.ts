@@ -3,6 +3,7 @@ import { sha256 } from '../hash.js';
 import type { Deps, DocRow } from '../ports.js';
 import { deriveTitle } from '../title.js';
 import { DomainError } from './errors.js';
+import { recordSnapshot } from './manifest.js';
 
 export interface LoadedDoc {
   row: DocRow;
@@ -45,7 +46,7 @@ export function listLiveDocs({ repo, docs }: Deps): DocSummary[] {
 
 /** Reconcile the markdown with its row, importing hand edits and assigning new documents rev 1. */
 export function loadDoc(deps: Deps, docId: string): LoadedDoc | undefined {
-  const { docs, repo, clock, ids } = deps;
+  const { docs, repo, clock } = deps;
   const bytes = docs.readMarkdown(docId);
   if (!bytes) return undefined;
   const sha = sha256(bytes);
@@ -56,6 +57,9 @@ export function loadDoc(deps: Deps, docId: string): LoadedDoc | undefined {
     if (!existing) {
       const created: DocRow = { id: docId, title: deriveTitle(markdown, docId), rev: 1, md_sha: sha, updated_at: now };
       repo.insertDoc(created);
+      // The first entry of the timeline: the document as it arrived.
+      const textSha = storeOriginal(deps, bytes, lossy);
+      recordSnapshot(deps, { docId, markdown, textSha, kind: 'import', label: 'imported', dedupe: 'none' });
       return created;
     }
     if (existing.md_sha === sha) return existing;
@@ -68,13 +72,13 @@ export function loadDoc(deps: Deps, docId: string): LoadedDoc | undefined {
     };
     storeOriginal(deps, bytes, lossy);
     repo.updateDoc(updated);
-    repo.insertVersion({ id: ids.uuid(), docId, kind: 'import', label: 'edited on disk', mdSha: sha, createdAt: now });
+    recordSnapshot(deps, { docId, markdown, textSha: sha, kind: 'import', label: 'edited on disk', dedupe: 'none' });
     return updated;
   });
   return { row, bytes, markdown, lossy };
 }
 
-function loadRequiredDoc(deps: Deps, docId: string): LoadedDoc {
+export function loadRequiredDoc(deps: Deps, docId: string): LoadedDoc {
   const loaded = loadDoc(deps, docId);
   if (!loaded) throw new DomainError('not_found', `No document "${docId}"`);
   return loaded;
@@ -107,7 +111,7 @@ export function saveDoc(
   deps: Deps,
   { id, baseRev, markdown }: { id: string; baseRev: number; markdown: string },
 ): SaveDocResult {
-  const { repo, docs, clock, ids } = deps;
+  const { repo, versions, docs, clock, ids } = deps;
   // A lone surrogate would silently become U+FFFD on encoding.
   if (!markdown.isWellFormed()) {
     throw new DomainError('invalid_body', 'markdown contains unpaired surrogate code units');
@@ -125,11 +129,11 @@ export function saveDoc(
   if (baseRev !== current.row.rev) {
     const mdSha = sha256(bytes);
     const conflictVersionId = repo.transaction(() => {
-      const existing = repo.findVersion(id, mdSha, 'conflict');
+      const existing = versions.find(id, mdSha, 'conflict');
       if (existing) return existing;
       const created = ids.uuid();
       repo.putBlob(mdSha, 'md', markdown);
-      repo.insertVersion({
+      versions.insert({
         id: created,
         docId: id,
         kind: 'conflict',
@@ -152,8 +156,8 @@ export function saveDoc(
   };
   repo.transaction(() => {
     const oldSha = storeOriginal(deps, current.bytes, current.lossy);
-    if (current.lossy && !repo.findVersion(id, oldSha, 'import')) {
-      repo.insertVersion({
+    if (current.lossy && !versions.find(id, oldSha, 'import')) {
+      versions.insert({
         id: ids.uuid(),
         docId: id,
         kind: 'import',
@@ -165,5 +169,6 @@ export function saveDoc(
     docs.writeMarkdown(id, bytes);
     repo.updateDoc(next);
   });
+  deps.changes?.changed(id);
   return { kind: 'saved', rev: next.rev, updatedAt: now };
 }

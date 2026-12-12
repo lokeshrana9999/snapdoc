@@ -1,11 +1,11 @@
 import { drawableItem } from '@snapdoc/annotate';
 import { EditLayerSchema, type EditLayer, type ImageMime } from '@snapdoc/contracts';
-import { referencedPrintImages } from '@snapdoc/markdown/print';
 import { sha256 } from '../hash.js';
 import type { AppDeps, Deps, Job, JobQueue, RenderImage, RenderInput, RenderOptions, RenderedPdf } from '../ports.js';
 import { loadDoc } from './docs.js';
 import { DomainError } from './errors.js';
 import { requireImage } from './images.js';
+import { printImageNames, snapshotOf, type ManifestImage } from './manifest.js';
 
 export const RENDER_OPTIONS: RenderOptions = { pageSize: 'A4' };
 
@@ -17,19 +17,6 @@ interface ResolvedImage {
   sha256: string;
   layer: EditLayer | null;
   layerSha: string | null;
-}
-
-/** Image names per markdown text: parsing is the costly part of a commit, and the same text is exported repeatedly. */
-const imageNamesByText = new Map<string, readonly string[]>();
-function printImageNames(markdown: string): readonly string[] {
-  const key = sha256(markdown);
-  let names = imageNamesByText.get(key);
-  if (!names) {
-    names = referencedPrintImages(markdown);
-    if (imageNamesByText.size >= 64) imageNamesByText.delete(imageNamesByText.keys().next().value!);
-    imageNamesByText.set(key, names);
-  }
-  return names;
 }
 
 /** Every image the print path draws, with its validated edit layer. Throws a DomainError when one cannot export. */
@@ -83,14 +70,6 @@ export async function renderDocPdf(deps: Deps, docId: string): Promise<RenderedP
   });
 }
 
-/** Content address of what an export renders: the text and every drawn image with its edits. */
-interface Manifest {
-  schema: 1;
-  docId: string;
-  mdSha: string;
-  images: { name: string; sha256: string; layerSha: string | null }[];
-}
-
 export interface CommittedVersion {
   versionId: string;
   manifestSha: string;
@@ -106,22 +85,18 @@ export interface CommittedVersion {
 export function commitExportVersion(deps: Deps, docId: string): CommittedVersion {
   const doc = loadDoc(deps, docId);
   if (!doc) throw new DomainError('not_found', `No document "${docId}"`);
-  const resolved = resolveImages(deps, docId, doc.markdown);
-  const mdSha = sha256(doc.markdown);
-  const images = resolved
-    .map(({ name, sha256: imageSha, layerSha }) => ({ name, sha256: imageSha, layerSha }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const manifest: Manifest = { schema: 1, docId, mdSha, images };
-  const manifestSha = sha256(JSON.stringify(manifest));
-  const { repo, ids, clock } = deps;
+  // Same manifest as history versions (manifest.ts), but strict: every image must exist and export.
+  const snap = snapshotOf(docId, doc.markdown, resolveImages(deps, docId, doc.markdown));
+  const { manifestSha } = snap;
+  const { repo, versions, ids, clock } = deps;
   return repo.transaction(() => {
-    const existing = repo.findVersionByManifest(docId, manifestSha, 'export');
+    const existing = versions.findByManifest(docId, manifestSha, 'export');
     if (existing) return { versionId: existing.id, manifestSha, created: false };
     const versionId = ids.uuid();
-    repo.putBlob(mdSha, 'md', doc.markdown);
-    repo.insertVersion({
-      id: versionId, docId, kind: 'export', label: 'export', mdSha,
-      manifestSha, editsJson: JSON.stringify(images), createdAt: clock.now().toISOString(),
+    repo.putBlob(snap.mdSha, 'md', doc.markdown);
+    versions.insert({
+      id: versionId, docId, kind: 'export', label: 'export', mdSha: snap.mdSha, manifestSha,
+      editsJson: JSON.stringify(snap.images), statsJson: JSON.stringify(snap.stats), createdAt: clock.now().toISOString(),
     });
     return { versionId, manifestSha, created: true };
   });
@@ -134,14 +109,14 @@ export function exportCacheKey(manifestSha: string, rendererVersion: string, opt
 
 /** Rebuild the render input of a committed version; fails if an original it references changed or vanished. */
 export function versionRenderInput(deps: Deps, versionId: string): RenderInput {
-  const version = deps.repo.getVersion(versionId);
+  const version = deps.versions.get(versionId);
   if (!version || version.kind !== 'export' || !version.md_sha || !version.edits_json) {
     throw new Error(`Export version ${versionId} is missing`);
   }
   const markdown = deps.repo.getBlob(version.md_sha);
   if (markdown === undefined) throw new Error(`Text of export version ${versionId} is missing`);
   const docId = version.doc_id;
-  const entries = JSON.parse(version.edits_json) as Manifest['images'];
+  const entries = JSON.parse(version.edits_json) as ManifestImage[];
   const images = entries.map((entry): RenderImage => {
     const found = deps.images.find(docId, entry.name);
     if (!found || found.info.sha256 !== entry.sha256) {

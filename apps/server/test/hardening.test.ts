@@ -32,7 +32,7 @@ describe('1. lost-response retry and conflict dedupe', () => {
     const retry = await put(DOC1, '# Saved\n', ifMatch(1));
     expect(retry.statusCode).toBe(200);
     expect(SaveDocResponseSchema.parse(retry.json())).toMatchObject({ rev: 2, written: false });
-    expect(env.query('SELECT * FROM versions')).toHaveLength(0);
+    expect(env.query('SELECT * FROM versions WHERE kind = ?', 'conflict')).toHaveLength(0);
     expect(DocSummarySchema.parse((await env.app.inject(`/api/docs/${DOC1}`)).json()).rev).toBe(2);
   });
 

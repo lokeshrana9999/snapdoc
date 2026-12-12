@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import type {
-  AiErrorCode, AiFeature, AiProvider, AiStatus, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime,
+  AiErrorCode, AiFeature, AiProvider, AiStatus, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime, VersionKind,
 } from '@snapdoc/contracts';
+
+export type { VersionKind } from '@snapdoc/contracts';
 
 export interface DocRow {
   id: string;
@@ -11,30 +13,66 @@ export interface DocRow {
   updated_at: string;
 }
 
-export type VersionKind = 'auto' | 'manual' | 'export' | 'restore' | 'import' | 'conflict';
-
 export interface NewVersion {
   id: string;
   docId: string;
   parentId?: string | null;
   kind: VersionKind;
   label?: string | null;
+  /** Blob holding the text: kind 'md' (UTF-8) or 'raw-b64' (bytes that were not valid UTF-8). */
   mdSha: string;
   createdAt: string;
-  /** sha256 of the canonical version manifest (export versions). */
+  /** sha256 of the canonical version manifest; null for text-only versions. */
   manifestSha?: string | null;
-  /** JSON of the manifest's image list (export versions). */
+  /** JSON of the manifest's image list; null for text-only versions. */
   editsJson?: string | null;
+  /** JSON of VersionStats. */
+  statsJson?: string | null;
 }
 
 export interface VersionRow {
   id: string;
   doc_id: string;
+  parent_id: string | null;
   kind: VersionKind;
+  label: string | null;
   md_sha: string | null;
   manifest_sha: string | null;
   edits_json: string | null;
+  stats_json: string | null;
   created_at: string;
+}
+
+/**
+ * Immutable version rows of every document. Shares the connection (and so the transactions) of
+ * MetaRepo: a version insert inside `repo.transaction` commits or rolls back with it.
+ */
+export interface VersionStore {
+  /** Insert a new version of a document. */
+  insert(version: NewVersion): void;
+  /** Look up a version by id. */
+  get(id: string): VersionRow | undefined;
+  /** Find a version id by document, markdown hash and kind. */
+  find(docId: string, mdSha: string, kind: VersionKind): string | undefined;
+  /** Oldest version of a document with this manifest hash and kind. */
+  findByManifest(docId: string, manifestSha: string, kind: VersionKind): VersionRow | undefined;
+  /** The document's newest version (by creation time, then insertion order), if any. */
+  latest(docId: string): VersionRow | undefined;
+  /** The document's versions, newest first. */
+  list(docId: string, limit: number): VersionRow[];
+  /** Count a document's versions of the given kind. */
+  count(docId: string, kind: VersionKind): number;
+}
+
+/** Told when a document's content (text or an image edit) changed; drives idle auto-versions. */
+export interface ChangeListener {
+  changed(docId: string): void;
+}
+
+/** Timers behind a port so idle auto-versions are testable without waiting. */
+export interface Timers {
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
 }
 
 export interface EditRow {
@@ -57,6 +95,8 @@ export interface MetaRepo {
   putBlob(sha: string, kind: string, content: string): void;
   /** Look up stored content by hash. */
   getBlob(sha: string): string | undefined;
+  /** Look up stored content and its kind by hash. */
+  getBlobEntry(sha: string): { kind: string; content: string } | undefined;
   /** Look up the current edit layer reference for an image. */
   getEdit(docId: string, name: string): EditRow | undefined;
   /** Return layer hashes keyed by image name for a document. */
@@ -65,16 +105,6 @@ export interface MetaRepo {
   upsertEdit(docId: string, name: string, layerSha: string, updatedAt: string): void;
   /** Remove the current edit layer reference for an image. */
   deleteEdit(docId: string, name: string): void;
-  /** Insert a new version of a document. */
-  insertVersion(version: NewVersion): void;
-  /** Find a version id by document, markdown hash and kind. */
-  findVersion(docId: string, mdSha: string, kind: VersionKind): string | undefined;
-  /** Find a document's version by manifest hash and kind. */
-  findVersionByManifest(docId: string, manifestSha: string, kind: VersionKind): VersionRow | undefined;
-  /** Look up a version by id. */
-  getVersion(id: string): VersionRow | undefined;
-  /** Count a document's versions of the given kind. */
-  countVersions(docId: string, kind: VersionKind): number;
   /** Run a synchronous operation in a repository transaction and return its result. */
   transaction<T>(fn: () => T): T;
 }
@@ -365,6 +395,9 @@ export interface AiPort {
 
 export interface Deps {
   repo: MetaRepo;
+  versions: VersionStore;
+  /** Told after every saved change; absent means no idle auto-versions. */
+  changes?: ChangeListener;
   docs: DocFiles;
   images: ImageFiles;
   clock: Clock;

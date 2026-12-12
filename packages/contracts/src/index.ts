@@ -279,6 +279,130 @@ export const ApiErrorSchema = z.object({
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
 // ---------------------------------------------------------------------------
+// Version history (phase 5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Every version is a content-addressed snapshot: the markdown plus, for each image the text
+ * draws, the original's sha256 and the edit layer's sha (the same manifest exports use).
+ * Two versions with the same manifestSha show exactly the same document.
+ *
+ * GET  /api/docs/:id/versions               -> VersionSummary[] (newest first, at most 200)
+ * POST /api/docs/:id/versions               body CreateVersionRequest -> CreateVersionResponse
+ *      (201 when created; 200 with created=false when the latest version has this content)
+ * GET  /api/docs/:id/versions/:vid          -> VersionDetail (compared with the current document)
+ * POST /api/docs/:id/versions/:vid/restore  -> RestoreResponse. One transaction: it first
+ *      records the current state, so restoring `undoVersionId` undoes the restore.
+ * 404 unknown doc or version (a version of another doc counts as unknown).
+ */
+export const VersionKindSchema = z.enum(['auto', 'manual', 'export', 'restore', 'import', 'conflict']);
+export type VersionKind = z.infer<typeof VersionKindSchema>;
+
+export const VersionStatsSchema = z.object({
+  words: z.number().int().nonnegative(),
+  images: z.number().int().nonnegative(),
+  editedImages: z.number().int().nonnegative(),
+});
+export type VersionStats = z.infer<typeof VersionStatsSchema>;
+
+export const VersionSummarySchema = z.object({
+  id: z.string(),
+  docId: DocIdSchema,
+  kind: VersionKindSchema,
+  label: z.string().nullable(),
+  createdAt: z.string(),
+  /** null for text-only versions (rejected saves, rows from before phase 5). */
+  manifestSha: z.string().nullable(),
+  /** The version a `restore` version brought back. */
+  parentId: z.string().nullable(),
+  /** False when restoring brings back the text only (no image snapshot). */
+  hasImages: z.boolean(),
+  stats: VersionStatsSchema.nullable(),
+});
+export type VersionSummary = z.infer<typeof VersionSummarySchema>;
+
+export const VersionImageSchema = z.object({
+  name: ImageNameSchema,
+  /** sha256 of the original when the version was taken; null if it was missing then. */
+  sha256: z.string().nullable(),
+  layerSha: z.string().nullable(),
+  layer: EditLayerSchema.nullable(),
+  /** False when today's original is not the one the version saw (the preview shows it plain). */
+  originalMatches: z.boolean(),
+});
+export type VersionImage = z.infer<typeof VersionImageSchema>;
+
+/** One line of a line diff. `add`: restoring brings the line back; `del`: restoring removes it. */
+export const DiffLineSchema = z.object({
+  op: z.enum(['eq', 'add', 'del']),
+  text: z.string(),
+});
+export type DiffLine = z.infer<typeof DiffLineSchema>;
+
+export const TextDiffSchema = z.object({
+  lines: z.array(DiffLineSchema),
+  added: z.number().int().nonnegative(),
+  removed: z.number().int().nonnegative(),
+  /** True when the texts were too large to diff line by line; `lines` is then empty. */
+  truncated: z.boolean(),
+});
+export type TextDiff = z.infer<typeof TextDiffSchema>;
+
+/** What restoring a version would do to one image's edits (current layer -> version layer). */
+export const ImageChangeSchema = z.object({
+  name: ImageNameSchema,
+  /** Item counts by tool type, now and in the version. */
+  before: z.record(z.string(), z.number().int()),
+  after: z.record(z.string(), z.number().int()),
+  /** Items (by id) only in the version, only in the current layer, or in both but different. */
+  added: z.number().int().nonnegative(),
+  removed: z.number().int().nonnegative(),
+  changed: z.number().int().nonnegative(),
+  cropChanged: z.boolean(),
+});
+export type ImageChange = z.infer<typeof ImageChangeSchema>;
+
+export const VersionDetailSchema = z.object({
+  version: VersionSummarySchema,
+  markdown: z.string(),
+  /** null for text-only versions. */
+  images: z.array(VersionImageSchema).nullable(),
+  /** current document -> this version. */
+  diff: TextDiffSchema,
+  /** Only images whose edits would change. */
+  imageChanges: z.array(ImageChangeSchema),
+});
+export type VersionDetail = z.infer<typeof VersionDetailSchema>;
+
+export const CreateVersionRequestSchema = z.object({
+  kind: z.enum(['auto', 'manual']),
+  label: z.string().trim().min(1).max(80).optional(),
+});
+export type CreateVersionRequest = z.infer<typeof CreateVersionRequestSchema>;
+
+export const CreateVersionResponseSchema = z.object({
+  version: VersionSummarySchema,
+  /** False when the latest version already had this exact content (dedupe by manifest sha). */
+  created: z.boolean(),
+});
+export type CreateVersionResponse = z.infer<typeof CreateVersionResponseSchema>;
+
+export const RestoreResponseSchema = z.object({
+  /** False when the document already matched the version: nothing was written. */
+  changed: z.boolean(),
+  rev: z.number().int().positive(),
+  updatedAt: z.string(),
+  markdown: z.string(),
+  /** The `restore` version recording the new state (null when nothing changed). */
+  version: VersionSummarySchema.nullable(),
+  /** Restore this version to undo the restore. */
+  undoVersionId: z.string(),
+  /** Every image whose edit layer the restore set, with the layer it has now (null: no edits). */
+  images: z.array(z.object({ name: ImageNameSchema, layer: EditLayerSchema.nullable() })),
+});
+export type RestoreResponse = z.infer<typeof RestoreResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
 
@@ -296,6 +420,9 @@ export const api = {
   export: (jobId: string) => `/api/exports/${enc(jobId)}`,
   exportPdf: (jobId: string) => `/api/exports/${enc(jobId)}/pdf`,
   events: () => '/api/events',
+  versions: (id: DocId) => `/api/docs/${enc(id)}/versions`,
+  version: (id: DocId, versionId: string) => `/api/docs/${enc(id)}/versions/${enc(versionId)}`,
+  restoreVersion: (id: DocId, versionId: string) => `/api/docs/${enc(id)}/versions/${enc(versionId)}/restore`,
   ai: {
     status: () => '/api/ai/status',
     refresh: () => '/api/ai/status/refresh',

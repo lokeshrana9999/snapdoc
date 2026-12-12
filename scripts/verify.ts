@@ -37,6 +37,7 @@ const SUITES: Suite[] = [
   { id: 'load', command: 'npm run test:load', what: '20 exports under editing load' },
   { id: 'chaos', command: 'npm run test:chaos', what: 'kill Chromium, kill server, timeout' },
   { id: 'e2e', command: 'npm run build && npm run test:e2e', what: 'browser end to end' },
+  { id: 'history', command: 'npm run build && npm run test:history', what: 'restore text + blur, then Undo (browser)' },
 ];
 
 /** Every requirement line of the brief and the suites that prove it. */
@@ -56,7 +57,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'PDF: export is async (trigger, keep editing, download when ready)', suites: ['unit', 'e2e', 'chaos'] },
   { line: 'PDF: 10+ concurrent exports complete cleanly without degrading the editor', suites: ['load', 'chaos'] },
   { line: 'Samples: the three provided documents open and export cleanly', suites: ['pdf', 'pagination', 'determinism'] },
-  { line: 'Bonus: local version history, inspect and revert (text and images)', suites: ['unit', 'e2e'] },
+  { line: 'Bonus: local version history, inspect and revert (text and images)', suites: ['unit', 'history'] },
   { line: 'Bonus: inline AI on a selection (fake adapter; verify never calls a real agent)', suites: ['unit', 'e2e'] },
 ];
 

@@ -13,6 +13,7 @@ function fakeSync(statusAfterFlush: SaveState['status'], order: string[]): DocSy
       status = statusAfterFlush;
     },
     resolve: async () => '',
+    adopt: async () => undefined,
     getState: () => ({ status, lastSavedAt: null, rev: 1, error: null }),
     subscribe: () => () => undefined,
     draftsSettled: async () => undefined,
