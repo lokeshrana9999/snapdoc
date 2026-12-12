@@ -29,14 +29,8 @@
 .snap-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
 .snap-actions .t-btn { font-size: 13px; }
 
-/* The local save status: quiet text, state colour only on the dot (the verb is always there). */
-.snap-header [role='status'][data-status] { color: var(--t-quiet); font-size: 12px; white-space: nowrap; margin: 0 6px 0 2px; }
-.snap-header [role='status'][data-status] > span[aria-hidden] { width: 7px; height: 7px; }
-.snap-header [data-status='saved'] > span[aria-hidden] { background: var(--t-action); }
-.snap-header [data-status='saving'] > span[aria-hidden] { background: var(--t-proposal); }
-.snap-header [data-status='unsaved'] > span[aria-hidden] { background: var(--t-caution); }
-.snap-header [data-status='offline'] > span[aria-hidden],
-.snap-header [data-status='conflict'] > span[aria-hidden] { background: var(--t-danger); }
+/* The local save status: icon + verb, toned by SaveIndicator itself. */
+.snap-header [role='status'][data-status] { font-size: 12px; white-space: nowrap; margin: 0 6px 0 2px; }
 
 /* Header popovers (documents, outline, AI status): rise 6 px, never wider than the window. */
 .snap-menu-wrap { position: relative; display: inline-flex; }
@@ -198,7 +192,8 @@
 @media (max-width: 520px) {
   .snap-header { flex-wrap: wrap; gap: 4px 6px; padding-top: 6px; padding-bottom: 6px; }
   .snap-brand-word { display: none; }
-  .snap-actions { gap: 2px; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .snap-actions { flex: 1 1 0; gap: 2px; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+  .snap-header [role='status'][data-status] { margin: 0 2px; }
   .snap-ai[data-state='ready'] .snap-ai-label, .snap-ai[data-state='ready'] > span[aria-hidden] { display: none; }
   .snap-ai[data-state='ready'] { width: var(--t-btn-h); padding: 0; }
 }

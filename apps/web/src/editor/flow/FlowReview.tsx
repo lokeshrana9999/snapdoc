@@ -124,7 +124,8 @@ function Ready({ original, proposed, diff, summary, meta, accepted, refusal, onA
           Accept
         </button>
         <button type="button" className={`t-btn t-line ${FOCUS_CLASS}`} onClick={onDiscard}>Discard</button>
-        {meta && <span className="t-meta flow-review-meta">{meta}</span>}
+        {/* Model and timing are a visual footnote; they vary run to run, so keep them out of the a11y tree. */}
+        {meta && <span className="t-meta flow-review-meta" aria-hidden="true">{meta}</span>}
       </div>
     </>
   );
