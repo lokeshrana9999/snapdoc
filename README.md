@@ -17,6 +17,12 @@ Open http://127.0.0.1:3000. On first boot the three sample documents in `assignm
 
 Development with hot reload: `npm run dev` (Vite on http://localhost:5173, API on 3000).
 
+## Version history
+
+**History** in the top bar opens one timeline for text edits, image edits and exports. Versions are taken automatically after 60 s without changes (`VERSION_IDLE_MS` to change it) and when you close the image editor after a change, when you press **Save version**, on every PDF export and restore, and when a document is first opened or edited on disk. Identical states are never stored twice: each version is a content address of the text plus every image's original and edit layer, the same manifest the PDF export uses.
+
+Pick a version to see what restoring it would change: a line diff of the text and, per image, which annotations come back or go. **Preview** shows the version read-only with its images composited from that version's own edits. **Restore this version** brings back text and image edits in one transaction; your state before it is saved as a version first, so the **Undo** in the banner returns to it.
+
 ## Inline AI (optional)
 
 Select text in the editor and open **AI** in the toolbar (or press Ctrl+J) for four actions: **Rewrite**, **Shorten**, **Fix grammar** and **Turn into steps** (one whole plain paragraph becomes a numbered list). Nothing changes until you say so: the result is previewed on a card next to the selection, with the original beside it, and only **Accept** edits the document. **Discard**, Esc and **Cancel** change nothing, typing in the document while a run is in flight retires it, and one Ctrl+Z undoes an accepted suggestion on its own. Export and saving only ever see the real document, never a pending suggestion.
@@ -61,14 +67,15 @@ The ordinary `npm install && npm start` path is unchanged. `npm run verify` forc
 | --- | --- |
 | `npm run test:roundtrip` | markdown -> editor -> markdown is byte-identical for the 3 samples and 44 fixtures, and a fixed point for everything else |
 | `npm run test:compositor` | golden pixels per annotation tool, crop/reset, transparency, redaction fails closed, and Konva-vs-`compose()` parity (0 differing pixels; needs `npx playwright install chromium` once) |
-| `npm run test:server` | save protocol (revisions, conflicts, no-op saves), seed, uploads, edit layers, path safety |
+| `npm run test:server` | save protocol (revisions, conflicts, no-op saves), seed, uploads, edit layers, path safety, version history (dedupe, diff, restore and undo, rollback on a failed write) |
+| `npm run test:history` | in a browser: edit text and blur an image, change both, restore the earlier version (both come back), Undo (later state back), reload; needs `npm run build` first |
 | `npm test` | all workspaces |
 
 ## Repo map
 
 | Path | What |
 | --- | --- |
-| `apps/web` | React SPA: `editor/` (Tiptap surface), `annotate/` (screenshot editor), `sync/` (crash-safe save loop), `shell/` |
+| `apps/web` | React SPA: `editor/` (Tiptap surface), `annotate/` (screenshot editor), `sync/` (crash-safe save loop), `history/` (version drawer), `shell/` |
 | `apps/server` | Fastify + SQLite + files on disk |
 | `packages/contracts` | zod API types shared by web and server |
 | `packages/markdown` | own mdast <-> ProseMirror codec and block registry (one file per block) |
