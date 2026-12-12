@@ -17,6 +17,7 @@ import { promptLink } from './link';
 import { FlowBlockView } from './FlowView';
 import { FlowPlaceholder } from './flow/insert';
 import { RawBlockView, RawInlineView } from './RawView';
+import { perfCount } from '../perf';
 
 /**
  * Events inside a flow block's interactive parts (canvas, toolbar, Source, review) belong to the
@@ -57,6 +58,7 @@ const CodeLanguageLabel = Extension.create({
       new Plugin({
         props: {
           decorations: ({ doc }) => {
+            perfCount('decorations:codeLanguage');
             const decorations: Decoration[] = [];
             doc.descendants((node, pos) => {
               const language: unknown = node.attrs.language;

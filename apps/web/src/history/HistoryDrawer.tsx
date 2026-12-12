@@ -26,6 +26,7 @@ import {
 } from './describe';
 import { previewHtml, thumbnailSource } from './preview';
 import './history.css';
+import { perfRender } from '../perf';
 
 export interface HistoryDrawerProps {
   docId: DocId;
@@ -242,6 +243,7 @@ function findOpener(): HTMLElement | null {
 }
 
 export function HistoryDrawer({ docId, title, onClose: close, settle, restore: runRestore, onRestored, hasUnsavedChanges }: HistoryDrawerProps) {
+  perfRender('HistoryDrawer');
   const toast = useToast();
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);

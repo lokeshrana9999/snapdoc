@@ -21,6 +21,7 @@ import { SlashMenu } from './slash/SlashMenu';
 import type { PendingEdits } from './useDocSession';
 import { Toolbar } from './Toolbar';
 import './editor.css';
+import { PERF, perfCount, perfRender } from '../perf';
 
 export interface EditorProps {
   docId: DocId;
@@ -40,6 +41,7 @@ const toDoc = (markdown: string): JSONContent => markdownToPM(markdown) as JSONC
 
 /** The single editable surface for one open document. */
 export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false, outlineSlot }: EditorProps) {
+  perfRender('Editor');
   const toast = useToast();
   const emitter = useRef<Emitter | null>(null);
   const editorRef = useRef<TiptapEditor | null>(null);
@@ -120,7 +122,7 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
 
   useEffect(() => {
     if (!editor) return;
-    const e = createEmitter({ produce: () => pmToMarkdown(editor.getJSON() as PMDoc), sink: (md) => sync.change(md) });
+    const e = createEmitter({ produce: () => (perfCount('serialise'), pmToMarkdown(editor.getJSON() as PMDoc)), sink: (md) => sync.change(md) });
     emitter.current = e;
     setPending({
       flush: () => {
@@ -139,6 +141,15 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
       emitter.current = null;
     };
   }, [editor, sync, setPending]);
+
+  // test:perf: count transactions by kind (document, selection only, metadata only).
+  useEffect(() => {
+    if (!PERF || !editor) return;
+    const onTr = ({ transaction }: { transaction: { docChanged: boolean; selectionSet: boolean } }) =>
+      perfCount(transaction.docChanged ? 'tr:doc' : transaction.selectionSet ? 'tr:selection' : 'tr:meta');
+    editor.on('transaction', onTr);
+    return () => void editor.off('transaction', onTr);
+  }, [editor]);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed) editor.setEditable(!readOnly, false); // no update event: the text did not change

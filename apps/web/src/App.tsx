@@ -23,6 +23,7 @@ import { TopBar } from './shell/TopBar';
 import { navigateToDoc, useDocRoute } from './shell/useDocRoute';
 import { useFileDropGuard } from './shell/useFileDropGuard';
 import { useSaveState } from './sync';
+import { perfRender } from './perf';
 
 function useDocList() {
   const [docs, setDocs] = useState<DocSummary[] | null>(null);
@@ -49,6 +50,7 @@ function useDocList() {
 const formatTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 function Shell() {
+  perfRender('Shell');
   useFileDropGuard();
   const routeId = useDocRoute();
   const { docs, error, refresh } = useDocList();

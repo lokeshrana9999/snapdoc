@@ -6,6 +6,7 @@ import type { AiFeature } from '@snapdoc/contracts';
 import { AiMenu } from './ai/AiMenu';
 import { ACCEPTED_IMAGE_TYPES, imageFilesOf } from './imageInsert';
 import { promptLink } from './link';
+import { perfRender } from '../perf';
 
 /** A toolbar glyph in the Trace icon style (17 px, 1.75 stroke). */
 function Icon({ children }: { children: ReactNode }) {
@@ -61,6 +62,7 @@ export interface ToolbarProps {
 }
 
 export function Toolbar({ editor, onPickImages, ai }: ToolbarProps) {
+  perfRender('Toolbar');
   const fileInput = useRef<HTMLInputElement>(null);
   const s = useEditorState({
     editor,

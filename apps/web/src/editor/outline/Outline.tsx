@@ -9,6 +9,7 @@ import { HeaderMenu } from '../../shell/HeaderMenu';
 import { Icon } from '../../shell/Icon';
 import { useEditorEnv } from '../EditorContext';
 import { activeIndex, activeLine, headingsOf, sameOutline, type OutlineEntry } from './headings';
+import { perfRender } from '../../perf';
 
 /** At this width and below the outline moves from the left rail into a header popover. */
 const NARROW = '(max-width: 1000px)';
@@ -88,6 +89,7 @@ const Hint = () => (
  * portalled into the header (`slot`).
  */
 export function Outline({ editor, scrollRef, slot }: { editor: Editor; scrollRef: RefObject<HTMLDivElement | null>; slot: HTMLElement | null }) {
+  perfRender('Outline');
   const { docId } = useEditorEnv();
   const narrow = useMediaQuery(NARROW);
   const entries = useEditorState({

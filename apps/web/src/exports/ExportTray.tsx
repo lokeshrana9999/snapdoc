@@ -6,6 +6,7 @@ import { announcement, detailParts, revisionLabel, STATE_LABEL } from './describ
 import { isTerminal, jobsOfDoc, useExportStore, exportStore } from './store';
 import type { Exporter } from './useExporter';
 import './exports.css';
+import { perfRender } from '../perf';
 
 /** Chip look per state: an icon and a verb always accompany the colour. */
 const CHIP: Record<ExportJobState, { icon: IconName; tone: string; spin?: boolean }> = {
@@ -122,6 +123,7 @@ function useQueueAnnouncement(jobs: readonly ExportJob[], title: string): string
  * opens it or requests an export. The editor behind it stays fully usable: nothing here is modal.
  */
 export function ExportTray({ docId, exporter, title }: { docId: DocId | null; exporter: Exporter; title?: string }) {
+  perfRender('ExportTray');
   const jobsById = useExportStore((s) => s.jobs);
   const open = useExportStore((s) => s.open);
   const jobs = useMemo(() => jobsOfDoc(jobsById, docId), [jobsById, docId]);

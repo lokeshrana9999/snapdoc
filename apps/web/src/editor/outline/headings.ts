@@ -1,4 +1,5 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
+import { perfCount } from '../../perf';
 
 export interface OutlineEntry {
   /** Position of the heading node (before it). */
@@ -15,6 +16,7 @@ export interface OutlineEntry {
  * Empty headings are skipped.
  */
 export function headingsOf(doc: PMNode): OutlineEntry[] {
+  perfCount('headingsOf');
   const out: OutlineEntry[] = [];
   let open: OutlineEntry | null = null; // the entry whose section the walk is inside
   doc.forEach((node, offset) => {
