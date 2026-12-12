@@ -28,12 +28,14 @@ interface Suite {
 /** Cheapest first, the long real-browser suites last. */
 const SUITES: Suite[] = [
   { id: 'roundtrip', command: 'npm run test:roundtrip', what: 'markdown <-> editor round trip' },
+  { id: 'flow', command: 'npm run test:flow', what: 'flow model, layout, scene and snapdoc-flow block' },
   { id: 'compositor', command: 'npm run test:compositor', what: 'image compositor goldens' },
   { id: 'parity', command: 'npm run test:parity', what: 'editor vs compositor parity' },
   { id: 'extend', command: 'npm run test:extend -w @snapdoc/annotate', what: 'new tool = one file + one index line' },
   { id: 'unit', command: 'npm test', what: 'unit and API tests' },
   { id: 'pdf', command: 'npm run test:pdf', what: 'PDF structure on the samples' },
   { id: 'pagination', command: 'npm run test:pagination', what: 'pagination torture' },
+  { id: 'flow-pdf', command: 'npm run test:flow-pdf', what: 'process maps print as unclipped vector SVG' },
   { id: 'determinism', command: 'npm run test:determinism', what: 'identical exports' },
   { id: 'load', command: 'npm run test:load', what: '20 exports under editing load' },
   { id: 'chaos', command: 'npm run test:chaos', what: 'kill Chromium, kill server, timeout' },
@@ -64,6 +66,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'Bonus: inline AI on a selection (fake adapter; verify never calls a real agent)', suites: ['unit', 'e2e'] },
   { line: 'Bonus: smart redaction suggests blur boxes (local OCR; 3/3 targets on sample 03)', suites: ['unit', 'redact'] },
   { line: 'Bonus: step numbers, spotlight, style presets, hotkeys V R O A T B C N S', suites: ['compositor', 'parity', 'redact'] },
+  { line: 'Phase 7.5: process maps persist as snapdoc-flow markdown and print as vector SVG', suites: ['flow', 'flow-pdf', 'roundtrip'] },
   { line: 'Extensible: a new annotation tool is one file plus one index line', suites: ['extend', 'parity'] },
   { line: 'Craft: slash menu, outline, PDF bookmarks and "Page X of Y"; the demo script runs end to end', suites: ['unit', 'pdf', 'demo'] },
 ];

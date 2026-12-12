@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 const fontStyles = [
   ['inter', '400.css'],
   ['inter', '400-italic.css'],
+  // 600 is the weight of flow node labels (packages/flow NODE_LABEL_WEIGHT).
+  ['inter', '600.css'],
   ['inter', '700.css'],
   ['jetbrains-mono', '400.css'],
 ] as const;

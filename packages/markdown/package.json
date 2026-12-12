@@ -11,10 +11,12 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --project codec",
     "test:roundtrip": "vitest run --project codec",
-    "test:editor": "vitest run --project editor"
+    "test:editor": "vitest run --project editor",
+    "test:flow": "vitest run --project codec test/flow"
   },
   "dependencies": {
     "@snapdoc/contracts": "*",
+    "@snapdoc/flow": "*",
     "@tiptap/core": "3.35.2",
     "@tiptap/extension-image": "3.35.2",
     "@tiptap/extension-list": "3.35.2",
