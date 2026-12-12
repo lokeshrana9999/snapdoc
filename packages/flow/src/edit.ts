@@ -96,7 +96,7 @@ export function moveNode(graph: FlowGraph, id: string, x: number, y: number): Ed
   if (!node) return refuse('unknown-node', `No node "${id}"`);
   if (!cellOf(x, y)) return refuse('off-sheet', 'That cell is outside the map');
   const other = nodeAt(graph, x, y);
-  if (other && other.id !== id) return refuse('occupied', `Cell taken by "${other.label}"`);
+  if (other && other.id !== id) return refuse('occupied', `Cell taken by ${other.label}`);
   const next = clone(graph);
   Object.assign(next.nodes.find((n) => n.id === id)!, { x, y });
   return { ok: true, graph: next };
@@ -114,6 +114,9 @@ export function addNode(
   if (nodeAt(graph, at.x, at.y)) return refuse('occupied', 'That cell is taken');
   const label = options.label ?? 'New step';
   if (nodeLabelErrors(label).length) return refuse('bad-label', nodeLabelErrors(label)[0]!);
+  if (options.id !== undefined && (!/^[a-z][a-z0-9_]{0,23}$/.test(options.id) || graph.nodes.some((n) => n.id === options.id))) {
+    return refuse('bad-label', `Id "${options.id}" is invalid or already used`);
+  }
   const id = options.id ?? freshId(graph, 'step');
   const next = clone(graph);
   next.nodes.push({ id, kind: options.kind ?? 'step', label, x: at.x, y: at.y });
