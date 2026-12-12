@@ -9,3 +9,5 @@ Branch `claude/phase7-editor-craft-a459c4`, base `664b525`. Scope change from th
 
 READY 7: PR #19 https://github.com/lokeshrana9999/snapdoc/pull/19
 - Product-use recording: film/record-product-use.ts + film/take.sh (Playwright, 1280x720, drawn cursor, AI_ADAPTER=fake, fresh data dir). Take 2 re-recorded the last shot (page 1 footer sat under a blank area). 12 frames reviewed (frame-reviewer): no blank frames, errors or cut-off UI; the slash menu is clipped only by its own scroll area, as designed. mp4 7.3 MB, committed.
+
+RECORDING: C:\Users\lokes\Documents\Projects\personal\trupeer-assignment\.claude\worktrees\phase7-editor-craft-a459c4\film\out\product-use.mp4, 2:14 (133.96 s, 1280x720 H.264, 7.3 MB, committed in 05d16ae)
