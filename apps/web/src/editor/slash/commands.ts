@@ -4,6 +4,7 @@
  */
 import type { ChainedCommands, Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
+import type { IconName } from '../../shell/Icon';
 
 export interface SlashContext {
   /** Opens the image picker; chosen files upload and insert at the caret. */
@@ -23,8 +24,8 @@ export interface SlashCommand {
   id: string;
   label: string;
   hint: string;
-  /** Short glyph shown in the row's icon box. */
-  glyph: string;
+  /** Name of the Trace icon shown at the start of the row. */
+  glyph: IconName;
   keywords: string[];
   /** Offered only where this returns true. Absent means everywhere. */
   available?(site: SlashSite): boolean;
@@ -44,23 +45,23 @@ export function isEmptyRootParagraphAfterRemoval({ state, from, to }: SlashSite)
 }
 
 export const slashCommands: SlashCommand[] = [
-  { id: 'text', label: 'Text', hint: 'Plain paragraph', glyph: 'T', keywords: ['paragraph', 'plain', 'p'], apply: (c) => c.setParagraph() },
-  { id: 'h1', label: 'Heading 1', hint: 'Big section title', glyph: 'H1', keywords: ['title', 'h1', '#'], apply: (c) => c.setHeading({ level: 1 }) },
-  { id: 'h2', label: 'Heading 2', hint: 'Section', glyph: 'H2', keywords: ['subtitle', 'h2', '##'], apply: (c) => c.setHeading({ level: 2 }) },
-  { id: 'h3', label: 'Heading 3', hint: 'Subsection', glyph: 'H3', keywords: ['h3', '###'], apply: (c) => c.setHeading({ level: 3 }) },
-  { id: 'bullet', label: 'Bulleted list', hint: 'Simple list', glyph: '•', keywords: ['ul', 'unordered', 'bullet', 'list'], apply: (c) => c.toggleBulletList() },
-  { id: 'ordered', label: 'Numbered list', hint: 'Steps in order', glyph: '1.', keywords: ['ol', 'ordered', 'steps', 'list'], apply: (c) => c.toggleOrderedList() },
-  { id: 'task', label: 'Task list', hint: 'Checkboxes', glyph: '☑', keywords: ['todo', 'checkbox', 'check', 'list'], apply: (c) => c.toggleTaskList() },
-  { id: 'quote', label: 'Quote', hint: 'Blockquote', glyph: '❝', keywords: ['blockquote', 'callout'], apply: (c) => c.toggleBlockquote() },
-  { id: 'code', label: 'Code block', hint: 'Fenced code', glyph: '</>', keywords: ['code', 'fence', 'snippet', 'pre'], apply: (c) => c.setCodeBlock() },
-  { id: 'table', label: 'Table', hint: '3 × 3 with header', glyph: '▦', keywords: ['grid', 'table'], apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
-  { id: 'divider', label: 'Divider', hint: 'Horizontal rule', glyph: '—', keywords: ['hr', 'rule', 'line', 'separator'], apply: (c) => c.setHorizontalRule() },
-  { id: 'image', label: 'Image', hint: 'Upload a screenshot', glyph: '▣', keywords: ['picture', 'screenshot', 'photo', 'img'], apply: (c) => c, after: (ctx) => ctx.pickImage() },
+  { id: 'text', label: 'Text', hint: 'Plain paragraph', glyph: 'text', keywords: ['paragraph', 'plain', 'p'], apply: (c) => c.setParagraph() },
+  { id: 'h1', label: 'Heading 1', hint: 'Big section title', glyph: 'text', keywords: ['title', 'h1', '#'], apply: (c) => c.setHeading({ level: 1 }) },
+  { id: 'h2', label: 'Heading 2', hint: 'Section', glyph: 'text', keywords: ['subtitle', 'h2', '##'], apply: (c) => c.setHeading({ level: 2 }) },
+  { id: 'h3', label: 'Heading 3', hint: 'Subsection', glyph: 'text', keywords: ['h3', '###'], apply: (c) => c.setHeading({ level: 3 }) },
+  { id: 'bullet', label: 'Bulleted list', hint: 'Simple list', glyph: 'outline', keywords: ['ul', 'unordered', 'bullet', 'list'], apply: (c) => c.toggleBulletList() },
+  { id: 'ordered', label: 'Numbered list', hint: 'Steps in order', glyph: 'step', keywords: ['ol', 'ordered', 'steps', 'list'], apply: (c) => c.toggleOrderedList() },
+  { id: 'task', label: 'Task list', hint: 'Checkboxes', glyph: 'check', keywords: ['todo', 'checkbox', 'check', 'list'], apply: (c) => c.toggleTaskList() },
+  { id: 'quote', label: 'Quote', hint: 'Blockquote', glyph: 'edit', keywords: ['blockquote', 'callout'], apply: (c) => c.toggleBlockquote() },
+  { id: 'code', label: 'Code block', hint: 'Fenced code', glyph: 'source', keywords: ['code', 'fence', 'snippet', 'pre'], apply: (c) => c.setCodeBlock() },
+  { id: 'table', label: 'Table', hint: '3 × 3 with header', glyph: 'rect', keywords: ['grid', 'table'], apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
+  { id: 'divider', label: 'Divider', hint: 'Horizontal rule', glyph: 'blur', keywords: ['hr', 'rule', 'line', 'separator'], apply: (c) => c.setHorizontalRule() },
+  { id: 'image', label: 'Image', hint: 'Upload a screenshot', glyph: 'image', keywords: ['picture', 'screenshot', 'photo', 'img'], apply: (c) => c, after: (ctx) => ctx.pickImage() },
   {
     id: 'flow',
     label: 'Flow',
     hint: 'Process map',
-    glyph: '⇢',
+    glyph: 'map',
     keywords: ['diagram', 'flow', 'map', 'process', 'chart'],
     available: isEmptyRootParagraphAfterRemoval,
     apply: (c) => c,

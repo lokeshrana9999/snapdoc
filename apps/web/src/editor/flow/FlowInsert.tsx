@@ -10,6 +10,7 @@ import { useEditorState } from '@tiptap/react';
 import { AI_FLOW_INSTRUCTION_MAX } from '@snapdoc/contracts';
 import { MAX_STEPS, blankGraph, graphFromSteps, serialize } from '@snapdoc/flow';
 import { useAiStatus } from '../../ai';
+import { Icon } from '../../shell/Icon';
 import { FlowReview } from './FlowReview';
 import { cancelPlaceholder, flowPlaceholderPos, insertAtPlaceholder } from './insert';
 import { FOCUS_CLASS, enter } from './motion';
@@ -25,7 +26,7 @@ export interface FlowInsertViewProps extends FlowInsertProps {
 type Mode = 'choose' | 'steps' | 'generate';
 
 const NO_TITLES: readonly string[] = [];
-const btn = (...names: string[]) => [FOCUS_CLASS, 'flow-insert-btn', ...names].join(' ');
+const btn = (...names: string[]) => [FOCUS_CLASS, 't-btn', ...names].join(' ');
 
 export function FlowInsert({ onInsert, onCancel, titles = NO_TITLES }: FlowInsertViewProps) {
   const root = useRef<HTMLDivElement>(null);
@@ -73,7 +74,7 @@ export function FlowInsert({ onInsert, onCancel, titles = NO_TITLES }: FlowInser
   };
 
   return (
-    <div ref={root} role="dialog" aria-label="New process map" className="flow-insert" onKeyDown={onKeyDown}>
+    <div ref={root} role="dialog" aria-label="New process map" className="t-card flow-insert" onKeyDown={onKeyDown}>
       <p className="flow-insert-title">New process map</p>
       {reviewing !== null ? (
         <FlowReview
@@ -88,10 +89,13 @@ export function FlowInsert({ onInsert, onCancel, titles = NO_TITLES }: FlowInser
       ) : (
         <>
           <div className="flow-insert-choices">
-            <button type="button" className={btn()} onClick={() => insert(blankGraph())}>Start blank</button>
-            <button type="button" className={btn()} aria-expanded={mode === 'steps'} onClick={() => setMode('steps')}>From steps</button>
+            <button type="button" className={btn('t-line')} onClick={() => insert(blankGraph())}>Start blank</button>
+            <button type="button" className={btn('t-soft')} aria-expanded={mode === 'steps'} onClick={() => setMode('steps')}>From steps</button>
             {aiAvailable && (
-              <button type="button" className={btn()} aria-expanded={generating} onClick={() => setMode('generate')}>Generate</button>
+              <button type="button" className={btn('t-ai')} aria-expanded={generating} onClick={() => setMode('generate')}>
+                <Icon name="ai" />
+                Generate
+              </button>
             )}
           </div>
 
@@ -99,17 +103,22 @@ export function FlowInsert({ onInsert, onCancel, titles = NO_TITLES }: FlowInser
             <section className="flow-insert-panel" aria-label="Steps from headings">
               {steps ? (
                 <>
-                  <p className="flow-insert-count" data-flow-count>{titles.length} {titles.length === 1 ? 'step' : 'steps'}</p>
-                  {titles.length > MAX_STEPS && <p className="flow-insert-note">Only the first {MAX_STEPS} steps are used</p>}
+                  <p className="t-meta flow-insert-count" data-flow-count>{titles.length} {titles.length === 1 ? 'step' : 'steps'}</p>
+                  {titles.length > MAX_STEPS && (
+                    <p className="t-chip t-chip--caution flow-insert-note">
+                      <Icon name="alert" size={14} />
+                      Only the first {MAX_STEPS} steps are used
+                    </p>
+                  )}
                   <ol className="flow-insert-steps" aria-label="Step preview">
                     {steps.nodes.map((node) => <li key={node.id}>{node.label}</li>)}
                   </ol>
                 </>
               ) : (
-                <p className="flow-insert-note">No numbered headings found. Number your step headings (Step 1, 2. ...) to build a map from them.</p>
+                <p className="t-meta flow-insert-note">No numbered headings found. Number your step headings (Step 1, 2. ...) to build a map from them.</p>
               )}
               <div className="flow-insert-actions">
-                <button type="button" className={btn('is-primary')} disabled={!steps} onClick={() => steps && insert(steps)}>Insert map</button>
+                <button type="button" className={btn('t-primary')} disabled={!steps} onClick={() => steps && insert(steps)}>Insert map</button>
               </div>
             </section>
           )}
@@ -120,14 +129,14 @@ export function FlowInsert({ onInsert, onCancel, titles = NO_TITLES }: FlowInser
                 ref={instructionRef}
                 type="text"
                 aria-label="Map instruction"
-                className={`${FOCUS_CLASS} flow-insert-input`}
+                className={`${FOCUS_CLASS} t-input flow-insert-input`}
                 placeholder="Describe the process, eg how a refund is approved"
                 maxLength={AI_FLOW_INSTRUCTION_MAX}
                 value={instruction}
                 onChange={(e) => setInstruction(e.target.value)}
               />
               <div className="flow-insert-actions">
-                <button type="submit" className={btn('is-primary')} disabled={!instruction.trim()}>Generate map</button>
+                <button type="submit" className={btn('t-primary')} disabled={!instruction.trim()}>Generate map</button>
               </div>
             </form>
           )}
@@ -176,9 +185,10 @@ export function FlowInsertHost({ editor }: { editor: Editor }) {
   }
   const roomBelow = window.innerHeight - coords.bottom - 20;
   const below = roomBelow >= MIN_ROOM || roomBelow >= coords.top - 20;
+  const width = Math.min(WIDTH, window.innerWidth - 16);
   const style = {
-    left: Math.max(8, Math.min(coords.left, window.innerWidth - WIDTH - 8)),
-    width: WIDTH,
+    left: Math.max(8, Math.min(coords.left, window.innerWidth - width - 8)),
+    width,
     ...(below
       ? { top: coords.bottom + 8, maxHeight: Math.max(160, roomBelow) }
       : { bottom: window.innerHeight - coords.top + 8, maxHeight: Math.max(160, coords.top - 20) }),
