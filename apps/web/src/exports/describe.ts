@@ -33,6 +33,40 @@ export function attemptText(job: ExportJob): string | null {
   return `attempt ${Math.max(1, job.attempt)} of ${job.maxAttempts}`;
 }
 
+/** The revision a job froze, shortened for the tray ("revision 3fa9c21"), or null without an id. */
+export function revisionLabel(versionId: string): string | null {
+  const id = versionId.trim();
+  if (!id) return null;
+  return `revision ${id.length > 8 ? id.slice(0, 7) : id}`;
+}
+
+/**
+ * The one sentence a screen reader hears when a job changes state, or null when nothing real
+ * changed. `prev` is the last state this tab saw of the job (null the first time). A job seen
+ * for the first time already finished (history loaded on open) is silent. Progress never calls
+ * this, so ticks are never announced. `title` is the document title.
+ */
+export function announcement(prev: ExportJob | null | undefined, next: ExportJob, title = 'document'): string | null {
+  if (prev && prev.state === next.state) return null;
+  if (!prev && isFinished(next.state)) return null;
+  switch (next.state) {
+    case 'queued':
+      return `PDF queued: ${title}`;
+    case 'rendering':
+      return `Rendering PDF: ${title}`;
+    case 'done':
+      return `PDF ready: ${title}`;
+    case 'failed':
+      return `PDF failed: ${title}`;
+    case 'canceled':
+      return `PDF canceled: ${title}`;
+  }
+}
+
+function isFinished(state: ExportJobState): boolean {
+  return state === 'done' || state === 'failed' || state === 'canceled';
+}
+
 /** Detail fragments in display order: attempt, timings, cache, pages, size. */
 export function detailParts(job: ExportJob): string[] {
   const parts: string[] = [];
