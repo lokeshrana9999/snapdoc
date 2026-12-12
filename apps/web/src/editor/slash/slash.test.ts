@@ -98,7 +98,8 @@ describe('slash menu state', () => {
     h.key('ArrowUp');
     h.key('ArrowUp');
     h.key('ArrowUp');
-    expect(open(h)?.index).toBe(slashCommands.length - 1);
+    // In a text line the flow row (empty root lines only) is not offered, so the list is one shorter.
+    expect(open(h)?.index).toBe(slashCommands.filter((c) => !c.available).length - 1);
     h.type('t');
     expect(open(h)?.index).toBe(0);
   });
@@ -125,6 +126,97 @@ describe('slash menu state', () => {
     const h = harness('A\n', 'A');
     expect(h.key('Enter')).toBe(false);
     expect(h.key('ArrowDown')).toBe(false);
+  });
+});
+
+/** A harness whose caret sits in an empty root paragraph between two text lines. */
+function emptyLine(): Harness {
+  const h = harness('Intro.\n\nx\n\nOutro.\n', 'x');
+  h.state = h.state.apply(h.state.tr.delete(h.state.selection.from - 1, h.state.selection.from));
+  return h;
+}
+
+describe('the flow row', () => {
+  it('is offered on an empty root paragraph, by label and by alias', () => {
+    const h = emptyLine();
+    h.type('/');
+    expect(open(h)).not.toBeNull();
+    h.type('flo');
+    const site = { state: h.state, from: open(h)!.from, to: h.state.selection.head };
+    expect(filterCommands('flo', slashCommands, site).map((c) => c.id)).toEqual(['flow']);
+    for (const alias of ['diagram', 'map', 'process', 'chart']) {
+      expect(filterCommands(alias, slashCommands, site).map((c) => c.id)).toContain('flow');
+    }
+    expect(filterCommands('', slashCommands, site).map((c) => c.id)).toContain('flow');
+  });
+
+  it('has the row text the menu and e2e suite look for', () => {
+    const flow = slashCommands.find((c) => c.id === 'flow')!;
+    expect(flow).toMatchObject({ label: 'Flow', hint: 'Process map' });
+    expect(flow.keywords).toEqual(['diagram', 'flow', 'map', 'process', 'chart']);
+  });
+
+  it('Enter on /flow runs it with the /query range, then the line is empty', () => {
+    const h = emptyLine();
+    h.type('/flow');
+    const from = open(h)!.from;
+    expect(h.key('Enter')).toBe(true);
+    expect(h.ran).toHaveLength(1);
+    expect(h.ran[0]!.command.id).toBe('flow');
+    expect(h.ran[0]!.range).toEqual({ from, to: from + 5 });
+  });
+
+  it('the alias /diagram runs it too', () => {
+    const h = emptyLine();
+    h.type('/diagram');
+    expect(h.key('Enter')).toBe(true);
+    expect(h.ran[0]!.command.id).toBe('flow');
+  });
+
+  it('its after() hands the line position to the chooser', () => {
+    const flow = slashCommands.find((c) => c.id === 'flow')!;
+    const opened: number[] = [];
+    flow.after!({ pickImage: () => undefined, openFlow: (pos) => opened.push(pos) }, 12);
+    expect(opened).toEqual([12]);
+  });
+
+  it.each([
+    ['a non-empty line', 'Say hi\n', 'Say hi'],
+    ['a heading', '## Title\n', 'Title'],
+    ['a bullet list', '- item\n', 'item'],
+    ['a numbered list', '1. item\n', 'item'],
+    ['a quote', '> quoted\n', 'quoted'],
+    ['a table cell', '| a | b |\n| - | - |\n| c | d |\n', 'c'],
+  ])('is filtered out in %s', (_name, md, after) => {
+    const h = harness(md, after);
+    h.type(' /flow');
+    expect(open(h)).toMatchObject({ query: 'flow' });
+    const site = { state: h.state, from: open(h)!.from, to: h.state.selection.head };
+    expect(filterCommands('flow', slashCommands, site)).toEqual([]);
+    expect(filterCommands('diagram', slashCommands, site)).toEqual([]);
+    expect(filterCommands('', slashCommands, site).map((c) => c.id)).not.toContain('flow');
+    expect(h.key('Enter')).toBe(false); // no match: the menu closes and Enter passes through
+    expect(h.ran).toHaveLength(0);
+  });
+
+  it('is filtered out when the /query is in an empty list item', () => {
+    const h = harness('- x\n', 'x');
+    h.state = h.state.apply(h.state.tr.delete(h.state.selection.from - 1, h.state.selection.from));
+    h.type('/flow');
+    const site = { state: h.state, from: open(h)!.from, to: h.state.selection.head };
+    expect(filterCommands('flow', slashCommands, site)).toEqual([]);
+  });
+
+  it('is filtered out when text follows the /query on the line', () => {
+    const h = harness('x tail\n', 'x');
+    h.state = h.state.apply(h.state.tr.delete(h.state.selection.from - 1, h.state.selection.from));
+    h.type('/flow');
+    const site = { state: h.state, from: open(h)!.from, to: h.state.selection.head };
+    expect(filterCommands('flow', slashCommands, site)).toEqual([]);
+  });
+
+  it('without a site, filterCommands still lists every row', () => {
+    expect(filterCommands('diagram').map((c) => c.id)).toEqual(['flow']);
   });
 });
 

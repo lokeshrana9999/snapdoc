@@ -15,6 +15,7 @@ import { ImageView } from './ImageView';
 import { UploadPlaceholders } from './imageInsert';
 import { promptLink } from './link';
 import { FlowBlockView } from './FlowView';
+import { FlowPlaceholder } from './flow/insert';
 import { RawBlockView, RawInlineView } from './RawView';
 
 /**
@@ -91,4 +92,6 @@ export const editorExtensions: AnyExtension[] = [
   UploadPlaceholders,
   // Editor-only: the AI suggestion decoration and Ctrl+J. Nothing here enters the document.
   AiSuggestion,
+  // Editor-only: the slash `/flow` placeholder line. Nothing here enters the document.
+  FlowPlaceholder,
 ];

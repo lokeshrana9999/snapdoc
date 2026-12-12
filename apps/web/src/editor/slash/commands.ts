@@ -3,10 +3,20 @@
  * the block the `/query` sits in (the `/query` text itself is removed first).
  */
 import type { ChainedCommands, Editor } from '@tiptap/core';
+import type { EditorState } from '@tiptap/pm/state';
 
 export interface SlashContext {
   /** Opens the image picker; chosen files upload and insert at the caret. */
   pickImage(): void;
+  /** Opens the process-map chooser for the (now empty) line at `pos`. */
+  openFlow(pos: number): void;
+}
+
+/** Where a menu is open: the state and the `/query` run `[from, to)` it would remove. */
+export interface SlashSite {
+  state: EditorState;
+  from: number;
+  to: number;
 }
 
 export interface SlashCommand {
@@ -16,9 +26,21 @@ export interface SlashCommand {
   /** Short glyph shown in the row's icon box. */
   glyph: string;
   keywords: string[];
+  /** Offered only where this returns true. Absent means everywhere. */
+  available?(site: SlashSite): boolean;
   apply(chain: ChainedCommands, ctx: SlashContext): ChainedCommands;
-  /** Runs after the chain (for things outside the document, like a file picker). */
-  after?(ctx: SlashContext): void;
+  /** Runs after the chain (for things outside the document, like a file picker). `pos` is where the `/query` was. */
+  after?(ctx: SlashContext, pos: number): void;
+}
+
+/**
+ * True when removing the `/query` would leave an empty paragraph that is a direct child of the
+ * document: not in a list, quote or table, and with no other text or content on the line.
+ */
+export function isEmptyRootParagraphAfterRemoval({ state, from, to }: SlashSite): boolean {
+  if (from < 0 || to < from || to > state.doc.content.size) return false;
+  const $from = state.doc.resolve(from);
+  return $from.depth === 1 && $from.parent.type.name === 'paragraph' && from === $from.start() && to === $from.end();
 }
 
 export const slashCommands: SlashCommand[] = [
@@ -34,13 +56,25 @@ export const slashCommands: SlashCommand[] = [
   { id: 'table', label: 'Table', hint: '3 × 3 with header', glyph: '▦', keywords: ['grid', 'table'], apply: (c) => c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
   { id: 'divider', label: 'Divider', hint: 'Horizontal rule', glyph: '—', keywords: ['hr', 'rule', 'line', 'separator'], apply: (c) => c.setHorizontalRule() },
   { id: 'image', label: 'Image', hint: 'Upload a screenshot', glyph: '▣', keywords: ['picture', 'screenshot', 'photo', 'img'], apply: (c) => c, after: (ctx) => ctx.pickImage() },
+  {
+    id: 'flow',
+    label: 'Flow',
+    hint: 'Process map',
+    glyph: '⇢',
+    keywords: ['diagram', 'flow', 'map', 'process', 'chart'],
+    available: isEmptyRootParagraphAfterRemoval,
+    apply: (c) => c,
+    after: (ctx, pos) => ctx.openFlow(pos),
+  },
 ];
 
 /**
  * Rows matching `query`, best first: label prefix, then a word of the label or a keyword with
  * that prefix, then anywhere in the label. Case-insensitive; an empty query lists everything.
+ * With a `site`, rows that are not available there are left out.
  */
-export function filterCommands(query: string, commands: SlashCommand[] = slashCommands): SlashCommand[] {
+export function filterCommands(query: string, commands: SlashCommand[] = slashCommands, site?: SlashSite): SlashCommand[] {
+  if (site) commands = commands.filter((c) => !c.available || c.available(site));
   const q = query.trim().toLowerCase();
   if (!q) return commands;
   const rank = (c: SlashCommand): number => {
@@ -60,5 +94,5 @@ export function filterCommands(query: string, commands: SlashCommand[] = slashCo
 /** Remove the `/query` text in `[from, to)` and apply the command to the block it was in. */
 export function runSlashCommand(editor: Editor, command: SlashCommand, range: { from: number; to: number }, ctx: SlashContext): void {
   command.apply(editor.chain().focus().deleteRange(range), ctx).run();
-  command.after?.(ctx);
+  command.after?.(ctx, range.from);
 }

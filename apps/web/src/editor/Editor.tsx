@@ -11,6 +11,8 @@ import { useAiReview } from './ai/useAiReview';
 import { EditorEnvContext, type EditorEnv } from './EditorContext';
 import { createEmitter, type Emitter } from './emitter';
 import { editorExtensions } from './extensions';
+import { FlowInsertHost } from './flow/FlowInsert';
+import { addFlowPlaceholder } from './flow/insert';
 import { ACCEPTED_IMAGE_TYPES, imageFilesOf, skippedFilesMessage, uploadAndInsert } from './imageInsert';
 import { safeOpenHref } from './link';
 import { Outline } from './outline/Outline';
@@ -65,6 +67,11 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
         if (files.length) insertRef.current(files);
       });
       input.click();
+    },
+    // `/flow`: the `/query` is already gone, so mark its (now empty) line and let the chooser open there.
+    openFlow: (pos) => {
+      const current = editorRef.current;
+      if (current && !current.isDestroyed) current.view.dispatch(addFlowPlaceholder(current.state, pos));
     },
   }), []);
   const [extensions] = useState(() => [...editorExtensions, SlashCommands.configure(slashCtx)]);
@@ -166,6 +173,7 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
         {editor && <Outline editor={editor} scrollRef={scrollRef} />}
       </div>
       {editor && <SlashMenu editor={editor} ctx={slashCtx} />}
+      {editor && <FlowInsertHost editor={editor} />}
     </EditorEnvContext.Provider>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { Editor } from '@tiptap/core';
 import { useEditorState } from '@tiptap/react';
-import { filterCommands, runSlashCommand, type SlashContext } from './commands';
+import { filterCommands, runSlashCommand, slashCommands, type SlashContext } from './commands';
 import { slashKey, type SlashMeta } from './state';
 
 const MENU_WIDTH = 280;
@@ -17,7 +17,7 @@ export function SlashMenu({ editor, ctx }: { editor: Editor; ctx: SlashContext }
   }, [index]);
   if (!state || editor.isDestroyed) return null;
 
-  const items = filterCommands(state.query);
+  const items = filterCommands(state.query, slashCommands, { state: editor.state, from: state.from, to: editor.state.selection.head });
   let coords: { left: number; bottom: number; top: number };
   try {
     coords = editor.view.coordsAtPos(state.from);
