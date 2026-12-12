@@ -25,6 +25,8 @@
     "test:load": "npm run test:load -w @snapdoc/server",
     "test:chaos": "npm run test:chaos -w @snapdoc/server",
     "test:history": "npm run test:history -w @snapdoc/server",
+    "test:redact": "npm run test:redact -w @snapdoc/server",
+    "test:extend": "npm run test:extend -w @snapdoc/annotate",
     "test:e2e": "npm run test:e2e -w @snapdoc/server",
     "verify": "tsx scripts/verify.ts"
   },

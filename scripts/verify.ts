@@ -30,6 +30,7 @@ const SUITES: Suite[] = [
   { id: 'roundtrip', command: 'npm run test:roundtrip', what: 'markdown <-> editor round trip' },
   { id: 'compositor', command: 'npm run test:compositor', what: 'image compositor goldens' },
   { id: 'parity', command: 'npm run test:parity', what: 'editor vs compositor parity' },
+  { id: 'extend', command: 'npm run test:extend -w @snapdoc/annotate', what: 'new tool = one file + one index line' },
   { id: 'unit', command: 'npm test', what: 'unit and API tests' },
   { id: 'pdf', command: 'npm run test:pdf', what: 'PDF structure on the samples' },
   { id: 'pagination', command: 'npm run test:pagination', what: 'pagination torture' },
@@ -38,6 +39,7 @@ const SUITES: Suite[] = [
   { id: 'chaos', command: 'npm run test:chaos', what: 'kill Chromium, kill server, timeout' },
   { id: 'e2e', command: 'npm run build && npm run test:e2e', what: 'browser end to end' },
   { id: 'history', command: 'npm run build && npm run test:history', what: 'restore text + blur, then Undo (browser)' },
+  { id: 'redact', command: 'npm run build && npm run test:redact -w @snapdoc/server', what: 'Suggest redactions 3/3 on sample 03, real OCR (browser)' },
 ];
 
 /** Every requirement line of the brief and the suites that prove it. */
@@ -59,6 +61,9 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'Samples: the three provided documents open and export cleanly', suites: ['pdf', 'pagination', 'determinism'] },
   { line: 'Bonus: local version history, inspect and revert (text and images)', suites: ['unit', 'history'] },
   { line: 'Bonus: inline AI on a selection (fake adapter; verify never calls a real agent)', suites: ['unit', 'e2e'] },
+  { line: 'Bonus: smart redaction suggests blur boxes (local OCR; 3/3 targets on sample 03)', suites: ['unit', 'redact'] },
+  { line: 'Bonus: step numbers, spotlight, style presets, hotkeys V R O A T B C N S', suites: ['compositor', 'parity', 'redact'] },
+  { line: 'Extensible: a new annotation tool is one file plus one index line', suites: ['extend', 'parity'] },
 ];
 
 type Outcome = 'PASS' | 'FAIL' | 'SKIP';

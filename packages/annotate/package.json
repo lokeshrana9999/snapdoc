@@ -13,7 +13,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --project compositor",
     "test:compositor": "vitest run --project compositor --project parity",
-    "test:parity": "vitest run --project parity"
+    "test:parity": "vitest run --project parity",
+    "test:extend": "vitest run --project compositor test/extend.test.ts"
   },
   "dependencies": {
     "@snapdoc/contracts": "*",
