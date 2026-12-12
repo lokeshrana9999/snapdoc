@@ -403,6 +403,37 @@ export const RestoreResponseSchema = z.object({
 export type RestoreResponse = z.infer<typeof RestoreResponseSchema>;
 
 // ---------------------------------------------------------------------------
+// Smart redaction (phase 6)
+// ---------------------------------------------------------------------------
+
+/** What a suggested redaction covers. The matched text itself never leaves the server. */
+export const RedactionKindSchema = z.enum(['email', 'iban', 'card', 'tax_id', 'secret']);
+export type RedactionKind = z.infer<typeof RedactionKindSchema>;
+
+export const RedactionSuggestionSchema = z.object({
+  /** Stable within one response (kind + box), so the UI can key and dismiss suggestions. */
+  id: z.string().min(1),
+  kind: RedactionKindSchema,
+  /** Native image px, padded around the matched words and clamped to the image. */
+  box: BoxSchema,
+});
+export type RedactionSuggestion = z.infer<typeof RedactionSuggestionSchema>;
+
+/**
+ * POST /api/docs/:id/images/:name/redactions -> RedactionResponse
+ * Runs local OCR on the ORIGINAL image and pattern-matches the text. 404 unknown doc/image,
+ * 503 `ocr_unavailable` when OCR is switched off (OCR_ADAPTER=none), 429 `busy` when OCR is full.
+ */
+export const RedactionResponseSchema = z.object({
+  /** sha256 of the original the boxes belong to. */
+  sha256: z.string(),
+  suggestions: z.array(RedactionSuggestionSchema),
+  /** OCR time in ms (0 when served from the cache). */
+  ms: z.number().nonnegative(),
+});
+export type RedactionResponse = z.infer<typeof RedactionResponseSchema>;
+
+// ---------------------------------------------------------------------------
 // Paths
 // ---------------------------------------------------------------------------
 
@@ -415,6 +446,7 @@ export const api = {
   images: (id: DocId) => `/api/docs/${enc(id)}/images`,
   image: (id: DocId, name: ImageName) => `/api/docs/${enc(id)}/images/${enc(name)}`,
   edit: (id: DocId, name: ImageName) => `/api/docs/${enc(id)}/edits/${enc(name)}`,
+  redactions: (id: DocId, name: ImageName) => `/api/docs/${enc(id)}/images/${enc(name)}/redactions`,
   exports: () => '/api/exports',
   exportsOf: (docId: DocId) => `/api/exports?docId=${enc(docId)}`,
   export: (jobId: string) => `/api/exports/${enc(jobId)}`,

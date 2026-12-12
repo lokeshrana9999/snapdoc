@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type {
-  AiErrorCode, AiFeature, AiProvider, AiStatus, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime, VersionKind,
+  AiErrorCode, AiFeature, AiProvider, AiStatus, Box, EditLayer, ExportJob, ExportJobState, ImageInfo, ImageMime, VersionKind,
 } from '@snapdoc/contracts';
 
 export type { VersionKind } from '@snapdoc/contracts';
@@ -391,6 +391,43 @@ export interface AiPort {
   stream(req: AiRequest, signal: AbortSignal): AsyncIterable<AiChunk>;
   /** Kill every child process and refuse new runs. Idempotent. */
   dispose(): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// OCR for smart redaction (phase 6). Adapters: adapters/ocr-tesseract.ts, ocr-fake.ts, ocr-none.ts.
+// The port only turns image bytes into words with boxes; pattern matching is services/redact.
+// ---------------------------------------------------------------------------
+
+export interface OcrWord {
+  text: string;
+  /** Native image px of the image passed in. */
+  box: Box;
+}
+
+export interface OcrLine {
+  words: OcrWord[];
+}
+
+export interface OcrResult {
+  width: number;
+  height: number;
+  lines: OcrLine[];
+}
+
+/** Thrown by OcrPort.recognize; `unavailable` maps to 503, `busy` to 429, `failed` to 500. */
+export class OcrError extends Error {
+  constructor(readonly code: 'unavailable' | 'busy' | 'failed', message?: string) {
+    super(message ?? code);
+    this.name = 'OcrError';
+  }
+}
+
+export interface OcrPort {
+  readonly name: string;
+  /** Words and boxes in an encoded image (PNG/JPEG/WebP bytes). Rejects with OcrError. */
+  recognize(image: Buffer, size: { width: number; height: number }): Promise<OcrResult>;
+  /** Stop any worker. Idempotent. */
+  close(): Promise<void>;
 }
 
 export interface Deps {
