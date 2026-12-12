@@ -2,6 +2,7 @@ import { DocIdSchema, type DocDetail, type DocSummary } from '@snapdoc/contracts
 import { sha256 } from '../hash.js';
 import type { Deps, DocRow } from '../ports.js';
 import { deriveTitle } from '../title.js';
+import { storeLayer } from './edits.js';
 import { DomainError } from './errors.js';
 import { recordSnapshot } from './manifest.js';
 
@@ -44,6 +45,21 @@ export function listLiveDocs({ repo, docs }: Deps): DocSummary[] {
   return repo.listDocs().filter((row) => docs.exists(row.id)).map(summary);
 }
 
+/**
+ * Edit layers shipped next to a seeded document (eg the in-product docs' annotated screenshots)
+ * become the images' current layers on first load. A layer that fails validation is skipped, so a
+ * stale seed never blocks the document from opening.
+ */
+function importLayerSeeds(deps: Deps, docId: string): void {
+  for (const seed of deps.docs.readLayerSeeds(docId)) {
+    try {
+      storeLayer(deps, docId, seed.name, JSON.parse(seed.json));
+    } catch {
+      // Skipped: invalid JSON, a missing image or a source that does not match the original.
+    }
+  }
+}
+
 /** Reconcile the markdown with its row, importing hand edits and assigning new documents rev 1. */
 export function loadDoc(deps: Deps, docId: string): LoadedDoc | undefined {
   const { docs, repo, clock } = deps;
@@ -57,7 +73,8 @@ export function loadDoc(deps: Deps, docId: string): LoadedDoc | undefined {
     if (!existing) {
       const created: DocRow = { id: docId, title: deriveTitle(markdown, docId), rev: 1, md_sha: sha, updated_at: now };
       repo.insertDoc(created);
-      // The first entry of the timeline: the document as it arrived.
+      importLayerSeeds(deps, docId);
+      // The first entry of the timeline: the document as it arrived (with any shipped edit layers).
       const textSha = storeOriginal(deps, bytes, lossy);
       recordSnapshot(deps, { docId, markdown, textSha, kind: 'import', label: 'imported', dedupe: 'none' });
       return created;

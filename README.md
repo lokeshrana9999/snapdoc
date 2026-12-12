@@ -17,6 +17,19 @@ Open http://127.0.0.1:3000. On first boot the three sample documents in `assignm
 
 Development with hot reload: `npm run dev` (Vite on http://localhost:5173, API on 3000).
 
+## Docs (written in snapdoc)
+
+snapdoc documents itself. Four docs ship as snapdoc documents in `docs/product/` and appear in the app's document list on first start, next to the samples. Open them in the app, or read the exported PDFs:
+
+| Doc | In the app | PDF |
+| --- | --- | --- |
+| How snapdoc works (product tour, annotated screenshots) | `docs/product/10-how-snapdoc-works` | [docs/pdf/10-how-snapdoc-works.pdf](docs/pdf/10-how-snapdoc-works.pdf) |
+| Architecture (ports and adapters, packages, request flows) | `docs/product/11-architecture` | [docs/pdf/11-architecture.pdf](docs/pdf/11-architecture.pdf) |
+| Major technical decisions | `docs/product/12-technical-decisions` | [docs/pdf/12-technical-decisions.pdf](docs/pdf/12-technical-decisions.pdf) |
+| Code overview (folder map, a port and an adapter, adding a tool or a verify suite) | `docs/product/13-code-overview` | [docs/pdf/13-code-overview.pdf](docs/pdf/13-code-overview.pdf) |
+
+`npm run test:product-docs` checks that they round-trip, open and export cleanly. `SNAPDOC_WRITE_DOC_PDFS=1 npm run test:product-docs` rewrites the PDFs.
+
 ## Writing
 
 Markdown shortcuts work as you type (`## ` for a heading, `- ` for a list, `1. `, `[ ] `, `> `, three backticks). Type **/** at the start of a line (or after a space) for the block menu: Text, Heading 1-3, Bulleted, Numbered and Task list, Quote, Code block, Table, Divider, Image. Keep typing to filter (`/tab`, `/todo`, `/hr`), arrows to move, Enter or Tab to insert, Esc to close. The **On this page** outline on the right lists the document's headings; click one to jump there, and the section you are reading is highlighted as you scroll (hidden on windows narrower than 1024 px).
@@ -35,7 +48,7 @@ Pick a version to see what restoring it would change: a line diff of the text an
 
 The image editor's tools, with their keys: **V** select, **R** rectangle, **O** ellipse, **A** arrow, **T** text, **B** blur, **N** step number (click; numbers count up 1, 2, 3 from the highest step on the image), **S** spotlight (drag a box; the rest of the image is dimmed), **C** crop. Hold Shift while drawing to keep the tool. Three style presets in the inspector (**Classic**, **Highlight**, **Subtle**) set the colour, stroke width and text size for new shapes, and restyle the selected shape.
 
-**Suggest redactions** in the editor's top bar reads the image's text and proposes blur boxes over email addresses, IBANs, card numbers (Luhn-checked), tax IDs and key-like strings (`*_secret_*`, `sk-...`, `AKIA...`, `ghp_...`, JWTs, long random tokens). Each suggestion shows as a dashed box on the image and a row in the inspector: **Blur** it, **Dismiss** it, or **Blur all** (one undo step). Nothing is drawn until you accept, and accepted boxes are ordinary blur items you can move, resize or delete.
+**Suggest redactions** in the editor's top bar reads the image's text and proposes boxes over email addresses, IBANs, card numbers (Luhn-checked), tax IDs, phone numbers and key-like strings (`*_secret_*`, `sk-...`, `AKIA...`, `ghp_...`, JWTs, bearer tokens, credentialed URLs, long random tokens). Each suggestion shows as a dashed box on the image and a row in the inspector: **Mask** it, **Dismiss** it, tick several and **Mask selected**, or **Mask all** (one undo step). Nothing is drawn until you accept; accepted boxes are opaque mask items (flat `#263638`) you can move, resize or delete, and they are flattened into the exported image.
 
 Text recognition is local: tesseract.js runs in a worker thread inside the snapdoc server with its English data from `node_modules`, so no image or text leaves your machine and nothing is downloaded at run time. The first scan starts the worker (about 0.5 s); a 2560x1440 screenshot takes about 2.5 s; asking again for the same image is instant (cached by its sha256). The recognised text never leaves the server either: the browser only receives the kind and box of each suggestion. On sample 03 it finds the IBAN, the PAN and the ERP webhook key (plus the owner's email and the Stripe customer ID).
 
@@ -91,7 +104,7 @@ The ordinary `npm install && npm start` path is unchanged. `npm run verify` forc
 | `npm run test:compositor` | golden pixels per annotation tool, crop/reset, transparency, redaction fails closed, and Konva-vs-`compose()` parity (0 differing pixels; needs `npx playwright install chromium` once) |
 | `npm run test:server` | save protocol (revisions, conflicts, no-op saves), seed, uploads, edit layers, path safety, version history (dedupe, diff, restore and undo, rollback on a failed write) |
 | `npm run test:history` | in a browser: edit text and blur an image, change both, restore the earlier version (both come back), Undo (later state back), reload; needs `npm run build` first |
-| `npm run test:redact` | in a browser with real OCR: Suggest redactions on sample 03 covers the IBAN, PAN and ERP key, Blur all saves them as one undo step; N and S place auto-numbered steps and a spotlight; needs `npm run build` first |
+| `npm run test:redact` | in a browser with real OCR: Suggest redactions on sample 03 covers the IBAN, PAN and ERP key, Mask all saves them as one undo step; N and S place auto-numbered steps and a spotlight; needs `npm run build` first |
 | `npm run test:demo` | in a browser: the 2-minute demo script end to end on sample 03 (headings and a list as you type, a table from the slash menu, the outline, a pasted screenshot, Suggest redactions with real OCR, steps, arrow, crop, undo/redo, reload, reset crop, move a callout, export while typing, PDF bookmarks and footers, history restore and Undo); needs `npm run build` first |
 | `npm run test:extend` | a scratch copy of the annotate package gains a tool from one file plus one index line, and registry, hotkey, toolbar order, presets and `compose()` all pick it up |
 | `npm test` | all workspaces |

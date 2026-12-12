@@ -16,6 +16,6 @@ export default defineConfig({
   test: {
     ...E2E_TEST,
     include: ['test/e2e/*.e2e-suite.ts'],
-    exclude: ['test/e2e/history.e2e-suite.ts', 'test/e2e/redact.e2e-suite.ts', 'test/e2e/demo.e2e-suite.ts', 'test/e2e/flow-editor.e2e-suite.ts', 'test/e2e/motion.e2e-suite.ts', 'test/e2e/refresh.e2e-suite.ts', 'test/e2e/privacy.e2e-suite.ts', '**/node_modules/**'],
+    exclude: ['test/e2e/history.e2e-suite.ts', 'test/e2e/redact.e2e-suite.ts', 'test/e2e/demo.e2e-suite.ts', 'test/e2e/flow-editor.e2e-suite.ts', 'test/e2e/motion.e2e-suite.ts', 'test/e2e/refresh.e2e-suite.ts', 'test/e2e/privacy.e2e-suite.ts', 'test/e2e/product-shots.e2e-suite.ts', 'test/e2e/product-docs.e2e-suite.ts', '**/node_modules/**'],
   },
 });

@@ -28,16 +28,18 @@ export interface TestEnv {
 }
 
 export async function makeEnv(
-  opts: { webDist?: string; renderer?: Renderer; queue?: ExportQueueOptions } = {},
+  opts: { webDist?: string; renderer?: Renderer; queue?: ExportQueueOptions; extraSeedDirs?: string[] } = {},
 ): Promise<TestEnv> {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'snapdoc-test-'));
   const env: TestEnv = {
-    app: buildApp({ dataDir, seedDir: SEED_DIR, webDist: opts.webDist, renderer: opts.renderer, queue: opts.queue }),
+    app: buildApp({
+      dataDir, seedDir: SEED_DIR, extraSeedDirs: opts.extraSeedDirs, webDist: opts.webDist, renderer: opts.renderer, queue: opts.queue,
+    }),
     dataDir,
     reboot: async () => {
       await env.app.close();
       env.app = buildApp({
-        dataDir, seedDir: SEED_DIR, webDist: opts.webDist, renderer: opts.renderer, queue: opts.queue,
+        dataDir, seedDir: SEED_DIR, extraSeedDirs: opts.extraSeedDirs, webDist: opts.webDist, renderer: opts.renderer, queue: opts.queue,
       });
       await env.app.ready();
       return env.app;

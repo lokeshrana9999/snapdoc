@@ -120,6 +120,11 @@ export interface DocFiles {
   listFolders(): string[];
   /** Clear interrupted copies and atomically install missing seed document folders. */
   seedFrom(seedDir: string): void;
+  /**
+   * Edit layers shipped with a seeded document: `<doc>/edits/<image name>.json`, sorted by image
+   * name. Imported once, when the document is first loaded; afterwards the database owns them.
+   */
+  readLayerSeeds(docId: string): { name: string; json: string }[];
 }
 
 export interface OriginalImage {
