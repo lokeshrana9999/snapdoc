@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { markdownToPM, pmToMarkdown, type PMDoc } from '@snapdoc/markdown';
-import type { DocId, ImageName } from '@snapdoc/contracts';
+import type { AiFeature, DocId, ImageName } from '@snapdoc/contracts';
 import { useAiStatus } from '../ai';
 import { useToast } from '../shell/Toast';
 import type { DocSync } from '../sync';
@@ -16,8 +16,7 @@ import { addFlowPlaceholder } from './flow/insert';
 import { ACCEPTED_IMAGE_TYPES, imageFilesOf, skippedFilesMessage, uploadAndInsert } from './imageInsert';
 import { safeOpenHref } from './link';
 import { Outline } from './outline/Outline';
-import type { SlashContext } from './slash/commands';
-import { SlashCommands } from './slash/extension';
+import { SlashCommands, type SlashOptions } from './slash/extension';
 import { SlashMenu } from './slash/SlashMenu';
 import type { PendingEdits } from './useDocSession';
 import { Toolbar } from './Toolbar';
@@ -58,7 +57,11 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
   insertRef.current = insertImages;
 
   // The slash menu's Image row: a one-off file input, so no element has to live in the page.
-  const slashCtx = useMemo<SlashContext>(() => ({
+  // AI rows read the live AI status and run through the review controller (set below, each render).
+  const aiRunRef = useRef<((feature: AiFeature) => void) | null>(null);
+  const slashCtx = useMemo<SlashOptions>(() => ({
+    aiAvailable: () => aiRunRef.current !== null,
+    runAi: (feature) => aiRunRef.current?.(feature),
     pickImage: () => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -147,6 +150,7 @@ export function Editor({ docId, sync, markdown, setPending, onEditImage, readOnl
   const { status: aiStatus } = useAiStatus();
   const review = useAiReview(editor);
   const aiToolbar = useMemo(() => (aiStatus?.available ? { onRun: review.start } : null), [aiStatus?.available, review.start]);
+  aiRunRef.current = aiToolbar?.onRun ?? null;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Esc cancels a running request or discards a staged suggestion (or closes its message). Capture

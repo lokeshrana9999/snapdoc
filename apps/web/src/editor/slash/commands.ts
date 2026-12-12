@@ -3,7 +3,9 @@
  * the block the `/query` sits in (the `/query` text itself is removed first).
  */
 import type { ChainedCommands, Editor } from '@tiptap/core';
-import type { EditorState } from '@tiptap/pm/state';
+import { TextSelection, type EditorState } from '@tiptap/pm/state';
+import type { AiFeature } from '@snapdoc/contracts';
+import { ineligibleReason } from '../ai/selection';
 import type { IconName } from '../../shell/Icon';
 
 export interface SlashContext {
@@ -11,6 +13,8 @@ export interface SlashContext {
   pickImage(): void;
   /** Opens the process-map chooser for the (now empty) line at `pos`. */
   openFlow(pos: number): void;
+  /** Runs an inline AI action on the current selection (the toolbar AI menu's path). Absent: AI is off. */
+  runAi?(feature: AiFeature): void;
 }
 
 /** Where a menu is open: the state and the `/query` run `[from, to)` it would remove. */
@@ -18,6 +22,8 @@ export interface SlashSite {
   state: EditorState;
   from: number;
   to: number;
+  /** True when inline AI is available (a provider is ready); AI rows are offered only then. */
+  ai?: boolean;
 }
 
 export interface SlashCommand {
@@ -44,6 +50,52 @@ export function isEmptyRootParagraphAfterRemoval({ state, from, to }: SlashSite)
   return $from.depth === 1 && $from.parent.type.name === 'paragraph' && from === $from.start() && to === $from.end();
 }
 
+/**
+ * Select the whole text of the block the caret is in (the `/query` already removed). The space
+ * typed before the `/` to open the menu after a word is removed with it, so the block keeps the
+ * text it had and the selection covers the complete paragraph (Turn into steps needs that).
+ */
+function selectBlockText(tr: import('@tiptap/pm/state').Transaction): void {
+  let at = tr.selection.from;
+  const $at = tr.doc.resolve(at);
+  if (at === $at.end() && at > $at.start() && /\s/.test(tr.doc.textBetween(at - 1, at, undefined, '￼'))) {
+    tr.delete(at - 1, at);
+    at -= 1;
+  }
+  const $block = tr.doc.resolve(at);
+  tr.setSelection(TextSelection.create(tr.doc, $block.start(), $block.end()));
+}
+
+/**
+ * The state an AI row would act on: the `/query` removed and the rest of its block selected.
+ * The row is offered only when the AI menu would enable that action on that selection.
+ */
+export function aiTargetState({ state, from, to }: SlashSite): EditorState {
+  const tr = state.tr.delete(from, to);
+  tr.setSelection(TextSelection.create(tr.doc, from));
+  selectBlockText(tr);
+  return state.apply(tr);
+}
+
+const AI_ROWS: ReadonlyArray<{ feature: AiFeature; label: string; hint: string }> = [
+  { feature: 'rewrite', label: 'Rewrite', hint: 'AI: this paragraph' },
+  { feature: 'shorten', label: 'Shorten', hint: 'AI: this paragraph' },
+  { feature: 'fix_grammar', label: 'Fix grammar', hint: 'AI: this paragraph' },
+  { feature: 'steps', label: 'Turn into steps', hint: 'AI: this paragraph' },
+];
+
+/** `/ai` rows: same actions, same eligibility and the same review card as the toolbar AI menu (Ctrl+J). */
+export const aiSlashCommands: SlashCommand[] = AI_ROWS.map(({ feature, label, hint }) => ({
+  id: `ai-${feature}`,
+  label,
+  hint,
+  glyph: 'ai',
+  keywords: ['ai', 'ask', 'claude', 'rewrite'],
+  available: (site) => site.ai === true && site.from < site.to && ineligibleReason(aiTargetState(site), feature) === null,
+  apply: (c) => c.command(({ tr }) => (selectBlockText(tr), true)),
+  after: (ctx) => ctx.runAi?.(feature),
+}));
+
 export const slashCommands: SlashCommand[] = [
   { id: 'text', label: 'Text', hint: 'Plain paragraph', glyph: 'text', keywords: ['paragraph', 'plain', 'p'], apply: (c) => c.setParagraph() },
   { id: 'h1', label: 'Heading 1', hint: 'Big section title', glyph: 'text', keywords: ['title', 'h1', '#'], apply: (c) => c.setHeading({ level: 1 }) },
@@ -67,6 +119,7 @@ export const slashCommands: SlashCommand[] = [
     apply: (c) => c,
     after: (ctx, pos) => ctx.openFlow(pos),
   },
+  ...aiSlashCommands,
 ];
 
 /**
@@ -74,8 +127,7 @@ export const slashCommands: SlashCommand[] = [
  * that prefix, then anywhere in the label. Case-insensitive; an empty query lists everything.
  * With a `site`, rows that are not available there are left out.
  */
-export function filterCommands(query: string, commands: SlashCommand[] = slashCommands, site?: SlashSite): SlashCommand[] {
-  if (site) commands = commands.filter((c) => !c.available || c.available(site));
+export function filterCommands(query: string, commands: SlashCommand[] = slashCommands, site?: SlashSite): SlashCommand[] {  if (site) commands = commands.filter((c) => !c.available || c.available(site));
   const q = query.trim().toLowerCase();
   if (!q) return commands;
   const rank = (c: SlashCommand): number => {
