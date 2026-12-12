@@ -1,0 +1,10 @@
+# Rules for every phase 7.5 session (read first)
+
+- **Work:** implement exactly your GitHub issue (`gh issue view <N>`). Design refs: `plans/astra/design-system.md`, `plans/astra/phase75-plan.md` and the prototypes in `prototypes/final-r3/`, which open in a browser. Keep hexagonal architecture: ports in the core, adapters behind them, routes that only translate HTTP. Read `docs/DECISIONS.md` and `docs/ARCHITECTURE-REVIEW.md` before designing.
+- **Progress:** append one line per finished step, with its commit, to `plans/phase75/progress-<phase>.md`.
+- **Tests:** write tests for each piece and add the issue's verify suites to `scripts/verify.ts`. Verify never calls a real AI agent (`AI_ADAPTER=fake` or `none`).
+- **Gate:** typecheck, `npm test` and `npm run verify` all pass. Record each run's exact command, exit code, tests run and failed, log path, and `git rev-parse HEAD`. Never end your turn while a background job (verify, tests) is still running; check its status or log instead.
+- **PR:** open a PR to main that closes your issue, with those run records in its body. The user has approved merges: once the gate is green and the PR is MERGEABLE, merge it yourself (`gh pr merge <n> --merge`). Then append `MERGED: PR #N <merge sha>` to your progress file and end your turn with a short report: what landed, test counts, anything deferred.
+- **If truly blocked:** append `BLOCKED: <reason>` to the progress file and end your turn.
+- **Permissions:** you run in bypassPermissions with the user's full permission, so never stop to ask for approval. Don't take destructive actions: deleting user data or branches, force-pushing, rewriting history, or dropping real tables. Append each one you would have taken, with the command and the reason, to `plans/deferred-destructive.md`, then carry on. Never use codex-org or the Codex org account. Claude subagents are fine.
+- **Deadline:** the submission is due Mon 2026-12-14 15:00 IST. If the issue is too big for one sitting, apply the issue's or the plan's cut order instead of stalling, and list what you cut in the PR.
