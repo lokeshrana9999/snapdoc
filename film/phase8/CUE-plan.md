@@ -105,8 +105,8 @@ Each row starts at a spoken word in film seconds. Source seconds are marks withi
 | Here's what's changed. | 77.697 · Here's | Highlight the changed lines in version history. | export / diff 21.739s |
 | I can go back a version | 79.307 · back | Show the restored version and its Undo control. | export / restored 24.816s |
 | and even undo that. | 81.027 · undo | Return to the previous state. | export / undo 26.398s |
-| All 22 proof suites passed on this run, | 82.117 · All | Reserve the full frame for the isolated run’s 22/22 table. Block until captured. | proof-clean |
-| including 20 exports at once. | 85.230 · 20 | Highlight the passing load row beside the 20-export test definition. | proof-clean + apps/server/test/proof/load.proof-suite.ts:21,40 |
+| All 22 proof suites passed on this run, | 82.117 · All | Show all 22 passing suites from the isolated run. | proof-clean / table 0.000s |
+| including 20 exports at once. | 85.230 · 20 | Highlight the passing load row beside the 20-export test definition. | proof-clean / load 4.000s + apps/server/test/proof/load.proof-suite.ts:21,40 |
 
 ## Close
 
@@ -120,12 +120,6 @@ Each row starts at a spoken word in film seconds. Source seconds are marks withi
 
 Subtitles follow the read, including “Honestly” and “I would hate to send.” Recognition errors are corrected. No confirmed change in meaning. Flash above the subtitles in order — Lokesh, Recorded replies, SSO, /ai, Ctrl+Z, /flow, OCR, IBAN, 20 concurrent exports, AiPort. Keep the export count conditional on the clean proof take.
 
-## Evidence needed before build
+## Evidence captured
 
-The saved Markdown view comes directly from takes/maps/map.md. Show the actual source, including the fence and Contact support. No local path or editor sidebar.
-
-“All 22 proof suites passed on this run, including 20 exports at once” (m-w266–m-w278) is unsupported by the current table. It records 21/22 and the load retry passed separately. The test defines 20 concurrent exports. The orchestrator must run verify alone, then the capture pass must record proof-clean and replace both placeholder cues with measured marks. Never combine the old table and retry into one passing run.
-
-## Owner decision
-
-Approve the cue plan before build. If the isolated run passes all 22, no wording decision remains. If it falls short, choose between dropping the proof sentence and recording the actual result.
+The isolated run passed 22/22 suites and 27/27 brief lines. See proof-clean/verify-table.md, load.log and load-summary.json. The two measured marks come from proof.py.

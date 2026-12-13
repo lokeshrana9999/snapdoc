@@ -1,0 +1,6 @@
+46 subtitles match text and timing
+10 flashes match text and timing
+Map, interface, shared port diagram, repository and start command match sources
+Clean proof view 0 source strings 74 max channel MAE 2.088
+Clean proof view 1 source strings 10 max channel MAE 2.05
+53 exact cue times, 48 captured backgrounds match

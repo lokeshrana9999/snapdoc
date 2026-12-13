@@ -119,15 +119,15 @@
       "at": "m-w266",
       "time": 82.117,
       "element": "proof-clean-table-266",
-      "show": "Reserve the full frame for the isolated run’s 22/22 table. Block until captured.",
-      "source": "proof-clean"
+      "show": "Show all passing suites from the isolated verify table.",
+      "source": "proof-clean/take.mp4 @ 0.000s (table)"
     },
     {
       "at": "m-w275",
       "time": 85.23,
       "element": "load-exports-275",
       "show": "Highlight the passing load row beside the 20-export test definition.",
-      "source": "proof-clean + apps/server/test/proof/load.proof-suite.ts:21,40"
+      "source": "proof-clean/take.mp4 @ 4.000s (load)"
     }
   ],
   "flashes": [
@@ -138,6 +138,6 @@
   ],
   "dropped": [],
   "notes": [
-    "Block m-w266 through m-w278 until proof-clean documents 22/22 on one isolated run."
+    "Clean run captured from proof-clean. See marks.json."
   ]
 }

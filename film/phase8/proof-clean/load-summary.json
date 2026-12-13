@@ -1,0 +1,56 @@
+{
+  "exports": {
+    "requested": 20,
+    "done": 20,
+    "failed": 0
+  },
+  "wallTimeS": 12.5,
+  "renderMs": {
+    "p50": 1648,
+    "p95": 2018
+  },
+  "saves": {
+    "count": 61,
+    "p50Ms": 28.1,
+    "p95Ms": 52.7,
+    "maxMs": 100.5
+  },
+  "eventLoopLagMs": {
+    "idleBaselineP99": 11.3,
+    "run": {
+      "p50": 10.49,
+      "p99": 42.43,
+      "max": 146.41
+    },
+    "runP99OverIdle": 31.13,
+    "worstWindowP99": 146.41,
+    "max": 146.41,
+    "windowsOverBudget": 3,
+    "windows": 46,
+    "worstSamples": [
+      "t=7.3s p99=146.41 max=146.41 running=3 queued=7",
+      "t=11.9s p99=103.35 max=103.35 running=1 queued=0",
+      "t=6.7s p99=66.45 max=66.45 running=3 queued=7",
+      "t=7.6s p99=49.05 max=49.05 running=3 queued=5",
+      "t=4.1s p99=47.22 max=47.22 running=3 queued=11"
+    ]
+  },
+  "concurrency": {
+    "cap": 3,
+    "peakRunning": 3,
+    "peakQueued": 17
+  },
+  "peakRssMb": 502,
+  "browser": {
+    "pids": [
+      41708
+    ],
+    "launches": 1
+  },
+  "serverPid": 44024,
+  "pdfShaByDoc": {
+    "01-sso-onboarding-guide": "f418b8fac10acb204ef743deac3da2404a8d39fc52b0bf8fcf09d8b624b4cb99",
+    "02-webhook-delivery-runbook": "ce0f71a135860727f725b0a3ec783e698209ed9001bf63c89f3f7ace9b794c99",
+    "03-checkout-visual-audit": "cd18e799dd7cb45ef1df004f70f28334676523b6b0104231e6fedeec108671c6"
+  }
+}
