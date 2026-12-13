@@ -1,136 +1,197 @@
 # snapdoc
 
-A markdown and screenshot editor with PDF export: write documents in a single-surface markdown editor, annotate and redact screenshots non-destructively, and export crisp, deterministic PDFs.
+![Snapdoc finished guide](docs/product/10-how-snapdoc-works/images/finished-guide.png)
 
-Status: the editor includes version history, smart redaction, process maps and optional AI for writing, summaries and selection edits.
+A local-first Markdown and screenshot editor with optional AI writing, process maps, local OCR redaction, version history, and deterministic PDF export.
+
+**2-minute demo video:** [CP3]  
+**Submission links:** [docs/SUBMISSION.md](docs/SUBMISSION.md) · **1-page architectural note:** [docs/NOTE.md](docs/NOTE.md)
 
 ## Start
 
-Requires Node 24 (npm 11).
+Requires **Node 24** and **npm 11**.
 
+PowerShell:
+
+```powershell
+npm install; npm start
 ```
-npm install
-npm start
+
+POSIX shell (macOS / Linux):
+
+```bash
+npm install && npm start
 ```
 
-Open http://127.0.0.1:3000. On first boot the three sample documents in `assignment/samples/` are copied into `data/` (gitignored); everything you write is stored there: markdown files on disk, edit layers and versions in SQLite (`data/app.db`). Delete `data/` to start over.
+Open `http://127.0.0.1:3000`. If Playwright's Chromium binary is not installed yet on your machine, install it once so PDF exports and browser tests work:
 
-Development with hot reload: `npm run dev` (Vite on http://localhost:5173, API on 3000).
-
-## Docs (written in snapdoc)
-
-snapdoc documents itself. Four docs ship as snapdoc documents in `docs/product/` and appear in the app's document list on first start, next to the samples. Open them in the app, or read the exported PDFs:
-
-| Doc | In the app | PDF |
-| --- | --- | --- |
-| How snapdoc works (product tour, annotated screenshots) | `docs/product/10-how-snapdoc-works` | [docs/pdf/10-how-snapdoc-works.pdf](docs/pdf/10-how-snapdoc-works.pdf) |
-| Architecture (ports and adapters, packages, request flows) | `docs/product/11-architecture` | [docs/pdf/11-architecture.pdf](docs/pdf/11-architecture.pdf) |
-| Major technical decisions | `docs/product/12-technical-decisions` | [docs/pdf/12-technical-decisions.pdf](docs/pdf/12-technical-decisions.pdf) |
-| Code overview (folder map, a port and an adapter, adding a tool or a verify suite) | `docs/product/13-code-overview` | [docs/pdf/13-code-overview.pdf](docs/pdf/13-code-overview.pdf) |
-
-`npm run test:product-docs` checks that they round-trip, open and export cleanly. `SNAPDOC_WRITE_DOC_PDFS=1 npm run test:product-docs` rewrites the PDFs.
-
-## Writing
-
-Markdown shortcuts work as you type (`## ` for a heading, `- ` for a list, `1. `, `[ ] `, `> `, three backticks). Type **/** at the start of a line (or after a space) for the block menu: Text, Heading 1-3, Bulleted, Numbered and Task list, Quote, Code block, Table, Divider, Image. Keep typing to filter (`/tab`, `/todo`, `/hr`), arrows to move, Enter or Tab to insert, Esc to close. The **On this page** outline on the right lists the document's headings; click one to jump there, and the section you are reading is highlighted as you scroll (hidden on windows narrower than 1024 px).
-
-Exported PDFs carry a bookmark per heading (nested by level, titled with the heading's exact text) and a "Page X of Y" footer on every page.
-
-The colours and radii follow trupeer.ai (read from the live site's computed styles; see the comment at the top of `apps/web/src/index.css`): warm near-black ink, cream surfaces, the sage primary button.
-
-## Version history
-
-**History** in the top bar opens one timeline for text edits, image edits and exports. Versions are taken automatically after 60 s without changes (`VERSION_IDLE_MS` to change it) and when you close the image editor after a change, when you press **Save version**, on every PDF export and restore, and when a document is first opened or edited on disk. Identical states are never stored twice: each version is a content address of the text plus every image's original and edit layer, the same manifest the PDF export uses.
-
-Pick a version to see what restoring it would change: a line diff of the text and, per image, which annotations come back or go. **Preview** shows the version read-only with its images composited from that version's own edits. **Restore this version** brings back text and image edits in one transaction; your state before it is saved as a version first, so the **Undo** in the banner returns to it.
-
-## Screenshot tools and smart redaction
-
-The image editor's tools, with their keys: **V** select, **R** rectangle, **O** ellipse, **A** arrow, **T** text, **B** blur, **N** step number (click; numbers count up 1, 2, 3 from the highest step on the image), **S** spotlight (drag a box; the rest of the image is dimmed), **C** crop. Hold Shift while drawing to keep the tool. Three style presets in the inspector (**Classic**, **Highlight**, **Subtle**) set the colour, stroke width and text size for new shapes, and restyle the selected shape.
-
-**Suggest redactions** in the editor's top bar reads the image's text and proposes boxes over email addresses, IBANs, card numbers (Luhn-checked), tax IDs, phone numbers and key-like strings (`*_secret_*`, `sk-...`, `AKIA...`, `ghp_...`, JWTs, bearer tokens, credentialed URLs, long random tokens). Each suggestion shows as a dashed box on the image and a row in the inspector: **Mask** it, **Dismiss** it, tick several and **Mask selected**, or **Mask all** (one undo step). Nothing is drawn until you accept; accepted boxes are opaque mask items (flat `#263638`) you can move, resize or delete, and they are flattened into the exported image.
-
-Text recognition is local: tesseract.js runs in a worker thread inside the snapdoc server with its English data from `node_modules`, so no image or text leaves your machine and nothing is downloaded at run time. The first scan starts the worker (about 0.5 s); a 2560x1440 screenshot takes about 2.5 s; asking again for the same image is instant (cached by its sha256). The recognised text never leaves the server either: the browser only receives the kind and box of each suggestion. On sample 03 it finds the IBAN, the PAN and the ERP webhook key (plus the owner's email and the Stripe customer ID).
-
-| Variable | Meaning |
-| --- | --- |
-| `OCR_ADAPTER` | `tesseract` (default), `fake` (canned words for sample 03, no OCR engine) or `none` (Suggest redactions answers "turned off") |
-
-Adding an annotation tool is one file in `packages/annotate/src/tools/` and one `export { tool, type ToolItem } from './tool';` line in its `index.ts`: the toolbar, hotkey, inspector presets, editor and PDF compositor all read the registry (`npm run test:extend` proves it on a scratch copy).
-
-## Writing with AI (optional)
-
-Put the caret in plain text within a top-level paragraph and open **AI** in the toolbar, press Ctrl+J (Cmd+J on Mac), or confirm **Write with AI** from `/ai`. On an empty line, try **Draft a sign-in check**. **Write here** drafts paragraphs, headings or lists in an empty paragraph, and inserts a short plain phrase at the caret in a nonempty paragraph. To request a full summary, start on an empty paragraph in a document with existing prose, explicitly choose **Summarise document**, and optionally add a direction. If the document exceeds the summary budget, select a shorter passage and use **Shorten**.
-
-Select text before opening **AI** to access **Rewrite**, **Shorten**, **Fix grammar** and **Turn into steps**. The first three work within one eligible paragraph or heading, including mixed formatting, inline code and links. The editor keeps link destinations local and restores marks from the selection. Turn into steps takes one whole plain top-level paragraph and proposes a numbered list.
-
-The card shows a provisional stream, then a checked insertion or an Original and Suggestion pair. **Stop** aborts and clears the partial reply while keeping the request for **Retry**. **Discard** or Esc closes the card. **Edit prompt** lets you change a writing request and submit it again. An edit to the document makes any open draft stale. Retry or edit the submitted instruction against fresh context. **Accept** applies the proposal in one undo step, and only accepted output enters the document, autosave and export.
-
-Install the Claude CLI and run `claude auth login` once. Snapdoc uses your signed-in CLI to send text to Claude for inference and stores no API keys. The status chip shows readiness and setup help. Each request sends the following:
-
-| Action | Payload |
-| --- | --- |
-| Write here | Your instruction, title, preceding section heading, text on either side of the caret and nearby prose within the section, all within writing limits. |
-| Summarise document | Your optional direction and the full eligible title, outline and prose, within summary limits. |
-| Selection actions | The chosen action and selected text. |
-| Process-map Generate and Change map | Your instruction, plus the current graph when changing a map. **From steps** uses numbered headings locally. |
-
-**View text** shows the writing or summary context before submission. These projections exclude images, OCR, annotations, maps, code, tables and link destinations.
-
-| Variable | Meaning |
-| --- | --- |
-| `AI_ADAPTER` | `claude` (default outside tests: the local Claude CLI), `fake` (recorded demo, below) or `none` (hides every AI control) |
-| `AI_MODEL` | Model alias passed to the CLI (default `haiku`) |
-| `AI_MAX_CONCURRENT` | Runs at once, 1 to 4 (default 2); more wait briefly, then answer "busy" |
-| `CLAUDE_BIN` | Path to the `claude` executable if it is not on your `PATH` |
-
-### 30-second demo (no Claude, no network)
-
-Demo mode replays recorded writing prompts, a summary and selection actions on the example paragraph. The **AI demo** chip offers copy controls for those inputs. PowerShell:
-
+```bash
+npx playwright install chromium
 ```
+
+On first boot, snapdoc seeds the three assignment samples (`assignment/samples/`) and four self-documented product guides (`docs/product/`) into `data/` (gitignored). Documents live as plain Markdown files under `data/docs/`, with edit layers, version manifests, and export jobs in SQLite (`data/app.db`). Delete `data/` to start fresh.
+
+Development with hot reload (`http://localhost:5173` for Vite, `http://127.0.0.1:3000` for Fastify):
+
+```bash
+npm run dev
+```
+
+**Why there is no hosted demo:** snapdoc runs local-first with zero stored API keys (AI uses your own signed-in local Claude CLI), local `tesseract.js` OCR so raw screenshots never leave your machine, and plain files on disk.
+
+## Local AI setup (humans and coding agents)
+
+Full setup, environment variables, route guards, and test recipes live in [AGENTS.md](AGENTS.md) ([CLAUDE.md](CLAUDE.md) points there too).
+
+### 1. 30-second recorded demo (`AI_ADAPTER=fake`, no Claude CLI, no network)
+
+PowerShell:
+
+```powershell
 $env:AI_ADAPTER = 'fake'
 npm start
 ```
 
 POSIX shell:
 
-```
+```bash
 AI_ADAPTER=fake npm start
 ```
 
-Then, in a document at http://127.0.0.1:3000:
+Check server and AI status in a second terminal:
 
-1. Click **AI demo** and press **Copy writing prompt**. Start on an empty paragraph, confirm `/ai`, paste **Draft a sign-in check** and press **Generate**.
-2. Review **Verify access** and its two numbered steps. Press **Accept**, then Ctrl+Z to undo the insertion.
-3. To try the summary, create `docs/writing-demo/document.md` under your chosen data directory with just `Open Settings. Select Sign in.` as its contents. Open that document, press Home then Enter at the start of its paragraph, and move up to the new empty line. Open **AI**, choose **Summarise document**, leave the direction blank and generate. The recorded reply is **Users sign in from Settings.**
-4. For a selection edit, use **Copy example paragraph** in the demo chip, paste it, select the whole paragraph and choose **AI** then **Turn into steps**. Accept the five-step preview, then undo to restore the paragraph.
+PowerShell:
 
-`npm run verify` forces `AI_ADAPTER=none`. The writing, selection, flow and performance browser tests inject a fake adapter where they exercise AI.
+```powershell
+Invoke-RestMethod http://127.0.0.1:3000/api/ai/status
+Invoke-RestMethod http://127.0.0.1:3000/api/health
+```
 
-## Tests
+POSIX shell:
 
-| Command | What it proves |
-| --- | --- |
-| `npm run test:roundtrip` | markdown -> editor -> markdown is byte-identical for the 3 samples and 44 fixtures, and a fixed point for everything else |
-| `npm run test:compositor` | golden pixels per annotation tool, crop/reset, transparency, redaction fails closed, and Konva-vs-`compose()` parity (0 differing pixels; needs `npx playwright install chromium` once) |
-| `npm run test:server` | save protocol (revisions, conflicts, no-op saves), seed, uploads, edit layers, path safety, version history (dedupe, diff, restore and undo, rollback on a failed write) |
-| `npm run test:history` | in a browser: edit text and blur an image, change both, restore the earlier version (both come back), Undo (later state back), reload; needs `npm run build` first |
-| `npm run test:redact` | in a browser with real OCR: Suggest redactions on sample 03 covers the IBAN, PAN and ERP key, Mask all saves them as one undo step; N and S place auto-numbered steps and a spotlight; needs `npm run build` first |
-| `npm run test:demo` | in a browser: the 2-minute demo script end to end on sample 03 (headings and a list as you type, a table from the slash menu, the outline, a pasted screenshot, Suggest redactions with real OCR, steps, arrow, crop, undo/redo, reload, reset crop, move a callout, export while typing, PDF bookmarks and footers, history restore and Undo); needs `npm run build` first |
-| `npm run test:extend` | a scratch copy of the annotate package gains a tool from one file plus one index line, and registry, hotkey, toolbar order, presets and `compose()` all pick it up |
-| `npm test` | all workspaces |
+```bash
+curl -s http://127.0.0.1:3000/api/ai/status
+curl -s http://127.0.0.1:3000/api/health
+```
 
-## Repo map
+In the editor at `http://127.0.0.1:3000`:
 
-| Path | What |
-| --- | --- |
-| `apps/web` | React SPA: `editor/` (Tiptap surface), `annotate/` (screenshot editor), `sync/` (crash-safe save loop), `history/` (version drawer), `shell/` |
-| `apps/server` | Fastify + SQLite + files on disk |
-| `packages/contracts` | zod API types shared by web and server |
-| `packages/markdown` | own mdast <-> ProseMirror codec and block registry (one file per block) |
-| `packages/annotate` | edit-layer schema, tool registry (one file per tool), pure `compose()` |
-| `spikes/` | throwaway phase-0 spikes; results in `docs/DECISIONS.md` |
-| `docs/DECISIONS.md` | spike results and the decisions they locked |
-| `plans/` | full plan, phases, phase 0-2 breakdown and progress log |
-| `assignment/` | the brief and the sample documents (kept byte-identical) |
+1. **Write at the cursor:** click the top-bar **AI demo** chip and press **Copy writing prompt**. On an empty paragraph, open `/ai` (or press `Ctrl+J`), paste `Draft a sign-in check`, and press **Generate**. Review the card, press **Accept**, and press `Ctrl+Z` to undo in one step.
+2. **Transform a selection:** click **Copy example paragraph** in the **AI demo** chip, paste it, select the whole paragraph, open **AI**, and choose **Turn into steps** (or **Rewrite**, **Shorten**, **Fix grammar**). Press **Accept**, then `Ctrl+Z`.
+3. **Generate a process map:** on an empty line, type `/flow`, pick **Generate with AI**, enter any instruction (or use `retry` / `support` to change an existing map), review the preview, and press **Accept**.
+4. **Summarise a document:** create a guide with only `Open Settings. Select Sign in.`, add an empty line above it, open **AI**, choose **Summarise document** with a blank direction, and generate (recorded reply: `Open Settings and select Sign in.`).
+
+### 2. Live local AI (`AI_ADAPTER=claude`, default outside tests)
+
+Install the Claude CLI and sign in once (snapdoc never asks for or stores API keys):
+
+```bash
+npm install -g @anthropic-ai/claude-code
+claude auth login
+npm start
+```
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AI_ADAPTER` | `claude` (`none` in tests) | `claude` (local CLI), `fake` (recorded demo), or `none` (hides all AI controls) |
+| `AI_MODEL` | `haiku` | Model alias passed to Claude CLI |
+| `AI_MAX_CONCURRENT` | `2` | Max concurrent AI runs (`1` to `4`) |
+| `CLAUDE_BIN` | Resolved on `PATH` | Explicit absolute path to native `claude` / `claude.exe` (wrappers refused) |
+| `OCR_ADAPTER` | `tesseract` | `tesseract` (local worker), `fake` (sample 03 words), or `none` (disables OCR) |
+
+Disable AI completely with `AI_ADAPTER=none` (PowerShell: `$env:AI_ADAPTER = 'none'; npm start`; POSIX: `AI_ADAPTER=none npm start`). Run browser tests with `npm run test:e2e` and the full proof suite with `npm run verify` (`verify` forces `AI_ADAPTER=none`, while browser AI suites inject `FakeAiAdapter`).
+
+## Prove it
+
+`npm run verify` runs 22 suites covering all 27 brief lines and writes logs to `verify-logs/` plus `verify-logs/verify-table.md`.
+
+### Verification summary (`npm run verify`)
+
+- **Unit & API suite (`npm test`):** 2,600 tests passed across 124 files (`@snapdoc/annotate` 231, `@snapdoc/flow` 509, `@snapdoc/markdown` 408, `@snapdoc/server` 677, `@snapdoc/web` 775).
+- **Load test (`npm run test:load` — 20 concurrent forced exports while saving every 200 ms):**
+  - Exports: **20 of 20 done** (0 failed) in **12.5 s** (concurrency cap 3, peak running 3, peak queued 17)
+  - Render time: **p50 1648 ms**, **p95 2018 ms**
+  - Concurrent saves (61 saves): **p50 28.1 ms**, **p95 52.7 ms**, max 100.5 ms (budget < 100 ms p95)
+  - Server event-loop lag p99: **42.43 ms** raw (**31.13 ms** over 11.3 ms idle baseline; budget < 50 ms over idle; 3 of 46 windows over budget)
+  - Peak RSS: **502 MB**, 1 Chromium launch, 0 leftover processes
+- **Determinism (`npm run test:determinism`):** 10/10 passed — 3 forced exports plus 1 post-restart export of each sample (and edited sample 03) yield identical SHA-256 hashes.
+- **Smart redaction (`npm run test:redact` + `spikes/ocr/RESULT.md`):** 3/3 targets found on sample 03 (`2560x1440`) with local `tesseract.js` in 2.6–2.8 s `recognize()` (+ ~0.5 s worker init), cached by SHA-256 thereafter.
+
+| Suite | Scope | Result | Time |
+| --- | --- | --- | --- |
+| `roundtrip` | Markdown <-> editor byte-identity on 3 samples + 44 fixtures | PASS | 11 s |
+| `flow` | `snapdoc-flow` model, layout, SVG scene, and Markdown block | PASS | 6 s |
+| `compositor` | Image compositor golden pixels and fail-closed redaction | PASS | 6 s |
+| `parity` | Konva stage vs `compose()` 0-pixel parity in Chromium | PASS | 5 s |
+| `extend` | Adding an annotation tool is 1 file + 1 index line | PASS | 3 s |
+| `unit` | 2,600 unit and API tests across all 5 workspaces | PASS | 72 s |
+| `pdf` | PDF structure, sharpness, selectable text, bookmarks, footers on samples | PASS | 48 s |
+| `pagination` | No split screenshots or orphaned headings across pagination torture docs | PASS | 36 s |
+| `flow-pdf` | Process maps print as unclipped vector SVG | PASS | 8 s |
+| `determinism` | Identical PDF bytes across 3 forced runs + post-restart run | PASS | 127 s |
+| `load` | 20 concurrent forced exports while saving every 200 ms | PASS | 27 s |
+| `chaos` | Kill Chromium, kill server, and render timeout recovery | PASS | 31 s |
+| `e2e` | Browser end-to-end: editor, AI writing, AI transforms, annotate, export | PASS | 321 s |
+| `history` | Version history restore of text + blur, then one-click Undo (browser) | PASS | 25 s |
+| `redact` | Suggest redactions 3/3 on sample 03 with real local OCR (browser) | PASS | 19 s |
+| `flow-editor` | Process map editing by hand, from steps, and with AI review (browser) | PASS | 102 s |
+| `motion` | Trace design, reduced motion, keyboard-only, 1440/390 layout, 60 Hz frames | PASS | 133 s |
+| `paper` | Frozen export metadata, "Page X of Y" footer, bookmark destinations | PASS | 25 s |
+| `product-docs` | 4 self-documented guides round-trip, seed, open, and export cleanly | PASS | 35 s |
+| `maintenance` | Screenshot swap keeps annotations; opaque privacy masks flatten | PASS | 90 s |
+| `demo` | Full end-to-end demo script on sample 03 (browser) | PASS | 43 s |
+| `perf` | Render, outline-scan, keystroke/pan frame, and streaming perf budgets | PASS | 66 s |
+
+## Requirement map
+
+| Requirement | Code path | Proving suites |
+| --- | --- | --- |
+| Single-surface Markdown editor (headings, lists, links, quotes, code, tables) | `apps/web/src/editor/`, `packages/markdown/src/` | `roundtrip`, `e2e` |
+| Image insert by upload, drag, or paste; persisted as Markdown on disk | `apps/web/src/editor/`, `apps/server/src/routes/images.ts`, `adapters/fs-doc-files.ts` | `unit`, `e2e` |
+| In-place non-destructive screenshot editor (shapes, text, blur, mask, step, spotlight, crop, undo/redo) | `apps/web/src/annotate/`, `packages/annotate/src/tools/` | `compositor`, `parity`, `e2e`, `maintenance` |
+| Crisp, unsplit, selectable, deterministic PDF exports with bookmarks and footers | `apps/server/src/adapters/playwright-renderer.ts`, `pdf/postprocess.ts`, `packages/markdown/src/print/` | `pdf`, `pagination`, `determinism`, `paper` |
+| Async export queue resilient under 10+ concurrent exports and crashes | `apps/server/src/services/export-queue.ts`, `adapters/worker-renderer.ts`, `routes/events.ts` | `unit`, `load`, `chaos`, `e2e` |
+| Local version history (inspect diff, preview, restore text + images, undo) | `apps/server/src/services/versions.ts`, `manifest.ts`, `apps/web/src/history/` | `unit`, `history` |
+| Local AI writing, summaries, selection transforms, and process maps behind `AiPort` | `apps/server/src/services/ai.ts`, `adapters/ai-claude-cli.ts`, `apps/web/src/editor/ai/`, `packages/flow/` | `unit`, `e2e`, `flow`, `flow-editor`, `flow-pdf`, `perf` |
+| Smart redaction via local OCR returning only `{ kind, box }` + opaque masks | `apps/server/src/adapters/ocr-tesseract.ts`, `services/redact/`, `packages/annotate/src/tools/mask.ts` | `unit`, `redact`, `maintenance` |
+| Extensible 1-file + 1-line tool registry | `packages/annotate/src/define.ts`, `tools/index.ts`, `registry.ts` | `extend`, `parity` |
+| Craft: slash menu, scroll outline, Trace design, self-documentation | `apps/web/src/editor/slash/`, `outline/`, `docs/product/` | `unit`, `demo`, `motion`, `product-docs`, `perf` |
+
+## Architecture and docs
+
+```
++----------------------------------------------+
+| Browser (apps/web: Tiptap, Konva, Flow)      |
++----------------------------------------------+
+                       |
+                       v
++----------------------------------------------+
+| Fastify routes & services (apps/server)      |
++----------------------------------------------+
+       |                |               |
+       v                v               v
++-------------+  +-------------+  +------------+
+| data/docs   |  | Worker +    |  | Local AI & |
+| & SQLite    |  | Chromium    |  | OCR ports  |
++-------------+  +-------------+  +------------+
+```
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — package boundaries, ports/adapters map, storage layout, AI and export request flows
+- [docs/EXTENDING.md](docs/EXTENDING.md) — pairing-round recipes: add an annotation tool, Markdown block, `AiPort` adapter, or verify suite
+- [docs/NOTE.md](docs/NOTE.md) — one-page architectural note (decisions, numbers, limits, next steps, AI agent workflow)
+- [docs/DECISIONS.md](docs/DECISIONS.md) — phase-0 spike results and locked technical decisions
+- [docs/SUBMISSION.md](docs/SUBMISSION.md) — all submission links and deliverables
+- **Self-documented product guides** (editable in `docs/product/`, exported PDFs in `docs/pdf/`):
+  - [How snapdoc works](docs/pdf/10-how-snapdoc-works.pdf) (`docs/product/10-how-snapdoc-works`)
+  - [Architecture](docs/pdf/11-architecture.pdf) (`docs/product/11-architecture`)
+  - [Major technical decisions](docs/pdf/12-technical-decisions.pdf) (`docs/product/12-technical-decisions`)
+  - [Code overview](docs/pdf/13-code-overview.pdf) (`docs/product/13-code-overview`)
+
+## Known limits
+
+- Annotation text on screenshots is rasterized into the composited image in PDF exports (not a selectable PDF text layer).
+- Ultra-tall screenshots (narrower than ~1:3.5 aspect ratio) scale down to fit the 230 mm A4 page cap.
+- Storage is single-process local SQLite (`data/app.db`); there is no multi-server sync.
+- Local OCR ships English training data (`@tesseract.js-data/eng`) and can miss low-contrast text, so writers still review screenshots before exporting.
+- Automated AI tests run against `FakeAiAdapter` to verify plumbing, budgets, and safety—not live model prose quality.
+- `snapdoc-flow` process maps are capped at 12 nodes and 18 edges on a 4x3 grid.
