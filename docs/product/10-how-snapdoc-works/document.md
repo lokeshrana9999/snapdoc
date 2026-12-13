@@ -1,74 +1,125 @@
 # How snapdoc works
 
-## Verify the credit
+## What you will build
 
-1. Open the invoice.
-2. Find Credit Applied and check the amount.
+In five minutes you will turn a blank page into a finished **Check an invoice** guide with steps, a masked screenshot, a process map, and a downloadable PDF.
 
-Choose **Documents** then **New guide** for a blank practice page. Use **Rename** to change the first heading. **Delete** moves the guide to trash, where you can restore it from Documents. Use a sample invoice so you can try masking without exposing customer details.
+![Finished Check an invoice guide with steps, masked screenshot, and process map](./images/finished-guide.png)
 
-## Start a draft
+Use a sample invoice screenshot while you practise so you never expose real customer details.
 
-Type **Check an invoice** as a heading. On the next line type `/ai` and choose **Write with AI** (1).
+## Create a blank guide
 
-![Write with AI in the slash menu and the Saved indicator](./images/editor-slash.png)
+Start a fresh guide so your practice stays separate from the sample documents.
 
-In tables, move to a paragraph outside the table before using `/ai` or `/map`. The card opens at your cursor. **Saved** (2) tells you when your edits are on disk.
+1. Click **Documents** (1) in the top bar.
+2. Click **New guide** (2).
+3. Type `# Check an invoice` and press Enter.
 
-## Accept and edit the two steps
+![Documents menu with New guide, Rename, Delete, and the Saved indicator](./images/new-guide.png)
 
-In **Write here**, ask for two steps to check an invoice. Click **Generate**. The header shows the server’s AI provider. For local recordings, restart the server with `AI_ADAPTER=fake` (see Code overview). When the header says **AI demo**, use `Draft a sign-in check` for the recorded example below. Review the draft (1) and click **Accept** (2).
+snapdoc opens a blank page and saves as you type. **Saved** (3) appears in the top bar once your text is on disk. You can rename the guide at any time with **Rename** or move it to trash with **Delete**.
 
-![The recorded Verify access draft beside Accept](./images/ai-review.png)
+## Draft steps with AI
 
-If you type during generation, the draft closes. Choose **Retry** or **Edit prompt** to reuse your instruction. After acceptance the draft is editable. Select text with links or formatting for **Rewrite**, **Shorten** or **Fix grammar**. **Turn into steps** needs a whole plain paragraph. For the demo, replace its heading and both lines with the example above. You can undo the whole insertion in one step.
+Use AI to draft the first steps at your cursor, then review before anything enters the guide.
 
-## Mark the amount
+1. Place your cursor on an empty line under the title.
+2. Type `/ai` and pick **Write with AI** (or press `Ctrl+J`).
+3. If the header shows **AI demo** (1), enter `Draft a sign-in check` (or click **AI demo** to copy it). With a signed-in Claude CLI, ask for two steps to check an invoice instead.
+4. Click **Generate**, read the proposal (2), and click **Accept** (3).
 
-Paste an invoice screenshot below the list. Click the image. Draw a **Rectangle** around the Credit Applied row. Choose **Step number** (1) and click beside the row (2).
+![AI review card showing the proposed Verify access steps and Accept button](./images/ai-review.png)
 
-![Step number tool and the red marker beside Credit Applied](./images/annotator.png)
+Nothing touches your guide until you click **Accept**, and `Ctrl+Z` undoes the whole insertion in one step. In demo mode, edit the heading and two lines to read **Verify the credit**, `1. Open the invoice.`, and `2. Find Credit Applied and check the amount.`
 
-The red number points to the row your reader needs. Leave the image open.
+You can also select existing text and open **AI** in the toolbar to **Rewrite**, **Shorten**, **Fix grammar**, or **Turn into steps**.
 
-## Hide account details
+## Add and mark a screenshot
 
-Click **Suggest redactions**. Match each dashed box (1) to its entry (2). Choose **Mask all** (3) if all should be hidden. Drag **Mask** across any remaining private details, then click **Done**.
+Point your reader straight to the row they need to check.
 
-![An account number flagged for review and the Mask all button](./images/redaction.png)
+1. Press Enter twice after the numbered list to start a plain line, then paste, drag, or insert an invoice screenshot with the toolbar **Insert image** button.
+2. Click the screenshot to open the image editor.
+3. Choose **Rectangle** (`R`) and drag around the **Credit Applied** row.
+4. Choose **Step number** (1) and click beside the row to place marker `1` (2).
 
-Only solid masks hide text. Check the result and share the exported PDF. The original image still contains the details.
+![Image editor with Step number selected and red marker beside Credit Applied](./images/annotator.png)
 
-## Show what to do if the amount differs
+The rectangle and step badge sit on a separate layer, so you can move or restyle them later without harming the screenshot. Leave the editor open for the next step.
 
-On a blank line below the image, type `/flow` and choose **Start blank**. Copy the map (1) with **Add node** and **Connect** (2). Link **Correct?** to **Approve** for yes and **Ask billing** for no.
+## Hide private details
 
-![Invoice check with a return path from Ask billing to Find credit](./images/process-map.png)
+Scan the screenshot for sensitive text and cover it with opaque masks before you share the guide.
 
-On a phone, swipe sideways to see the full map. The return arrow shows where to resume after billing replies.
+1. Click **Suggest redactions** in the image editor's top bar.
+2. Check each dashed **Candidate** box (1) against the **Suggested redactions** list (2).
+3. Click **Mask** on individual entries or **Mask all 5** (3) to cover every match in one undo step.
+4. Choose **Mask** (`M`) and drag over anything else you want hidden, such as a customer name, then click **Done**.
 
-## Review an earlier version
+![Suggested redactions highlighting sensitive fields with Mask all 5 button](./images/redaction.png)
 
-Open **History** and choose **Save version**. Add a note about contacting billing, then reopen **History**. Select your earlier version (1) and read **Changes** (2).
+Dashed boxes are only previews; only solid dark masks hide text. Check every mask in the exported PDF before sharing, because the original screenshot file is kept intact for editing.
 
-![Version history showing the billing note crossed out in the restore preview](./images/history.png)
+## Draw a process map
 
-The crossed-out line would disappear on restore. Close History to keep your current text.
+Show what happens when the credit amount is wrong and needs a follow-up.
 
-## Download the guide
+1. Click on a blank line below the screenshot, type `/flow` (or `/map`), and press Enter.
+2. Choose **Start blank** (or **From steps** to build from numbered headings, or **Generate** when AI is ready).
+3. Use **Add node** and **Connect** in the map toolbar (2) to draw the five-step map (1), linking **Correct?** to **Approve** (`Yes`) and **Ask billing** (`No`), and **Ask billing** back to **Find credit**.
 
-Click **Export PDF** (1). Open **Exports** (2) and choose **Download** when the job says **Ready**.
+![Process map editor showing the five-step invoice check and Map tools toolbar](./images/process-map.png)
 
-![Export PDF above the completed invoice guide and its download link](./images/export.png)
+The map stays editable inside the guide and prints as sharp vector graphics. On a narrow screen, swipe sideways across the map to view every step.
 
-The download uses the exported title. The PDF keeps the version you exported. Open it and check the masks before sharing.
+## Check version history
+
+Save a checkpoint before making changes so you can compare or revert later.
+
+1. Click **History** in the top bar and click **Save version**.
+2. Close History and add a note at the bottom of the guide: `If the amounts differ, ask billing.`
+3. Reopen **History**, pick your earlier version in **Versions** (1), and read **Changes** (2).
+
+![Version history drawer comparing an earlier checkpoint with the added note](./images/history.png)
+
+Crossed-out lines show what would be removed if you click **Restore this version**. Restoring saves your current state first, so **Undo** brings it straight back. Close History to keep your current text.
+
+## Export a PDF
+
+Export runs in the background so you can keep editing while snapdoc builds the file.
+
+1. Click **Export PDF** (1) in the top bar.
+2. Open **Exports** (2) in the bottom-right corner and click **Download** once the job shows **Ready**.
+
+![Completed guide with Export PDF button and ready download in the Exports tray](./images/export.png)
+
+The downloaded file is named after your guide's heading and captures the exact version at the moment you clicked **Export PDF**. Open it to check page breaks and masks before sharing.
+
+## Fix it
+
+**AI is off or needs sign-in.** Click the AI chip in the top bar (**AI off** or **AI · sign in**) to copy the install or sign-in command, then click **Check again**. To try recorded examples with no account and no network, restart snapdoc with `AI_ADAPTER=fake` and click **AI demo** in the top bar.
+
+**Draft closed while you were typing.** Editing the guide while an AI card is open closes the draft so it cannot land in the wrong place. Click **Retry** to run your prompt against the updated text, or **Edit prompt** to change it first.
+
+**`/ai` or `/map` will not open.** Both commands work only on a plain paragraph outside tables and lists. Click below the table, or press Enter twice to leave a list, then try again.
+
+**Deleted a guide by mistake.** Open **Documents** (1), find the guide under **Trash**, and click **Restore** (2).
+
+![Documents menu showing Trash section and Restore button for a deleted guide](./images/restore-guide.png)
+
+Trashed guides keep their text, screenshots, and version history until you restore them.
 
 ## Shortcuts
 
-| Action | Keys |
-| --- | --- |
-| Open AI in a paragraph | Ctrl+J |
-| Draw a rectangle | R |
-| Place a step number | N |
-| Mask a region | M |
-| Undo | Ctrl+Z |
+| Action | Where | Keys |
+| --- | --- | --- |
+| Open the block menu | Editor | `/` |
+| Open AI at the cursor | Editor | `Ctrl+J` |
+| Bold, italic, link | Editor | `Ctrl+B`, `Ctrl+I`, `Ctrl+K` |
+| Undo, redo | Editor and image editor | `Ctrl+Z`, `Ctrl+Shift+Z` |
+| Close card, menu, or dialog | Anywhere | `Esc` |
+| Select tool | Image editor | `V` |
+| Rectangle, ellipse, arrow, text | Image editor | `R`, `O`, `A`, `T` |
+| Blur, mask, crop | Image editor | `B`, `M`, `C` |
+| Step number, spotlight | Image editor | `N`, `S` |
