@@ -16,3 +16,99 @@
 - Capture entry point, test prompts, local URLs and fixture preparation are in film/phase8/capture.mjs. See apps/server/src/index.ts for PORT and DATA_DIR. Never display server logs, environment values, local paths or unprotected sample fields.
 - The 28.2-minute run passed 21 of 22 suites. Load failed (takes/proof/verify-table.md, suite rows). Its save p95 was 435.5 ms against a limit under 100 ms (verify-logs/load.log and apps/server/test/proof/load.proof-suite.ts). The standalone retry passed (takes/proof/retry.txt). The table recording reports these separately.
 - Map movement is covered by apps/server/test/e2e/flow-editor.e2e-suite.ts. The recording shows an editable map and a new branch, without a drag demonstration.
+
+## Film v2 display copy
+
+Editorial headings from the recorded walkthrough, Trace controls, owner brief and phase 8 plan. Subtitles follow the corrected morning take in cut-v2. Source excerpts are read directly from the saved map and ports.ts.
+
+- snapdoc
+- Every AI edit, reviewed.
+- https://github.com/lokeshrana9999/snapdoc
+- npm install && npm start
+- Accept
+- Writing
+- Process maps
+- Smart redaction
+- Export
+- Markdown
+- PDF
+- Undo
+- Draft
+- Review
+- Steps
+- Mask all
+- Version history
+- Guide
+- Crop
+- Writing + maps
+- Local OCR
+- Screenshot
+- AI
+- Sign-in check
+- Compare
+- Restore
+- The guide
+- Support
+- SSO
+- Reload
+- Numbered step
+- Branch
+- Back to the guide
+- The paragraph
+- The invoice
+- Writing + process maps
+- The heading
+- Check the boxes
+- The map
+- Recorded replies
+- Ctrl+Z
+- /ai
+- /flow
+- IBAN
+- AiPort
+- Lokesh
+- OCR
+- Hi, I’m Lokesh.
+- I built snapdoc to write guides like this one from screenshots.
+- I wanted help with the writing,
+- but I didn't want AI quietly changing my instructions.
+- I'm using recorded replies for this demo.
+- So here's my guide to single sign-on.
+- I type slash AI
+- and ask for a quick sign-in check.
+- Here's the draft, still outside the guide.
+- Once I accept it,
+- the heading and both steps go in together.
+- One Control Z takes them all out.
+- Honestly, that was the bit I cared about the most.
+- Now this paragraph is a little dense.
+- Let's try it as steps.
+- I can compare the two.
+- I'll keep the five steps.
+- A list gets awkward when the pilot can go either way.
+- I'll use slash flow to draw it out.
+- If the pilot fails,
+- we go back and review the claims.
+- I would like a way to contact support too.
+- There's the new branch.
+- The map lives right in the Markdown file.
+- Back to the invoice.
+- I would hate to send someone a screenshot
+- with a bank account number in it.
+- So I use OCR to read the text on my laptop.
+- It spotted the IBAN.
+- It can miss things,
+- so I check the boxes before I mask anything.
+- I'll number this step and crop the screenshot.
+- Even after I reload,
+- I can get the full image back.
+- Watch the heading as I export.
+- I'm changing it now,
+- but the PDF still says “Verify the credit”.
+- The masks are part of the image.
+- Here's what's changed.
+- I can go back a version
+- and even undo that.
+- If you're curious how I wired this up,
+- writing and maps share AiPort.
+- Here's the repo and how to run it.

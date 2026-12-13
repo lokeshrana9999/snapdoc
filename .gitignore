@@ -40,3 +40,6 @@ film/out/frame-review.md
 /film/phase8/out/
 
 /film/phase8/review/
+/film/phase8/project-v2/
+/film/phase8/cut-v2/filter-*.txt
+/film/phase8/cut-v2/*.words.tsv
