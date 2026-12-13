@@ -4,6 +4,44 @@ The owner watched v1 (`film/phase8/out/snapdoc-demo.mp4`). His verdict: correct,
 
 Don't follow the `agent-demo-film` skill as a process. Its folder (`C:\Users\lokes\.claude\skills\agent-demo-film\`) is a parts bin: reuse any script or idea from it that fits your vision (HyperFrames build, cue tooling, frame checks), and ignore the rest. Do all the work yourself, with no subagents.
 
+## the reference film
+
+The owner gave a reference for the feel he wants: `film/phase8/reference/reference.mp4`, a 3:23 launch video for an agentic video-editing tool, at 1080p. Study it before you plan:
+- extract frames, eg one per second plus every scene change (`ffmpeg ... select='gt(scene,0.3)'`);
+- transcribe its audio locally.
+
+Write what makes it work into `film/phase8/v3/REFERENCE-NOTES.md`: the hook, pacing, shot lengths, type style, transitions, the use of sound and music, and how it shows the product. Then use those lessons in your plan.
+
+It's someone else's work. Learn from its style and structure, but don't copy its footage, music, wording or branding into our film.
+
+## delegate, to keep your context small
+
+You're the director. Keep your own context for the vision, the decisions and the final checks. Hand bulky, self-contained work to helper Astras, eg:
+- studying the reference;
+- frame extraction and frame-by-frame checks;
+- voice generation;
+- capturing new footage;
+- building one section;
+- the audio mix.
+
+Rules:
+- **At most 2 helpers running at a time.** Launch each through the wrapper, from this worktree, with the prompt in a file:
+
+  ```
+  Remove-Item Env:CODEX_HOME -ErrorAction SilentlyContinue
+  & "$env:USERPROFILE\.claude\scripts\agent-run.ps1" -Tool codex -Model gpt-6.3-astra -Prompt <brief file> -Out <report file> -Name p8-v3-helper-<n> -Extra '-s danger-full-access -c approval_policy=never'
+  ```
+
+  This uses codex-org; the owner allowed it for this work.
+- Put each helper brief in `film/phase8/v3/briefs/`. A brief states:
+  - the goal;
+  - the inputs and the exact output files;
+  - which files it may touch (no two helpers touch the same files);
+  - "no git commits, no push, no destructive git";
+  - "write results to your output file as you go".
+- Read each helper's report and check its output yourself before you build on it. You commit; helpers don't.
+- Helpers may not launch helpers of their own.
+
 ## fixed inputs
 
 - **Audience:** a hiring team at Trupeer (an AI video and docs company) watching a take-home submission. They decide in about 2 minutes whether this person builds things worth using.
@@ -12,7 +50,7 @@ Don't follow the `agent-demo-film` skill as a process. Its folder (`C:\Users\lok
   - Existing real footage: `film/phase8/takes/`.
 - **Voice:** a generated voice. Kokoro `am_fenrir` (Apache 2.0). The local setup is in `film/phase8/voice-test/` (`v` venv, `kokoro-v1.0.onnx`, `voices-v1.0.bin`, `gen.py`). Generate the whole narration yourself, line by line, with natural pauses and pace variation. No more squeezed pauses: v1 felt rushed.
 - **No test-results section.** Don't mention test suites, 22/22 or export counts.
-- **The owner's name:** leave it out of the narration for now. He is choosing a spelling Fenrir pronounces well. If `film/phase8/voice-name.txt` exists when you generate the final audio, use the text in it, exactly as written, for the name in the intro. Otherwise use no name.
+- **The owner's name:** he picked a pronunciation. If the script says his name, generate it exactly as `film/phase8/voice-name.txt` says: a phoneme string, in phoneme mode. On screen it's spelled "Lokesh". Whether to say the name at all is your call.
 - **Truth rules:**
   - Every app screen must be real footage from the real app. Zoom, crop, re-time, freeze and composite it freely, but never fake UI or show a state the app didn't produce.
   - New captures come from `AI_ADAPTER=fake` on port 3012 with a fresh data folder under `film/phase8/.data`.

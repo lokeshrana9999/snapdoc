@@ -1,0 +1,8 @@
+﻿lˈOkAʃ
+
+The owner picked this pronunciation. It is a Kokoro PHONEME string, not plain text. Generate the name line in phoneme mode, exactly as in voice-test/name_test.py (variant e):
+
+    p = k.tokenizer.phonemize("Hi, I'm", 'en-us') + " lˈOkAʃ."
+    x, sr = k.create(p, voice='am_fenrir', speed=1.0, is_phonemes=True)
+
+Reference clip: voice-test/name-e-phonemes.wav. Subtitles and any on-screen text spell the name "Lokesh".
