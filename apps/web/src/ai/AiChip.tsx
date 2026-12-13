@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import type { AiStatus } from '@snapdoc/contracts';
+import { DEMO_SUMMARY_PROSE, DEMO_WRITING_PROMPT, type AiStatus } from '@snapdoc/contracts';
 import { Icon } from '../shell/Icon';
 import { usePanelTop } from '../shell/HeaderMenu';
 import { useAiStatus } from './useAiStatus';
 
 const SIGN_IN_COMMAND = 'claude auth login';
 const INSTALL_COMMAND = 'npm install -g @anthropic-ai/claude-code';
-const DATA_USE = 'Selected text is sent to Claude through your local Claude CLI. Snapdoc stores no keys.';
+const DATA_USE = 'Claude receives the text for each action through the Claude CLI. Review writing context before generating. Snapdoc stores no keys.';
 const DEMO_HOWTO = 'Paste it into the document, select the whole paragraph, then AI → Turn into steps.';
 
 // The chip's tests need literal hex strings; these are the --t-action and --t-caution values.
@@ -137,6 +137,9 @@ export function PopoverBody({ status, refresh, refreshing }: { status: AiStatus 
             </>
           ) : null}
           <Muted>{DEMO_HOWTO}</Muted>
+          <Code>{DEMO_WRITING_PROMPT}</Code>
+          <div><CopyButton text={DEMO_WRITING_PROMPT} label="Copy writing prompt" testId="ai-chip-copy-writing" /></div>
+          <Muted>Use the prompt on an empty paragraph. To try a summary, put an empty paragraph above “{DEMO_SUMMARY_PROSE}” and leave the direction blank.</Muted>
         </>
       );
     case 'not_logged_in':

@@ -2,7 +2,7 @@
 
 A markdown and screenshot editor with PDF export: write documents in a single-surface markdown editor, annotate and redact screenshots non-destructively, and export crisp, deterministic PDFs.
 
-Status: phases 0-7 done (scaffold and spikes, markdown editor, screenshot editor, PDF export, export queue, inline AI, version history, smart redaction and extra tools, editor craft and the Trupeer look).
+Status: the editor includes version history, smart redaction, process maps and optional AI for writing, summaries and selection edits.
 
 ## Start
 
@@ -58,22 +58,35 @@ Text recognition is local: tesseract.js runs in a worker thread inside the snapd
 
 Adding an annotation tool is one file in `packages/annotate/src/tools/` and one `export { tool, type ToolItem } from './tool';` line in its `index.ts`: the toolbar, hotkey, inspector presets, editor and PDF compositor all read the registry (`npm run test:extend` proves it on a scratch copy).
 
-## Inline AI (optional)
+## Writing with AI (optional)
 
-Select text in the editor and open **AI** in the toolbar (or press Ctrl+J) for four actions: **Rewrite**, **Shorten**, **Fix grammar** and **Turn into steps** (one whole plain paragraph becomes a numbered list). Nothing changes until you say so: the result is previewed on a card next to the selection, with the original beside it, and only **Accept** edits the document. **Discard**, Esc and **Cancel** change nothing, typing in the document while a run is in flight retires it, and one Ctrl+Z undoes an accepted suggestion on its own. Export and saving only ever see the real document, never a pending suggestion.
+Put the caret in a plain top-level paragraph and open **AI** in the toolbar, press Ctrl+J (Cmd+J on Mac), or confirm **Write with AI** from `/ai`. On an empty line, try **Draft a sign-in check**. **Write here** drafts paragraphs, headings or lists in an empty paragraph, and inserts a short plain phrase at the caret in a nonempty paragraph. To request a full summary, start on an empty paragraph in a document with existing prose, explicitly choose **Summarise document**, and optionally add a direction. If the document exceeds the summary budget, select a shorter passage and use **Shorten**.
 
-It uses your own signed-in Claude CLI: install it and run `claude auth login` once. Snapdoc stores no API keys and has no sign-in of its own. The selected text (and only that) is sent to Claude through the CLI when you run an action, and nothing is sent until then. The status chip in the top bar says whether AI is ready and how to fix it if not. Without the CLI the editor, saving and PDF export work exactly as before.
+Select text before opening **AI** to access **Rewrite**, **Shorten**, **Fix grammar** and **Turn into steps**. The first three work within one eligible paragraph or heading. Turn into steps takes one whole plain top-level paragraph and proposes a numbered list.
+
+The card shows a provisional stream, then a checked insertion or an Original and Suggestion pair. **Stop** aborts and clears the partial reply while keeping the request for **Retry**. **Discard** or Esc closes the card. **Edit prompt** lets you change a writing request and submit it again. An edit to the document makes any open draft stale. **Accept** applies the proposal in one undo step, and only accepted output enters the document, autosave and export.
+
+Install the Claude CLI and run `claude auth login` once. Snapdoc uses your signed-in CLI to send text to Claude for inference and stores no API keys. The status chip shows readiness and setup help. Each request sends the following:
+
+| Action | Payload |
+| --- | --- |
+| Write here | Your instruction, title, preceding section heading, text on either side of the caret and nearby prose within the section, all within writing limits. |
+| Summarise document | Your optional direction and the full eligible title, outline and prose, within summary limits. |
+| Selection actions | The chosen action and selected text. |
+| Process-map Generate and Change map | Your instruction, plus the current graph when changing a map. **From steps** uses numbered headings locally. |
+
+**View text** shows the writing or summary context before submission. These projections exclude images, OCR, annotations, maps, code, tables and link destinations.
 
 | Variable | Meaning |
 | --- | --- |
 | `AI_ADAPTER` | `claude` (default outside tests: the local Claude CLI), `fake` (recorded demo, below) or `none` (hides every AI control) |
-| `AI_MODEL` | Model alias passed to the CLI; default is each action's own choice |
+| `AI_MODEL` | Model alias passed to the CLI (default `haiku`) |
 | `AI_MAX_CONCURRENT` | Runs at once, 1 to 4 (default 2); more wait briefly, then answer "busy" |
 | `CLAUDE_BIN` | Path to the `claude` executable if it is not on your `PATH` |
 
 ### 30-second demo (no Claude, no network)
 
-Demo mode replays recorded examples and calls no model: the chip says **AI demo**, and any text other than the one example paragraph gets an "only knows its recorded example" message. PowerShell:
+Demo mode replays recorded writing prompts, a summary and selection actions on the example paragraph. The **AI demo** chip offers copy controls for those inputs. PowerShell:
 
 ```
 $env:AI_ADAPTER = 'fake'
@@ -88,13 +101,12 @@ AI_ADAPTER=fake npm start
 
 Then, in a document at http://127.0.0.1:3000:
 
-1. Click the **AI demo** chip in the top bar and press **Copy example paragraph** (this does not touch the document).
-2. Click at the end of a document, start a new paragraph and paste.
-3. Select the whole pasted paragraph, then **AI** > **Turn into steps**.
-4. Read the preview (original and a 5-step list), then **Accept**. The paragraph is now a real numbered list.
-5. Edit a step, then press Ctrl+Z (undoes your edit) and Ctrl+Z again (the original paragraph is back).
+1. Click **AI demo** and press **Copy writing prompt**. Start on an empty paragraph, confirm `/ai`, paste **Draft a sign-in check** and press **Generate**.
+2. Review **Verify access** and its two numbered steps. Press **Accept**, then Ctrl+Z to undo the insertion.
+3. To try the summary, create `docs/writing-demo/document.md` under your chosen data directory with just `Open Settings. Select Sign in.` as its contents. Open that document, press Home then Enter at the start of its paragraph, and move up to the new empty line. Open **AI**, choose **Summarise document**, leave the direction blank and generate. The recorded reply is **Users sign in from Settings.**
+4. For a selection edit, use **Copy example paragraph** in the demo chip, paste it, select the whole paragraph and choose **AI** then **Turn into steps**. Accept the five-step preview, then undo to restore the paragraph.
 
-The ordinary `npm install && npm start` path is unchanged. `npm run verify` forces `AI_ADAPTER=none`, and only the AI browser suite injects a fake adapter (scripted replies, plus the recorded demo), so the tests never call a real agent.
+`npm run verify` forces `AI_ADAPTER=none`. The writing, selection, flow and performance browser tests inject a fake adapter where they exercise AI.
 
 ## Tests
 

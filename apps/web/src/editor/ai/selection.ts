@@ -7,13 +7,13 @@
  * paragraph or heading whose text nodes all carry the same marks, made only of bold / italic /
  * strike. Turn into steps accepts exactly one whole top-level plain paragraph.
  */
-import { AI_INPUT_CAP, type AiFeature } from '@snapdoc/contracts';
+import { AI_INPUT_CAP, type AiTransformFeature } from '@snapdoc/contracts';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
 import { Mark as PMMark } from '@tiptap/pm/model';
 import { TextSelection, type EditorState } from '@tiptap/pm/state';
 
 export interface Captured {
-  feature: AiFeature;
+  feature: AiTransformFeature;
   /** Selected range, including the leading and trailing whitespace. */
   from: number;
   to: number;
@@ -34,7 +34,7 @@ export interface Ineligible {
   ineligible: string;
 }
 
-export const AI_FEATURES: readonly AiFeature[] = ['rewrite', 'shorten', 'fix_grammar', 'steps'];
+export const AI_FEATURES: readonly AiTransformFeature[] = ['rewrite', 'shorten', 'fix_grammar', 'steps'];
 
 export const MSG_STEPS_SHAPE = 'Select one complete paragraph to turn it into steps.';
 export const MSG_STEPS_PLAIN = 'Turn into steps needs a plain paragraph: no formatting, links, code or images.';
@@ -54,7 +54,7 @@ const SAFE_ANCESTORS = new Set(['doc', 'blockquote', 'listItem', 'bulletList', '
 const LEADING = /^\s+/;
 const TRAILING = /\s+$/;
 
-const isStepsFeature = (feature: AiFeature): boolean => feature === 'steps';
+const isStepsFeature = (feature: AiTransformFeature): boolean => feature === 'steps';
 
 /** Split a selected string into `{ leading, text, trailing }` around its surrounding whitespace. */
 function splitWhitespace(raw: string): { leading: string; text: string; trailing: string } {
@@ -64,7 +64,7 @@ function splitWhitespace(raw: string): { leading: string; text: string; trailing
   return { leading, text: rest.slice(0, rest.length - trailing.length), trailing };
 }
 
-export function captureSelection(state: EditorState, feature: AiFeature): Captured | Ineligible {
+export function captureSelection(state: EditorState, feature: AiTransformFeature): Captured | Ineligible {
   const steps = isStepsFeature(feature);
   const { selection } = state;
   if (!(selection instanceof TextSelection) || selection.empty) {
@@ -125,7 +125,7 @@ export function captureSelection(state: EditorState, feature: AiFeature): Captur
 }
 
 /** The reason an action cannot run on the current selection, or null when it can. */
-export function ineligibleReason(state: EditorState, feature: AiFeature): string | null {
+export function ineligibleReason(state: EditorState, feature: AiTransformFeature): string | null {
   const result = captureSelection(state, feature);
   return 'ineligible' in result ? result.ineligible : null;
 }

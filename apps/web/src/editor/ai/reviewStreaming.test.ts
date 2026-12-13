@@ -1,15 +1,15 @@
 // @vitest-environment node
 /**
  * Streamed deltas are announced to subscribers at most once per scheduled frame (F24 / N10), with
- * an injected scheduler the test fires by hand. `getState()` is always current; terminal states
- * are announced at once and drop a waiting preview announcement.
+ * an injected scheduler the test fires by hand. The store keeps its last published snapshot
+ * until the frame, and a terminal result can replace a queued preview.
  */
 import type { AiEvent, AiRunRequest } from '@snapdoc/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AiRunOutcome } from '../../ai';
 import type { FrameScheduler } from './frameScheduler';
 import { createReviewController, type AiReviewState } from './reviewController';
-import { viewOn } from './testing';
+import { atCaret, docOf, fakeView, type, viewOn, withPlugins } from './testing';
 
 const MD = 'Intro paragraph here.\n\nThe quick brown fox jumps over the lazy dog.\n\nOutro paragraph here.\n';
 
@@ -42,7 +42,7 @@ function manualScheduler() {
   };
 }
 
-function setup() {
+function setup(reducedMotion = false, view = viewOn(MD, 'brown fox')) {
   const clock = manualScheduler();
   const calls: { onEvent?(e: AiEvent): void; resolve(o: AiRunOutcome): void; signal: AbortSignal }[] = [];
   const run = (_req: AiRunRequest, opts: { signal: AbortSignal; onEvent?(e: AiEvent): void }) =>
@@ -50,7 +50,8 @@ function setup() {
       calls.push({ onEvent: opts.onEvent, resolve, signal: opts.signal });
       opts.signal.addEventListener('abort', () => resolve({ type: 'error', code: 'canceled' }), { once: true });
     });
-  const controller = createReviewController({ host: { isDestroyed: false, view: viewOn(MD, 'brown fox') }, run, refreshStatus: () => {}, schedule: clock.schedule });
+  const controller = createReviewController({ host: { isDestroyed: false, view }, run,
+    refreshStatus: () => {}, schedule: clock.schedule, reducedMotion: () => reducedMotion });
   const seen: AiReviewState[] = [];
   controller.subscribe((s) => seen.push(s));
   return { clock, calls, controller, seen };
@@ -60,17 +61,29 @@ const delta = (text: string): AiEvent => ({ type: 'delta', text });
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 describe('review controller: delta coalescing', () => {
-  it('500 deltas in one frame make one announcement, and getState has every token', () => {
+  it('announces meta but never publishes partial text during reduced motion', async () => {
+    const { clock, calls, controller, seen } = setup(true);
+    controller.start('rewrite');
+    calls[0]?.onEvent?.({ type: 'meta', runId: 'real-run', provider: 'fake' });
+    calls[0]?.onEvent?.(delta('partial'));
+    expect(clock.pending).toBe(0);
+    expect(seen.at(-1)).toMatchObject({ phase: 'running', waiting: false, preview: '' });
+    calls[0]?.resolve({ type: 'result', text: 'A final result.', durationMs: 2 });
+    await flush();
+    expect(seen.at(-1)).toMatchObject({ phase: 'ready', prepared: { previewText: 'A final result.' } });
+  });
+  it('1,000 deltas in one frame make one announcement with every token', () => {
     const { clock, calls, controller, seen } = setup();
     controller.start('rewrite');
     expect(seen).toHaveLength(1); // the running state announces at once
-    for (let i = 0; i < 500; i++) calls[0]?.onEvent?.(delta('x'));
+    const before = controller.getState();
+    for (let i = 0; i < 1000; i++) calls[0]?.onEvent?.(delta('x'));
     expect(seen).toHaveLength(1);
     expect(clock.scheduled).toBe(1);
-    expect(controller.getState()).toMatchObject({ phase: 'running', preview: 'x'.repeat(500) });
+    expect(controller.getState()).toBe(before);
     clock.frame();
     expect(seen).toHaveLength(2);
-    expect(seen[1]).toMatchObject({ phase: 'running', preview: 'x'.repeat(500) });
+    expect(seen[1]).toMatchObject({ phase: 'running', preview: 'x'.repeat(1000) });
   });
 
   it('announces once per frame while the stream continues', () => {
@@ -100,18 +113,22 @@ describe('review controller: delta coalescing', () => {
     expect(controller.getState().phase).toBe('idle');
   });
 
-  it('a result announces ready at once, and the waiting preview frame is dropped', async () => {
+  it('a result replaces a queued preview and publishes on the next frame', async () => {
     const { clock, calls, controller, seen } = setup();
     controller.start('rewrite');
-    calls[0]?.onEvent?.(delta('red fox'));
+    calls[0]?.onEvent?.(delta('previous frame'));
+    clock.frame();
+    calls[0]?.onEvent?.(delta('never published'));
     calls[0]?.resolve({ type: 'result', text: 'red fox', durationMs: 10, model: 'haiku' });
     await flush();
-    expect(controller.getState().phase).toBe('ready');
-    expect(clock.pending).toBe(0);
+    expect(controller.getState()).toMatchObject({ phase: 'running', preview: 'previous frame' });
+    expect(clock.pending).toBe(1);
     const count = seen.length;
     clock.frame();
-    expect(seen).toHaveLength(count);
-    expect(seen.at(-1)?.phase).toBe('ready');
+    expect(seen).toHaveLength(count + 1);
+    expect(seen.at(-1)).toMatchObject({ phase: 'ready', prepared: { previewText: 'red fox' } });
+    clock.frame();
+    expect(seen).toHaveLength(count + 1);
   });
 
   it('retry starts a clean run: the old waiting frame never announces the old preview', () => {
@@ -126,11 +143,44 @@ describe('review controller: delta coalescing', () => {
     expect(clock.pending).toBe(0);
   });
 
+  it('terminates a pending codec check when the captured document changes', async () => {
+    const view = fakeView(withPlugins(atCaret(docOf('Choose now.\n'), 8)));
+    const { clock, calls, controller } = setup(false, view);
+    let worker: HeldWorker | undefined;
+    class HeldWorker {
+      onmessage?: (event: MessageEvent) => void;
+      postMessage = vi.fn();
+      terminate = vi.fn();
+      constructor() { worker = this; }
+    }
+    vi.stubGlobal('Worker', HeldWorker);
+    try {
+      controller.compose();
+      controller.submit('Name the button');
+      calls[0]?.resolve({ type: 'result', text: 'Sign in', durationMs: 4 });
+      await flush();
+      const pending = worker!;
+      expect(pending.postMessage).toHaveBeenCalledOnce();
+      type(view, 1, 'X');
+      expect(pending.terminate).toHaveBeenCalledOnce();
+      pending.onmessage?.({ data: { decoded: pending.postMessage.mock.calls[0]![0], durationMs: 4 } } as MessageEvent);
+      await flush();
+      expect(clock.pending).toBe(0);
+      expect(controller.getState().phase).toBe('stale');
+      expect(view.state.doc.textContent).toBe('XChoose now.');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('dispose drops a waiting announcement', () => {
     const { clock, calls, controller, seen } = setup();
     controller.start('rewrite');
-    calls[0]?.onEvent?.(delta('x'));
+    for (let i = 0; i < 1000; i++) calls[0]?.onEvent?.(delta('x'));
+    expect(clock.pending).toBe(1);
+    expect(seen).toHaveLength(1);
     controller.dispose();
+    expect(clock.pending).toBe(0);
     const count = seen.length;
     clock.frame();
     expect(seen).toHaveLength(count);

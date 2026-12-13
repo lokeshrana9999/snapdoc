@@ -52,6 +52,15 @@ beforeEach(() => vi.unstubAllGlobals());
 afterEach(() => vi.unstubAllGlobals());
 
 describe('runAi request', () => {
+  it.each([
+    { feature: 'write', mode: 'inline', instruction: 'Name the button',
+      context: { title: '', heading: '', prefix: 'Choose ', suffix: '', before: '', after: '' } },
+    { feature: 'summarize', instruction: '', context: { title: '', outline: [], prose: 'Open Settings.' } },
+  ] satisfies AiRunRequest[])('posts the writing request as supplied ($feature)', async (request) => {
+    const fetchFn = stubFetch(async () => new Response(frame(META) + frame({ type: 'result', text: 'Sign in', durationMs: 1 })));
+    await expect(runAi(request, { signal: new AbortController().signal })).resolves.toMatchObject({ type: 'result', text: 'Sign in' });
+    expect(JSON.parse(fetchFn.mock.calls[0]![1]?.body as string)).toEqual(request);
+  });
   it('POSTs the exact URL, headers and body, with the caller signal', async () => {
     const c = controlled();
     const fetchFn = stubFetch(async () => sseResponse(c.stream));
@@ -72,6 +81,26 @@ describe('runAi request', () => {
 });
 
 describe('runAi stream', () => {
+  it.each([
+    frame({ type: 'delta', text: 'x'.repeat(101) }),
+    frame({ type: 'result', text: 'ok'.padEnd(401), durationMs: 2 }),
+    frame({ type: 'delta', text: '\ud800' }),
+    'data: ' + 'x'.repeat(150_000),
+  ])('rejects malformed or oversized inline input before publication (%#)', async (tail) => {
+    const c = controlled();
+    stubFetch(async () => sseResponse(c.stream));
+    const delta = { type: 'delta', text: 'x'.repeat(300) };
+    c.push(frame(META) + frame(delta) + tail);
+    c.close();
+    const events: AiEvent[] = [];
+    const result = await runAi({
+      feature: 'write', mode: 'inline', instruction: 'Fill',
+      context: { title: '', heading: '', prefix: 'Choose ', suffix: '', before: '', after: '' },
+    }, { signal: new AbortController().signal, onEvent: e => events.push(e) });
+    expect(result).toEqual({ type: 'error', code: 'bad_output' });
+    expect(events).toEqual([META, delta]);
+  });
+
   it('delivers meta, delta, result in order and resolves with the result', async () => {
     const deltas: AiEvent[] = [
       { type: 'delta', text: '1. Open Settings' },
@@ -212,11 +241,11 @@ describe('runAi failures before the stream', () => {
     expect(outcome).toEqual({ type: 'error', code: 'unavailable' });
   });
 
-  it('a network failure is interrupted and never throws', async () => {
+  it('a network failure before an SSE response is offline and never throws', async () => {
     stubFetch(async () => {
       throw new TypeError('Failed to fetch');
     });
-    await expect(runAi(REQ, { signal: new AbortController().signal })).resolves.toEqual({ type: 'error', code: 'interrupted' });
+    await expect(runAi(REQ, { signal: new AbortController().signal })).resolves.toEqual({ type: 'error', code: 'offline' });
   });
 });
 

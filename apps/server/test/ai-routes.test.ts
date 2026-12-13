@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
-  AI_NO_CHANGE, AiEventSchema, AiStatusSchema, ApiErrorSchema, type AiEvent, type AiFeature, type AiStatus,
+  AI_NO_CHANGE, AiEventSchema, AiStatusSchema, ApiErrorSchema, type AiEvent, type AiTransformFeature, type AiStatus,
 } from '@snapdoc/contracts';
 import { buildApp, type AiTuning } from '../src/app.js';
 import { DEMO_ANSWERS, DEMO_EXAMPLE, FakeAiAdapter, type FakeAiOptions } from '../src/adapters/ai-fake.js';
@@ -229,7 +229,7 @@ describe('POST /api/ai/run before the stream starts', () => {
   it('answers 413 payload_too_large over the per-feature cap, and for a body over 96 KiB', async () => {
     const adapter = new FakeAiAdapter(fast);
     const server = await start(adapter);
-    const caps: [AiFeature, number][] = [['steps', 4_000], ['rewrite', 12_000], ['shorten', 12_000], ['fix_grammar', 12_000]];
+    const caps: [AiTransformFeature, number][] = [['steps', 4_000], ['rewrite', 12_000], ['shorten', 12_000], ['fix_grammar', 12_000]];
     for (const [feature, cap] of caps) {
       const over = await run(server, { feature, selection: 'a'.repeat(cap + 1) });
       expect(over.statusCode, feature).toBe(413);
@@ -267,6 +267,27 @@ describe('POST /api/ai/run before the stream starts', () => {
 });
 
 describe('POST /api/ai/run stream', () => {
+  it('streams both writing request shapes and separates structural and serialized size errors', async () => {
+    const server = await start(new FakeAiAdapter(fast));
+    const write = {
+      feature: 'write', mode: 'blocks', instruction: 'Draft a sign-in check',
+      context: { title: '', heading: '', prefix: '', suffix: '', before: '', after: '' },
+    };
+    const summary = { feature: 'summarize', instruction: '', context: { title: '', outline: [], prose: 'Open Settings. Select Sign in.' } };
+    for (const [body, text] of [[write, '## Verify access\n\n1. Open Settings.\n2. Select Sign in.'],
+      [summary, 'Users sign in from Settings.']] as const) {
+      const badHeader = await run(server, body, { host: 'localhost:5173' });
+      expect(badHeader.statusCode).toBe(403);
+      const result = await run(server, body);
+      expect(result.statusCode).toBe(200);
+      const events = frames(result);
+      expect(events[0]?.type).toBe('meta');
+      expect(events.slice(1, -1).every((event) => event.type === 'delta')).toBe(true);
+      expect(events.at(-1)).toMatchObject({ type: 'result', text });
+    }
+    expect((await run(server, { ...write, context: { ...write.context, image: 'secret.png' } })).statusCode).toBe(400);
+    expect((await run(server, { ...summary, context: { ...summary.context, prose: '密'.repeat(4000) } })).statusCode).toBe(413);
+  });
   it('streams meta, deltas and one result in SSE framing', async () => {
     const adapter = new FakeAiAdapter(fast);
     const server = await start(adapter, { model: 'test-model' });
@@ -335,7 +356,7 @@ describe('POST /api/ai/run stream', () => {
   });
 
   it('replaces unusable output with a bad_output error and never forwards it as a result', async () => {
-    const cases: [AiFeature, string][] = [
+    const cases: [AiTransformFeature, string][] = [
       ['steps', '1. Open Settings.\n2. Save.'],
       ['steps', 'Only one line.'],
       ['rewrite', 'Line one.\nLine two.'],

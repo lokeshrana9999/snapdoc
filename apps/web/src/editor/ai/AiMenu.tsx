@@ -5,39 +5,51 @@
  * and is not swallowed, when AI is off. Items whose action cannot run on the current selection are
  * disabled with the reason as their tooltip and accessible description.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
-import type { AiFeature } from '@snapdoc/contracts';
+import type { AiTransformFeature } from '@snapdoc/contracts';
 import { useEditorState } from '@tiptap/react';
-import type { BtnProps } from '../Toolbar';
+import { TextSelection } from '@tiptap/pm/state';
 import { Icon } from '../../shell/Icon';
 import { ineligibleReason } from './selection';
 import { registerAiMenuOpener } from './suggestion';
 import './ai.css';
 
-const ITEMS: ReadonlyArray<{ feature: AiFeature; label: string }> = [
+const ITEMS: ReadonlyArray<{ feature: AiTransformFeature; label: string }> = [
   { feature: 'rewrite', label: 'Rewrite' },
   { feature: 'shorten', label: 'Shorten' },
   { feature: 'fix_grammar', label: 'Fix grammar' },
   { feature: 'steps', label: 'Turn into steps' },
 ];
 
-type Reasons = Record<AiFeature, string | null>;
+type Reasons = Record<AiTransformFeature, string | null>;
 
 export interface AiMenuProps {
   editor: Editor;
-  onRun(feature: AiFeature): void;
-  /** Unused since 7.5c: the AI entry draws its own `.t-btn.t-ai`. Toolbar may stop passing it. */
-  Button?: ComponentType<BtnProps>;
+  onRun(feature: AiTransformFeature): void;
+  onCompose(): void;
+  focusCard(): boolean;
 }
 
-export function AiMenu({ editor, onRun }: AiMenuProps) {
+export function invocationMode(state: EditorState): 'write' | 'transform' {
+  return state.selection instanceof TextSelection && !state.selection.empty ? 'transform' : 'write';
+}
+
+export function AiMenu({ editor, onRun, onCompose, focusCard }: AiMenuProps) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const root = useRef<HTMLSpanElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const focusFirst = useRef(false);
+  const activate = useCallback(() => {
+    if (invocationMode(editor.state) === 'write') {
+      setOpen(false);
+      onCompose();
+      return true;
+    }
+    return false;
+  }, [editor, onCompose]);
 
   const close = useCallback((refocus: boolean) => {
     focusFirst.current = false;
@@ -49,13 +61,15 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
   useEffect(
     () =>
       registerAiMenuOpener(editor, () => {
+        if (editor.view.composing || !editor.isEditable) return false;
+        if (focusCard() || activate()) return true;
         // Already open (by mouse): move focus in now instead of leaving a flag for the next open.
         if (menu.current) menu.current.querySelector<HTMLButtonElement>('button:not([aria-disabled])')?.focus();
         else focusFirst.current = true;
         setOpen(true);
         return true;
       }),
-    [editor],
+    [editor, activate, focusCard],
   );
 
   // The menu is fixed-positioned under the button: the toolbar scrolls horizontally and would clip it.
@@ -69,7 +83,8 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
     if (!open || !pos) return;
     if (focusFirst.current) {
       focusFirst.current = false;
-      menu.current?.querySelector<HTMLButtonElement>('button:not([aria-disabled])')?.focus();
+      (menu.current?.querySelector<HTMLButtonElement>('button:not([aria-disabled])')
+        ?? menu.current?.querySelector<HTMLButtonElement>('button'))?.focus();
     }
   }, [open, pos]);
 
@@ -97,7 +112,7 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
   }, [open, close]);
 
   // The items re-check eligibility before calling this, so it only closes the menu and hands over.
-  const run = (feature: AiFeature) => {
+  const run = (feature: AiTransformFeature) => {
     setOpen(false);
     editor.view.focus();
     onRun(feature);
@@ -130,7 +145,7 @@ export function AiMenu({ editor, onRun }: AiMenuProps) {
         data-testid="ai-button"
         // Keep the editor selection: a toolbar click must not blur the document.
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { if (!activate()) setOpen((o) => !o); }}
         className="t-btn t-ai shrink-0"
       >
         <Icon name="ai" />
@@ -166,7 +181,7 @@ export function eligibilityReasons(state: EditorState): Reasons {
  * The menu's rows. Mounted only while the menu is open, so the eligibility checks (and the
  * editor-state subscription that drives them) cost nothing the rest of the time.
  */
-function AiMenuItems({ editor, onRun }: { editor: Editor; onRun(feature: AiFeature): void }) {
+function AiMenuItems({ editor, onRun }: { editor: Editor; onRun(feature: AiTransformFeature): void }) {
   const reasons = useEditorState({ editor, selector: ({ editor: e }) => eligibilityReasons(e.state) });
   return (
     <>

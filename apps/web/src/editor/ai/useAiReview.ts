@@ -10,11 +10,13 @@
  */
 import { useEffect, useMemo } from 'react';
 import type { Editor } from '@tiptap/core';
-import type { AiFeature } from '@snapdoc/contracts';
+import type { AiTransformFeature } from '@snapdoc/contracts';
 import { refreshAiStatusInStore, runAi } from '../../ai';
-import { createReviewController, IDLE, type AiReviewState, type ReviewController, type ReviewView } from './reviewController';
+import { aiStatusStore } from '../../ai/useAiStatus';
+import { createReviewController, IDLE, type AiReviewState, type ComposerMode, type ReviewController, type ReviewView } from './reviewController';
 
 export { FEATURE_LABEL, messageForError, type AiReviewState, type Anchor } from './reviewController';
+export { type ComposerState, type ComposerMode } from './reviewController';
 
 export interface AiReview {
   /** The state right now (a live read, not a render snapshot). */
@@ -22,7 +24,13 @@ export interface AiReview {
   getState(): AiReviewState;
   /** For `useSyncExternalStore`: stable per controller. */
   subscribe(listener: () => void): () => void;
-  start(feature: AiFeature): void;
+  start(feature: AiTransformFeature): void;
+  compose(): void;
+  chooseMode(mode: ComposerMode): void;
+  submit(instruction: string): void;
+  editPrompt(): void;
+  stop(): void;
+  refresh(): void;
   accept(): void;
   /** Throw away a staged suggestion (zero document edits). */
   discard(): void;
@@ -53,6 +61,11 @@ export function useAiReview(editor: Editor | null): AiReview {
             },
             run: runAi,
             refreshStatus: () => void refreshAiStatusInStore(),
+            available: () => {
+              const { status, refreshing } = aiStatusStore.getState();
+              return editor.isEditable && !refreshing && status?.available === true;
+            },
+            reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
           })
         : null,
     [editor],
@@ -77,6 +90,12 @@ export function useAiReview(editor: Editor | null): AiReview {
       getState: controller ? controller.getState : getIdle,
       subscribe: controller ? (listener) => controller.subscribe(listener) : subscribeNothing,
       start: (feature) => controller?.start(feature),
+      compose: () => controller?.compose(),
+      chooseMode: (mode) => controller?.chooseMode(mode),
+      submit: (instruction) => controller?.submit(instruction),
+      editPrompt: () => controller?.editPrompt(),
+      stop: () => controller?.stop(),
+      refresh: () => controller?.refresh(),
       accept: () => controller?.accept(),
       discard: () => controller?.dismiss(),
       retry: () => controller?.retry(),

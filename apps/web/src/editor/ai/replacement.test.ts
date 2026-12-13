@@ -3,9 +3,14 @@ import { AI_NO_CHANGE } from '@snapdoc/contracts';
 import { pmToMarkdown, type PMDoc } from '@snapdoc/markdown';
 import type { EditorState } from '@tiptap/pm/state';
 import { describe, expect, it } from 'vitest';
-import { MSG_STALE, MSG_UNSAFE, prepareReplacement, type Prepared } from './replacement';
+import { MSG_STALE, MSG_UNSAFE, prepareReplacement, roundTrip, type Prepared } from './replacement';
 import { captureSelection, type Captured } from './selection';
-import { docOf, selecting } from './testing';
+import { docOf, schema, selecting } from './testing';
+
+it('round-trips checked blocks with their exact schema and marks', () => {
+  const doc = docOf('## Verify access\n\nOpen **Settings**.');
+  expect(roundTrip(schema, [doc.child(0), doc.child(1)]).eq(doc)).toBe(true);
+});
 
 const toMd = (doc: { toJSON(): unknown }): string => pmToMarkdown(doc.toJSON() as PMDoc);
 

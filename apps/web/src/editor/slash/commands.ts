@@ -4,8 +4,8 @@
  */
 import type { ChainedCommands, Editor } from '@tiptap/core';
 import { TextSelection, type EditorState } from '@tiptap/pm/state';
-import type { AiFeature } from '@snapdoc/contracts';
-import { ineligibleReason } from '../ai/selection';
+import { isWritingSiteAfterRemoval } from '../ai/writingContext';
+import { slashKey, type SlashMeta } from './state';
 import { perfCount } from '../../perf';
 import type { IconName } from '../../shell/Icon';
 
@@ -14,8 +14,9 @@ export interface SlashContext {
   pickImage(): void;
   /** Opens the process-map chooser for the (now empty) line at `pos`. */
   openFlow(pos: number): void;
-  /** Runs an inline AI action on the current selection (the toolbar AI menu's path). Absent: AI is off. */
-  runAi?(feature: AiFeature): void;
+  /** Offered only while the provider and the editor both support writing. */
+  aiAvailable?(): boolean;
+  openWriting?(): void;
 }
 
 /** Where a menu is open: the state and the `/query` run `[from, to)` it would remove. */
@@ -51,71 +52,26 @@ export function isEmptyRootParagraphAfterRemoval({ state, from, to }: SlashSite)
   return $from.depth === 1 && $from.parent.type.name === 'paragraph' && from === $from.start() && to === $from.end();
 }
 
-/**
- * Select the whole text of the block the caret is in (the `/query` already removed). The space
- * typed before the `/` to open the menu after a word is removed with it, so the block keeps the
- * text it had and the selection covers the complete paragraph (Turn into steps needs that).
- */
-function selectBlockText(tr: import('@tiptap/pm/state').Transaction): void {
-  let at = tr.selection.from;
-  const $at = tr.doc.resolve(at);
-  if (at === $at.end() && at > $at.start() && /\s/.test(tr.doc.textBetween(at - 1, at, undefined, '￼'))) {
-    tr.delete(at - 1, at);
-    at -= 1;
-  }
-  const $block = tr.doc.resolve(at);
-  tr.setSelection(TextSelection.create(tr.doc, $block.start(), $block.end()));
+const cachedSites = new WeakMap<EditorState, { from: number; to: number; allowed: boolean }>();
+
+export function canWriteAtSlashSite({ state, from, to }: SlashSite): boolean {
+  const cached = cachedSites.get(state);
+  if (cached && cached.from === from && cached.to === to) return cached.allowed;
+  perfCount('slash:writingSite');
+  const allowed = isWritingSiteAfterRemoval(state, from, to);
+  cachedSites.set(state, { from, to, allowed });
+  return allowed;
 }
 
-/**
- * The state an AI row would act on: the `/query` removed and the rest of its block selected.
- * The row is offered only when the AI menu would enable that action on that selection.
- */
-export function aiTargetState({ state, from, to }: SlashSite): EditorState {
-  const tr = state.tr.delete(from, to);
-  tr.setSelection(TextSelection.create(tr.doc, from));
-  selectBlockText(tr);
-  return state.apply(tr);
-}
-
-/**
- * Whether the AI menu would enable `feature` on the site's target, computed once per editor state
- * and site: the four AI rows share one target state (one `state.apply`, which runs every plugin
- * over the whole document) and each feature's capture runs at most once. Filtering the menu on
- * every keystroke used to do both four times.
- */
-const aiReasons = new WeakMap<EditorState, { from: number; to: number; target: EditorState; reasons: Map<AiFeature, string | null> }>();
-export function aiRowReason(site: SlashSite, feature: AiFeature): string | null {
-  let entry = aiReasons.get(site.state);
-  if (!entry || entry.from !== site.from || entry.to !== site.to) {
-    entry = { from: site.from, to: site.to, target: aiTargetState(site), reasons: new Map() };
-    aiReasons.set(site.state, entry);
-  }
-  if (!entry.reasons.has(feature)) {
-    perfCount('slash:aiEligibility');
-    entry.reasons.set(feature, ineligibleReason(entry.target, feature));
-  }
-  return entry.reasons.get(feature)!;
-}
-
-const AI_ROWS: ReadonlyArray<{ feature: AiFeature; label: string; hint: string }> = [
-  { feature: 'rewrite', label: 'Rewrite', hint: 'AI: this paragraph' },
-  { feature: 'shorten', label: 'Shorten', hint: 'AI: this paragraph' },
-  { feature: 'fix_grammar', label: 'Fix grammar', hint: 'AI: this paragraph' },
-  { feature: 'steps', label: 'Turn into steps', hint: 'AI: this paragraph' },
-];
-
-/** `/ai` rows: same actions, same eligibility and the same review card as the toolbar AI menu (Ctrl+J). */
-export const aiSlashCommands: SlashCommand[] = AI_ROWS.map(({ feature, label, hint }) => ({
-  id: `ai-${feature}`,
-  label,
-  hint,
+const writeWithAi: SlashCommand = {
+  id: 'ai-write',
+  label: 'Write with AI',
+  hint: 'Draft at the cursor',
   glyph: 'ai',
-  keywords: ['ai', 'ask', 'claude', 'rewrite'],
-  available: (site) => site.ai === true && site.from < site.to && aiRowReason(site, feature) === null,
-  apply: (c) => c.command(({ tr }) => (selectBlockText(tr), true)),
-  after: (ctx) => ctx.runAi?.(feature),
-}));
+  keywords: ['ai'],
+  available: (site) => site.ai === true && canWriteAtSlashSite(site),
+  apply: (chain) => chain,
+};
 
 export const slashCommands: SlashCommand[] = [
   { id: 'text', label: 'Text', hint: 'Plain paragraph', glyph: 'text', keywords: ['paragraph', 'plain', 'p'], apply: (c) => c.setParagraph() },
@@ -140,7 +96,7 @@ export const slashCommands: SlashCommand[] = [
     apply: (c) => c,
     after: (ctx, pos) => ctx.openFlow(pos),
   },
-  ...aiSlashCommands,
+  writeWithAi,
 ];
 
 /**
@@ -167,6 +123,18 @@ export function filterCommands(query: string, commands: SlashCommand[] = slashCo
 
 /** Remove the `/query` text in `[from, to)` and apply the command to the block it was in. */
 export function runSlashCommand(editor: Editor, command: SlashCommand, range: { from: number; to: number }, ctx: SlashContext): void {
+  if (command.id === writeWithAi.id) {
+    const { state, view } = editor;
+    const active = slashKey.getState(state);
+    if (!ctx.openWriting || !ctx.aiAvailable?.() || !view.editable || view.composing || !active
+      || active.from !== range.from || !state.selection.empty || state.selection.head !== range.to
+      || !canWriteAtSlashSite({ state, ...range })) return;
+    const tr = state.tr.delete(range.from, range.to);
+    view.dispatch(tr.setSelection(TextSelection.create(tr.doc, range.from))
+      .setMeta('addToHistory', false).setMeta(slashKey, { close: true } satisfies SlashMeta));
+    ctx.openWriting();
+    return;
+  }
   command.apply(editor.chain().focus().deleteRange(range), ctx).run();
   command.after?.(ctx, range.from);
 }

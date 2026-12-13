@@ -3,7 +3,7 @@
  * after `npm run build`). It is a tool, NOT part of verify: it writes
  *   docs/product/10-how-snapdoc-works/images/<name>.png        the app at 1400x900, scale 1, reduced motion
  *   docs/product/10-how-snapdoc-works/edits/<name>.png.json    an EditLayer with numbered `step` callouts
- * The table of screens and callouts is the "Screenshot spec" in plans/phase75/docs-agent-rules.md.
+ * The walkthrough uses the recorded draft and the billing sample.
  *
  * Each callout is placed from the target element's bounding box, read from the DOM in the same page
  * state as the screenshot (and checked again after it), just outside the element's top-left corner.
@@ -14,12 +14,12 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AI_HEADER, EditLayerSchema, type Box, type EditLayer, type RedactionResponse } from '@snapdoc/contracts';
+import { AI_HEADER, DEMO_WRITING_PROMPT, EditLayerSchema, type Box, type EditLayer, type RedactionResponse } from '@snapdoc/contracts';
 import { serialize, type FlowGraph } from '@snapdoc/flow';
 import { imageSize } from 'image-size';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEMO_EXAMPLE, FakeAiAdapter } from '../../src/adapters/ai-fake.js';
+import { FakeAiAdapter } from '../../src/adapters/ai-fake.js';
 import { baseline, focusBlock, putMarkdown, rememberBaselines, until } from './flow-helpers.js';
 import { DOC1, DOC2, DOC3, editor, nearImage, openDoc, REPO_ROOT, SEED_DIR, startE2E, VIEWPORT, type E2E } from './harness.js';
 import { frames, settleAnimations } from './motion-helpers.js';
@@ -28,6 +28,9 @@ const OUT = path.join(REPO_ROOT, 'docs', 'product', '10-how-snapdoc-works');
 const IMAGES = path.join(OUT, 'images');
 const EDITS = path.join(OUT, 'edits');
 const BILLING = 'billing-redaction-screen.png';
+const TITLE = '# Check an invoice';
+const GUIDE = TITLE + '\n\n## Verify the credit\n\n1. Open the invoice.\n2. Find Credit Applied and check the amount.\n';
+const SCREEN = GUIDE + `\n![Invoice](./images/${BILLING})\n`;
 const STEP_COLOR = '#6551bf';
 
 let e2e: E2E;
@@ -99,15 +102,12 @@ async function boxOf(locator: Locator): Promise<Box> {
   return { x: b.x, y: b.y, w: b.width, h: b.height };
 }
 
-/** The first of `locator` that is visible (the outline renders a second, hidden nav). */
-const visibleOf = (locator: Locator): Locator => locator.locator('visible=true').first();
-
 // ---------------------------------------------------------------------------------------------
 // Callouts and files
 // ---------------------------------------------------------------------------------------------
 
 /** Where the disc goes: at the top-left corner (default), or beside/below the box where the corner would hide text. */
-type Side = 'corner' | 'left' | 'right' | 'below';
+type Side = 'corner' | 'left' | 'right' | 'below' | 'above';
 
 interface Target {
   label: string;
@@ -132,6 +132,7 @@ function placeSteps(boxes: Box[], sides: Side[], width: number, height: number, 
     const at =
       side === 'left' ? { x: b.x - r - 6, y: rowY }
       : side === 'right' ? { x: b.x + b.w + r + 6, y: rowY }
+      : side === 'above' ? { x: b.x + b.w / 2, y: b.y - r - 4 }
       : side === 'below' ? { x: b.x + b.w / 2, y: b.y + b.h + r + 4 }
       : { x: b.x - r * 0.75, y: b.y - r * 0.75 };
     let x = clamp(at.x, r + 2, width - r - 2);
@@ -189,45 +190,6 @@ async function shoot(page: Page, file: string, targets: Target[]): Promise<void>
 // Editor helpers
 // ---------------------------------------------------------------------------------------------
 
-/** Put the caret at the end of the editor's `index`-th top-level paragraph (through the DOM selection, which ProseMirror reads back). */
-async function caretAtEndOfParagraph(page: Page, index: number): Promise<void> {
-  await editor(page).focus();
-  await editor(page).locator(':scope > p').nth(index).evaluate((el) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    let last: Text | null = null;
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) last = n as Text;
-    if (!last) throw new Error('paragraph has no text');
-    window.getSelection()?.setBaseAndExtent(last, last.data.length, last, last.data.length);
-  });
-}
-
-async function selectText(page: Page, block: Locator, needle: string): Promise<void> {
-  await editor(page).focus();
-  await block.evaluate((el, wanted) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const nodes: Text[] = [];
-    let flat = '';
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      nodes.push(n as Text);
-      flat += (n as Text).data;
-    }
-    const start = flat.indexOf(wanted);
-    if (start < 0) throw new Error(`"${wanted}" not found in "${flat}"`);
-    const at = (offset: number, preferEnd: boolean): [Text, number] => {
-      let seen = 0;
-      for (const node of nodes) {
-        const end = seen + node.data.length;
-        if (offset < end || (preferEnd && offset === end)) return [node, offset - seen];
-        seen = end;
-      }
-      throw new Error('offset out of range');
-    };
-    const [sn, so] = at(start, false);
-    const [en, eo] = at(start + wanted.length, true);
-    window.getSelection()?.setBaseAndExtent(sn, so, en, eo);
-  }, needle);
-}
-
 const savedBadge = (page: Page): Locator => page.locator('[role="status"][data-status="saved"]').first();
 
 // ---------------------------------------------------------------------------------------------
@@ -269,68 +231,91 @@ const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).dig
 // The shots
 // ---------------------------------------------------------------------------------------------
 
+async function prepareInvoice(masked: boolean): Promise<void> {
+  await putMarkdown(e2e, DOC3, SCREEN);
+  await deleteEdit(DOC3, BILLING);
+  const original = readFileSync(path.join(SEED_DIR, '03-checkout-visual-audit', 'images', BILLING));
+  const dims = imageSize(original);
+  const stroke = round2(Math.max(1, dims.width / 400));
+  const layer: EditLayer = {
+    schema: 1,
+    source: { sha256: sha256(original), width: dims.width, height: dims.height },
+    crop: null,
+    items: [
+      // The "Credit Applied" row of the invoice table.
+      { id: 'a_rect', type: 'rect', box: { x: 1566, y: 604, w: 900, h: 98 }, style: { color: '#e5484d', width: stroke } },
+      // Step 1 beside that row, where the tool's own default size and colour put it.
+      { id: 'a_step', type: 'step', at: { x: 1530, y: 653 }, n: 1, size: stepSize(dims.width), color: '#e5484d' },
+    ],
+  };
+  if (masked) {
+    layer.items.push({ id: 'private', type: 'mask', box: { x: 520, y: 272, w: 950, h: 805 } });
+  }
+  EditLayerSchema.parse(layer);
+  const res = await fetch(`${e2e.baseUrl}/api/docs/${DOC3}/edits/${BILLING}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(layer) });
+  expect(res.status, 'the seeded layer is accepted').toBe(200);
+}
+
+function finishedGuide(): string {
+  const graph: FlowGraph = {
+    v: 1,
+    nodes: [
+      { id: 'join', kind: 'start', label: 'Open invoice', x: 100, y: 80 },
+      { id: 'claims', kind: 'step', label: 'Find credit', x: 300, y: 80 },
+      { id: 'ok', kind: 'decision', label: 'Correct?', x: 500, y: 80 },
+      { id: 'home', kind: 'end', label: 'Approve', x: 700, y: 80 },
+      { id: 'retry', kind: 'step', label: 'Ask billing', x: 300, y: 240 },
+    ],
+    edges: [
+      { from: 'join', to: 'claims' },
+      { from: 'claims', to: 'ok' },
+      { from: 'ok', to: 'home', label: 'Yes' },
+      { from: 'ok', to: 'retry', label: 'No' },
+      { from: 'retry', to: 'claims' },
+    ],
+  };
+  return `${SCREEN.trimEnd()}\n\n\`\`\`snapdoc-flow\n${serialize(graph)}\n\`\`\`\n`;
+}
+
 describe('product tour screenshots', () => {
-  it('editor-slash.png: sample 01 with the slash menu open on an empty line', async () => {
-    await resetDoc(DOC1);
+  it('editor-slash.png: new guide with the Write with AI row visible', async () => {
+    await putMarkdown(e2e, DOC1, TITLE + '\n');
     await withShotPage(async (page) => {
       await openDoc(e2e, page, DOC1);
-      await caretAtEndOfParagraph(page, 0);
+      await editor(page).focus();
+      await page.keyboard.press('Control+End');
       await page.keyboard.press('Enter');
-      await page.keyboard.type('/');
+      await page.getByTestId('ai-button').waitFor();
+      await page.keyboard.type('/ai');
       const menu = page.getByTestId('slash-menu');
-      await menu.waitFor({ state: 'visible' });
-      // The "/" is stored; wait for it and for the badge to say Saved again.
-      await until('the slash line is stored', async () => (await e2e.getDoc(DOC1)).markdown.includes('\n\n/\n'), 15_000);
+      const writing = menu.getByRole('option', { name: /Write with AI/ });
+      await writing.waitFor();
+      await until('the slash line is stored', async () => (await e2e.getDoc(DOC1)).markdown.includes('\n\n/ai\n'), 15_000);
       await savedBadge(page).waitFor();
       await shoot(page, 'editor-slash.png', [
-        { label: 'slash menu', box: () => boxOf(menu), side: 'left' },
-        { label: 'outline rail', box: () => boxOf(visibleOf(page.getByTestId('outline'))) },
+        { label: 'Write with AI row', box: () => boxOf(writing), side: 'left' },
         { label: 'save indicator', box: () => boxOf(savedBadge(page)), side: 'below' },
       ]);
     });
     await resetDoc(DOC1);
   });
 
-  it('annotator.png: the screenshot editor with a rectangle, a step and a blur drawn', async () => {
-    await resetDoc(DOC3);
-    await deleteEdit(DOC3, BILLING);
-    const original = readFileSync(path.join(SEED_DIR, '03-checkout-visual-audit', 'images', BILLING));
-    const dims = imageSize(original);
-    const stroke = round2(Math.max(1, dims.width / 400));
-    const layer: EditLayer = {
-      schema: 1,
-      source: { sha256: sha256(original), width: dims.width, height: dims.height },
-      crop: null,
-      items: [
-        // The "Credit Applied" row of the invoice table.
-        { id: 'a_rect', type: 'rect', box: { x: 1566, y: 604, w: 900, h: 98 }, style: { color: '#e5484d', width: stroke } },
-        // Step 1 beside that row, where the tool's own default size and colour put it.
-        { id: 'a_step', type: 'step', at: { x: 1530, y: 653 }, n: 1, size: stepSize(dims.width), color: '#e5484d' },
-        // The account owner's name and email, mosaic-blurred.
-        { id: 'a_blur', type: 'blur', box: { x: 550, y: 281, w: 900, h: 65 }, mode: 'mosaic', block: 24 },
-      ],
-    };
-    EditLayerSchema.parse(layer);
-    const res = await fetch(`${e2e.baseUrl}/api/docs/${DOC3}/edits/${BILLING}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(layer) });
-    expect(res.status, 'the seeded layer is accepted').toBe(200);
-
+  it('annotator.png: the screenshot editor with a rectangle and a step drawn', async () => {
+    await prepareInvoice(false);
     await withShotPage(async (page) => {
       await openDoc(e2e, page, DOC3);
       const dialog = await openAnnotator(page);
       await shoot(page, 'annotator.png', [
-        { label: 'tool bar', box: () => boxOf(dialog.getByRole('navigation', { name: 'Tools' })) },
+        { label: 'Step', box: () => boxOf(dialog.getByRole('button', { name: /^Step/ }).first()), side: 'above' },
         { label: 'step mark', box: () => stageBox(page, { x: 1530 - 41, y: 653 - 41, w: 82, h: 82 }) },
-        { label: 'blurred area', box: () => stageBox(page, { x: 550, y: 281, w: 900, h: 65 }), side: 'left' },
       ]);
       await dialog.getByRole('button', { name: 'Done' }).click();
       await dialog.waitFor({ state: 'detached' });
     });
-    await deleteEdit(DOC3, BILLING);
   });
 
   it('redaction.png: the same screen with redaction suggestions listed', async () => {
-    await resetDoc(DOC3);
-    await deleteEdit(DOC3, BILLING);
+    await prepareInvoice(false);
     await withShotPage(async (page) => {
       await openDoc(e2e, page, DOC3);
       const dialog = await openAnnotator(page);
@@ -350,57 +335,39 @@ describe('product tour screenshots', () => {
       await dialog.getByRole('button', { name: 'Done' }).click();
       await dialog.waitFor({ state: 'detached' });
     });
-    expect(await e2e.getEdit(DOC3, BILLING), 'no mask was saved').toBeNull();
+    expect((await e2e.getEdit(DOC3, BILLING))?.items.map(item => item.type)).toEqual(['rect', 'step']);
   });
 
-  it('ai-review.png: inline AI reviewing a Rewrite of a selected sentence', async () => {
-    await resetDoc(DOC1);
+  it('ai-review.png: reviewing the recorded writing suggestion at the caret', async () => {
+    await putMarkdown(e2e, DOC1, TITLE + '\n');
     await withShotPage(async (page) => {
       await openDoc(e2e, page, DOC1);
-      await caretAtEndOfParagraph(page, 0);
+      await page.getByTestId('ai-button').waitFor();
+      await editor(page).focus();
+      await page.keyboard.press('Control+End');
       await page.keyboard.press('Enter');
-      await page.keyboard.insertText(DEMO_EXAMPLE);
-      const paragraph = editor(page).locator(':scope > p').nth(1);
-      await until('the paragraph is stored', async () => (await e2e.getDoc(DOC1)).markdown.includes(DEMO_EXAMPLE), 15_000);
-      await savedBadge(page).waitFor();
-      await selectText(page, paragraph, DEMO_EXAMPLE);
       await page.keyboard.press('Control+J');
-      await page.getByRole('menu', { name: 'AI actions' }).waitFor();
-      await page.getByTestId('ai-action-rewrite').click();
-      await page.locator('[data-testid="ai-card"][data-phase="ready"]').waitFor();
+      const card = page.getByTestId('ai-card');
+      await card.getByRole('textbox').fill(DEMO_WRITING_PROMPT);
+      await card.getByRole('button', { name: 'Generate' }).click();
+      await card.locator('[role="alert"]').or(card.getByRole('heading', { name: 'Verify access' })).waitFor();
+      expect(await card.getAttribute('data-phase'), await card.innerText()).toBe('ready');
       await shoot(page, 'ai-review.png', [
-        { label: 'proposed text', box: () => boxOf(page.getByTestId('ai-suggestion')), side: 'left' },
-        { label: 'Accept', box: () => boxOf(page.getByTestId('ai-accept')), side: 'right' },
+        { label: 'proposed insertion', box: () => boxOf(page.getByTestId('ai-suggestion')), side: 'left' },
+        { label: 'Accept', box: () => boxOf(page.getByTestId('ai-accept')), side: 'left' },
       ]);
-      // Leave the paragraph as typed: discard the suggestion.
-      await page.getByTestId('ai-discard').click();
+      await page.getByTestId('ai-accept').click();
+      await editor(page).getByText('Select Sign in.').waitFor();
       await page.getByTestId('ai-card').waitFor({ state: 'detached' });
     });
     await resetDoc(DOC1);
   });
 
   it('process-map.png: a snapdoc-flow process map being edited', async () => {
-    const graph: FlowGraph = {
-      v: 1,
-      nodes: [
-        { id: 'join', kind: 'start', label: 'Configure IdP', x: 100, y: 80 },
-        { id: 'claims', kind: 'step', label: 'Map claims', x: 300, y: 80 },
-        { id: 'ok', kind: 'decision', label: 'Pilot passed?', x: 500, y: 80 },
-        { id: 'home', kind: 'end', label: 'Enforce SSO', x: 700, y: 80 },
-        { id: 'retry', kind: 'step', label: 'Review claims', x: 300, y: 240 },
-      ],
-      edges: [
-        { from: 'join', to: 'claims' },
-        { from: 'claims', to: 'ok' },
-        { from: 'ok', to: 'home', label: 'Yes' },
-        { from: 'ok', to: 'retry', label: 'No' },
-        { from: 'retry', to: 'claims' },
-      ],
-    };
-    const markdown = `${baseline(e2e, DOC1).trimEnd()}\n\n\`\`\`snapdoc-flow\n${serialize(graph)}\n\`\`\`\n`;
-    await putMarkdown(e2e, DOC1, markdown);
+    await prepareInvoice(true);
+    await putMarkdown(e2e, DOC3, finishedGuide());
     await withShotPage(async (page) => {
-      await openDoc(e2e, page, DOC1);
+      await openDoc(e2e, page, DOC3);
       const view = page.locator('.flow-view').first();
       await view.waitFor();
       await view.scrollIntoViewIfNeeded();
@@ -413,27 +380,28 @@ describe('product tour screenshots', () => {
         { label: 'map tool bar', box: () => boxOf(tools), side: 'left' },
       ]);
     });
-    await resetDoc(DOC1);
+    await resetDoc(DOC3);
   });
 
   it('history.png: the History drawer with several versions', async () => {
     await resetDoc(DOC2);
-    const base = baseline(e2e, DOC2);
+    const base = GUIDE;
+    await putMarkdown(e2e, DOC2, base);
     const title = base.split('\n')[0]!;
     const save = async (label: string): Promise<void> => {
       const res = await fetch(`${e2e.baseUrl}/api/docs/${DOC2}/versions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'manual', label }) });
       expect(res.ok, `version "${label}" saved`).toBe(true);
     };
     await save('Original');
-    const one = `${base.trimEnd()}\n\nFailed deliveries are retried up to 8 times with exponential backoff.\n`;
+    const one = `${base.trimEnd()}\n\nCompare the amount with the receipt.\n`;
     await putMarkdown(e2e, DOC2, one);
-    await save('Add retry note');
+    await save('Add comparison');
     const two = one.replace(title, `${title} (reviewed)`);
     await putMarkdown(e2e, DOC2, two);
     await save('Mark as reviewed');
-    const three = `${two.trimEnd()}\n\nAfter the last retry the event moves to the dead-letter queue.\n`;
+    const three = `${two.trimEnd()}\n\nIf the amounts differ, ask billing.\n`;
     await putMarkdown(e2e, DOC2, three);
-    await save('Add dead-letter note');
+    await save('Add escalation');
 
     await withShotPage(async (page) => {
       await openDoc(e2e, page, DOC2);
@@ -449,7 +417,6 @@ describe('product tour screenshots', () => {
       await shoot(page, 'history.png', [
         { label: 'version list', box: () => boxOf(list), side: 'left' },
         { label: 'text changes (diff)', box: () => boxOf(changes), side: 'left' },
-        { label: 'Restore button', box: () => boxOf(drawer.getByRole('button', { name: /Restore this version/ })), side: 'left' },
       ]);
       await page.keyboard.press('Escape');
       await drawer.waitFor({ state: 'detached' });
@@ -458,9 +425,10 @@ describe('product tour screenshots', () => {
   });
 
   it('export.png: the export tray after a finished PDF export', async () => {
-    await resetDoc(DOC1);
+    await prepareInvoice(true);
+    await putMarkdown(e2e, DOC3, finishedGuide());
     await withShotPage(async (page) => {
-      await openDoc(e2e, page, DOC1);
+      await openDoc(e2e, page, DOC3);
       await page.getByTestId('export-button').click();
       const job = page.locator('[data-testid="export-job"][data-state="done"]').first();
       await job.waitFor({ timeout: 120_000 });
@@ -476,6 +444,6 @@ describe('product tour screenshots', () => {
         { label: 'tray with the ready PDF', box: () => boxOf(tray) },
       ]);
     });
-    await resetDoc(DOC1);
+    await resetDoc(DOC3);
   });
 });

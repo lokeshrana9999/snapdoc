@@ -12,7 +12,7 @@ export const OUT = path.join(REPO_ROOT, 'apps', 'server', 'test', 'out');
 export const RESULTS = path.join(OUT, 'perf-results.json');
 
 const COMPONENTS = ['Shell', 'Editor', 'Toolbar', 'Outline', 'EditorStage', 'FlowCanvas', 'HistoryDrawer', 'ExportTray'];
-const COUNTERS = ['tr:doc', 'tr:selection', 'tr:meta', 'headingsOf', 'decorations:codeLanguage', 'serialise', 'slash:aiEligibility'];
+const COUNTERS = ['tr:doc', 'tr:selection', 'tr:meta', 'headingsOf', 'decorations:codeLanguage', 'serialise', 'slash:writingSite', 'ai:writingProjection'];
 
 export const pct = (values: number[], p: number): number => {
   if (values.length === 0) return 0;
@@ -26,10 +26,10 @@ export interface PerfServer {
   close(): Promise<void>;
 }
 
-export async function startPerfServer(): Promise<PerfServer> {
+export async function startPerfServer(ai = new FakeAiAdapter({ chunkDelayMs: 5 })): Promise<PerfServer> {
   const seedDir = mkdtempSync(path.join(tmpdir(), 'snapdoc-perf-seed-'));
   writeDatasets(seedDir);
-  const e2e = await startE2E({ ai: new FakeAiAdapter({ chunkDelayMs: 5 }), extraSeedDirs: [seedDir] });
+  const e2e = await startE2E({ ai, extraSeedDirs: [seedDir] });
   return {
     e2e,
     seedDir,
@@ -81,6 +81,17 @@ export interface LongFrame { duration: number; blocking: number; scripts: Array<
 export let lastLoaf: LongFrame[] = [];
 
 export const reset = (page: Page): Promise<void> => page.evaluate(() => (window as never as { __snapdocPerf: { reset(): void } }).__snapdocPerf.reset());
+
+export async function previewFrames(page: Page) {
+  return page.evaluate(() => {
+    const { counts, samples } = (window as unknown as { __snapdocPerf: PerfProbe }).__snapdocPerf;
+    return {
+      received: counts['ai:deltaReceived'] ?? 0,
+      partial: [...(samples['ai:partialCommit'] ?? [])],
+      final: [...(samples['ai:finalCommit'] ?? [])],
+    };
+  });
+}
 
 /** Counters and key latencies since the last reset, flattened to Metrics. */
 export async function collect(page: Page): Promise<Metrics> {

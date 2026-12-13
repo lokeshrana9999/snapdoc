@@ -15,10 +15,13 @@
  *               not pretend to understand a free-form edit).
  * Every graph it builds comes from the request's own graph with stable, unique new ids.
  */
-import type { AiErrorCode, AiFeature, AiFlowFeature, AiStatus } from '@snapdoc/contracts';
+import {
+  DEMO_INLINE_PROMPT, DEMO_PREREQUISITES_PROMPT, DEMO_SUMMARY_PROSE, DEMO_WRITING_PROMPT,
+  type AiErrorCode, type AiTransformFeature, type AiFlowFeature, type AiStatus, type AiWritingRequest,
+} from '@snapdoc/contracts';
 import type { LogicalGraph, LogicalNode } from '@snapdoc/flow';
 import { AiError, type AiChunk, type AiPort, type AiRequest } from '../ports.js';
-import { parseFlowMessage, parseUserMessage } from '../services/ai-prompts.js';
+import { parseFlowMessage, parseUserMessage, parseWritingMessage } from '../services/ai-prompts.js';
 
 /** The paragraph the recorded examples cover (the status chip offers to copy it). */
 export const DEMO_EXAMPLE =
@@ -26,7 +29,7 @@ export const DEMO_EXAMPLE =
   + 'Test the connection before inviting your team.';
 
 /** Recorded answers for DEMO_EXAMPLE, one per feature. */
-export const DEMO_ANSWERS: Record<AiFeature, string> = {
+export const DEMO_ANSWERS: Record<AiTransformFeature, string> = {
   rewrite:
     'To set up single sign-on, open Settings, choose Security, turn on single sign-on, enter your identity provider URL '
     + 'and save. Test the connection before you invite your team.',
@@ -200,11 +203,35 @@ export function flowReply(request: FakeFlowRequest): FakeReply {
 /** `parts` and `delayMs` override the adapter's default chunking (the `slow` flow fixture). */
 export type FakeReply = { text: string; parts?: number; delayMs?: number } | { error: AiErrorCode } | { hang: true };
 
+export const DEMO_WRITING_ANSWERS = {
+  draft: '## Verify access\n\n1. Open Settings.\n2. Select Sign in.',
+  inline: 'Sign in',
+  prerequisites: '## Before you begin\n\n- Test account\n- Tenant name',
+  summary: 'Users sign in from Settings.',
+};
+
+export function recordedWriting(request: AiWritingRequest): FakeReply {
+  const { instruction, context } = request;
+  if (request.feature === 'summarize') {
+    if (!instruction && !context.title && !request.context.outline.length && request.context.prose === DEMO_SUMMARY_PROSE) {
+      return { text: DEMO_WRITING_ANSWERS.summary };
+    }
+  } else if (request.mode === 'inline') {
+    if (instruction === DEMO_INLINE_PROMPT) return { text: DEMO_WRITING_ANSWERS.inline };
+  } else {
+    if (instruction === DEMO_WRITING_PROMPT) return { text: DEMO_WRITING_ANSWERS.draft };
+    if (instruction === DEMO_PREREQUISITES_PROMPT) return { text: DEMO_WRITING_ANSWERS.prerequisites };
+  }
+  return { error: 'demo_unmatched' };
+}
+
 export interface FakeAiOptions {
   /** Decide the reply for a selection. Default: the recorded demo answers. */
-  respond?: (feature: AiFeature, selection: string) => FakeReply | Promise<FakeReply>;
+  respond?: (feature: AiTransformFeature, selection: string) => FakeReply | Promise<FakeReply>;
   /** Decide the reply for a process-map request. Default: `flowReply` (the keyword fixtures). */
   respondFlow?: (request: FakeFlowRequest) => FakeReply | Promise<FakeReply>;
+  /** Test scripts may supply an abort-aware chunk iterator. */
+  respondWriting?: (request: AiWritingRequest, signal: AbortSignal) => FakeReply | Promise<FakeReply> | AsyncIterable<AiChunk>;
   /** Pause between streamed chunks. Default 15 ms. */
   chunkDelayMs?: number;
   /** Merged over the demo status (eg `{ available: false, reason: 'not_installed' }`). */
@@ -213,7 +240,7 @@ export interface FakeAiOptions {
 
 const normalise = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-function recorded(feature: AiFeature, selection: string): FakeReply {
+function recorded(feature: AiTransformFeature, selection: string): FakeReply {
   return normalise(selection) === normalise(DEMO_EXAMPLE)
     ? { text: DEMO_ANSWERS[feature] }
     : { error: 'demo_unmatched' };
@@ -241,6 +268,7 @@ export class FakeAiAdapter implements AiPort {
   active = 0;
   private readonly respond: NonNullable<FakeAiOptions['respond']>;
   private readonly respondFlow: NonNullable<FakeAiOptions['respondFlow']>;
+  private readonly respondWriting: NonNullable<FakeAiOptions['respondWriting']>;
   private readonly chunkDelayMs: number;
   private readonly statusOverride: Partial<AiStatus>;
   private readonly hangers = new Set<AbortController>();
@@ -249,6 +277,7 @@ export class FakeAiAdapter implements AiPort {
   constructor(options: FakeAiOptions = {}) {
     this.respond = options.respond ?? recorded;
     this.respondFlow = options.respondFlow ?? flowReply;
+    this.respondWriting = options.respondWriting ?? recordedWriting;
     this.chunkDelayMs = options.chunkDelayMs ?? 15;
     this.statusOverride = options.status ?? {};
   }
@@ -273,8 +302,14 @@ export class FakeAiAdapter implements AiPort {
       throwIfAborted(signal);
       const parsed = parseUserMessage(req.user);
       const flow = parsed ? undefined : parseFlowMessage(req.user);
-      if (!parsed && !flow) throw new AiError('agent_failed', 'unreadable request');
-      const reply = await (parsed ? this.respond(parsed.feature, parsed.selection) : this.respondFlow(flow!));
+      const writing = parsed || flow ? undefined : parseWritingMessage(req.user);
+      if (!parsed && !flow && !writing) throw new AiError('agent_failed', 'unreadable request');
+      const reply = await (parsed ? this.respond(parsed.feature, parsed.selection)
+        : flow ? this.respondFlow(flow) : this.respondWriting(writing!, signal));
+      if (Symbol.asyncIterator in reply) {
+        yield* reply;
+        return;
+      }
       throwIfAborted(signal);
       if ('error' in reply) throw new AiError(reply.error);
       if ('hang' in reply) {

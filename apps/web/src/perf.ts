@@ -10,6 +10,7 @@ export const PERF = typeof location !== 'undefined' && /[?&]perf(?:[=&]|$)/.test
 
 const counts: Record<string, number> = {};
 const samples: Record<string, number[]> = {};
+let frameIndex = 0;
 
 /** Record one duration sample (ms) under `name` (no-op unless `?perf`). */
 export function perfTime(name: string, ms: number): void {
@@ -19,6 +20,11 @@ export function perfTime(name: string, ms: number): void {
 /** `performance.now()` when `?perf`, else 0 (so timing costs nothing in normal use). */
 export function perfNow(): number {
   return PERF ? performance.now() : 0;
+}
+
+/** Record the rAF index at which a layout effect observed a commit. */
+export function perfCommit(name: string): void {
+  if (PERF) perfTime(name, frameIndex);
 }
 
 /** Count one occurrence of `name` (no-op unless `?perf`). */
@@ -131,12 +137,14 @@ if (PERF && typeof window !== 'undefined') {
       frames = [];
       let last = performance.now();
       const tick = (now: number) => {
+        frameIndex++;
         frames.push(now - last);
         last = now;
         frameLoop = requestAnimationFrame(tick);
       };
       cancelAnimationFrame(frameLoop);
       frameLoop = requestAnimationFrame((now) => {
+        frameIndex++;
         last = now;
         frameLoop = requestAnimationFrame(tick);
       });

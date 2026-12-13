@@ -859,6 +859,8 @@ describe.each(MOTIONS)('flow editor with reducedMotion %s', (motion) => {
         await seedFlow(e2e, DOC2);
         await openFlowDoc(e2e, page, DOC2);
 
+        // Saved can precede the lazy canvas. Require the actual tab stops before walking them.
+        await insertedMapReady(page);
         // Into the map from the paragraph before it.
         await editor(page).getByText(BEFORE_MAP, { exact: true }).click();
         await page.keyboard.press('End');

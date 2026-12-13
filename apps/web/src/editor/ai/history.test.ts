@@ -4,10 +4,52 @@
  * (prosemirror-history via StarterKit's UndoRedo) and the suggestion plugin, without a DOM.
  */
 import { describe, expect, it } from 'vitest';
+import { applyInsertion, prepareInsertion } from './insertion';
 import { applyReplacement, buildReplacementTransaction, prepareReplacement, type Prepared } from './replacement';
 import { captureSelection, type Captured } from './selection';
 import { aiSuggestionKey } from './suggestion';
-import { rangeOf, select, toMd, type, undoOnce, viewOn, type FakeView } from './testing';
+import { atCaret, docOf, fakeView, rangeOf, redoOnce, select, toMd, type, undoOnce, viewOn, withPlugins, type FakeView } from './testing';
+import { captureWritingSite } from './writingContext';
+
+describe('writing insertion history', () => {
+  function accept(view: FakeView, answer: string) {
+    const site = captureWritingSite(view.state);
+    if (!site) throw new Error('Expected a writing site');
+    const prepared = prepareInsertion(view.state, site, site.mode, answer);
+    if ('invalid' in prepared) throw new Error(prepared.invalid);
+    expect(applyInsertion(view, prepared)).toBe(true);
+  }
+
+  it('keeps earlier prose and removes the slash query from undo and redo', () => {
+    const view = fakeView(withPlugins(atCaret(docOf('Select  now.'), 8)));
+    type(view, 1, 'Please ');
+    const from = rangeOf(view.state.doc, 'Select ')[1];
+    type(view, from, '/ai');
+    view.dispatch(view.state.tr.delete(from, from + 3).setMeta('addToHistory', false));
+    accept(view, 'Sign in');
+    expect(view.state.doc.textContent).toBe('Please Select Sign in now.');
+    expect(undoOnce(view)).toBe(true);
+    expect(view.state.doc.textContent).toBe('Please Select  now.');
+    expect(redoOnce(view)).toBe(true);
+    expect(view.state.doc.textContent).toBe('Please Select Sign in now.');
+  });
+
+  it('groups a heading and list together and separates typing immediately after accept', () => {
+    const view = fakeView(withPlugins(atCaret(docOf(''), 1)));
+    type(view, 1, '/ai');
+    view.dispatch(view.state.tr.delete(1, 4).setMeta('addToHistory', false));
+    const answer = '## Verify access\n\n1. Open Settings.\n2. Select Sign in.';
+    accept(view, answer);
+    type(view, view.state.selection.from, 'X');
+    expect(undoOnce(view)).toBe(true);
+    expect(toMd(view.state.doc)).toBe(answer + '\n');
+    expect(undoOnce(view)).toBe(true);
+    expect(view.state.doc.childCount).toBe(1);
+    expect(view.state.doc.firstChild?.content.size).toBe(0);
+    expect(redoOnce(view)).toBe(true);
+    expect(toMd(view.state.doc)).toBe(answer + '\n');
+  });
+});
 
 const CANON = 'Intro paragraph here.\n\nThe quick brown fox jumps over the lazy dog.\n\nOutro paragraph here.\n';
 

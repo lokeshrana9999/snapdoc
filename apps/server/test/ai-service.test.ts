@@ -86,6 +86,16 @@ const input = (over: Partial<AiSelectionRequest> = {}): AiRunRequest => ({ featu
 const codes = (events: AiEvent[]): string[] => events.map((e) => (e.type === 'error' ? `error:${e.code}` : e.type));
 
 describe('runAi phase 1 (before any stream)', () => {
+  it('checks the serialized writing budget before availability or admission', async () => {
+    const { port, limiter, logs, deps } = rig(ok('Draft'), { available: false });
+    const request = { feature: 'summarize', instruction: '', context: { title: '', outline: [], prose: '密'.repeat(4000) } } as const;
+    await expect(runAi(deps, { ...request, context: { ...request.context, outline: [] } }, live()))
+      .rejects.toMatchObject({ code: 'payload_too_large' });
+    expect(port.requests).toHaveLength(0);
+    expect(limiter.stats.running).toBe(0);
+    expect(logs[0]).toMatchObject({ feature: 'summarize', status: 'payload_too_large', promptVersion: 'v3' });
+    expect(JSON.stringify(logs)).not.toContain('密');
+  });
   it('rejects an over-long selection with payload_too_large, never touching the port or the limiter', async () => {
     const { port, limiter, logs, deps } = rig(ok('x y'));
     await expect(runAi(deps, input({ feature: 'steps', selection: 'a'.repeat(4_001) }), live())).rejects.toMatchObject({ code: 'payload_too_large' });
@@ -123,6 +133,56 @@ describe('runAi phase 1 (before any stream)', () => {
     await expect(waiting).rejects.toMatchObject({ code: 'canceled' });
     expect(limiter.stats).toEqual({ running: 1, queued: 0 });
     first.close();
+  });
+});
+
+describe('writing streams', () => {
+  const request = {
+    feature: 'write', mode: 'blocks', instruction: 'Private instruction',
+    context: { title: '', heading: '', prefix: '', suffix: '', before: 'Private context', after: '' },
+  } as const;
+
+  it('carries a split surrogate, bounds each SSE delta and uses the authoritative final', async () => {
+    const { deps, logs, port } = rig(async function* () {
+      yield { type: 'text', delta: `${'a'.repeat(511)}\ud83d` };
+      yield { type: 'text', delta: '\ude00b' };
+      yield { type: 'result', text: 'A different result.', durationMs: 7 };
+    });
+    const events = await collect(await runAi(deps, request, live()));
+    expect(events.slice(1, -1)).toEqual([{ type: 'delta', text: 'a'.repeat(511) }, { type: 'delta', text: '😀b' }]);
+    expect(events.at(-1)).toMatchObject({ type: 'result', text: 'A different result.' });
+    expect(logs[0]).toMatchObject({ inChars: port.requests[0]?.user.length, outChars: 19, status: 'ok' });
+    expect(JSON.stringify(logs)).not.toMatch(/Private|different/);
+    expect(port.closed).toBe(1);
+  });
+
+  it('rejects streamed overflow, malformed final Unicode, and unsafe final Markdown', async () => {
+    for (const [delta, final] of [['a'.repeat(3001), 'A safe draft.'], ['a', 'Malformed \ud800'], ['a', '![new](image.png)']]) {
+      const { deps, port, limiter } = rig(async function* () {
+        yield { type: 'text', delta: delta! };
+        yield { type: 'result', text: final!, durationMs: 1 };
+      });
+      const events = await collect(await runAi(deps, request, live()));
+      expect(events.at(-1)).toEqual({ type: 'error', code: 'bad_output' });
+      expect(events.some((event) => event.type === 'result')).toBe(false);
+      expect(port.closed).toBe(1);
+      expect(limiter.stats.running).toBe(0);
+    }
+  });
+
+  it('shares the transform queue and honors an abort before admission', async () => {
+    const { deps, port, limiter } = rig(ok('Draft.'));
+    const transform = await runAi(deps, input(), live());
+    const abort = new AbortController();
+    const queued = runAi(deps, request, abort.signal);
+    const rejected = expect(queued).rejects.toMatchObject({ code: 'canceled' });
+    await until(() => limiter.stats.queued === 1);
+    await expect(runAi(deps, request, live())).rejects.toMatchObject({ code: 'busy' });
+    abort.abort();
+    await rejected;
+    expect(port.requests).toHaveLength(0);
+    transform.close();
+    expect(limiter.stats).toMatchObject({ running: 0, queued: 0 });
   });
 });
 
@@ -228,9 +288,9 @@ describe('runAi events', () => {
     expect(logs.map((l) => l.status)).toEqual(['timeout']);
   });
 
-  it('reports agent_failed when the adapter ends without a result', async () => {
+  it('reports interrupted when the adapter ends without a result', async () => {
     const { deps } = rig(async function* () { yield { type: 'text', delta: 'partial' }; });
-    expect(codes(await collect(await runAi(deps, input(), live())))).toEqual(['meta', 'delta', 'error:agent_failed']);
+    expect(codes(await collect(await runAi(deps, input(), live())))).toEqual(['meta', 'delta', 'error:interrupted']);
   });
 
   it('reports bad_output for an invalid final answer and for streamed output past the cap', async () => {

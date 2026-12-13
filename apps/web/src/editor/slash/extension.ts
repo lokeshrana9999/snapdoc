@@ -35,7 +35,7 @@ export function createSlashPlugin(
       },
       handleKeyDown(view, event) {
         const s = slashKey.getState(view.state);
-        if (!s || event.isComposing || !MENU_KEYS.has(event.key)) return false;
+        if (!s || view.editable === false || event.isComposing || view.composing || !MENU_KEYS.has(event.key)) return false;
         const items = filterCommands(s.query, slashCommands, { state: view.state, from: s.from, to: view.state.selection.head, ai: aiOn() });
         const dispatch = view.dispatch.bind(view);
         // The row the menu shows as highlighted: the hovered one (not a transaction) or `index`.

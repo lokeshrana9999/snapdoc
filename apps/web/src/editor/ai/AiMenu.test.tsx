@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Editor } from '@tiptap/core';
 import * as selection from './selection';
-import { AiMenu, eligibilityReasons } from './AiMenu';
+import { AiMenu, eligibilityReasons, invocationMode } from './AiMenu';
 import { docOf, selecting } from './testing';
 import { EditorState } from '@tiptap/pm/state';
 
@@ -20,12 +20,17 @@ describe('AiMenu eligibility', () => {
       on: () => undefined,
       off: () => undefined,
     } as unknown as Editor;
-    const html = renderToStaticMarkup(<AiMenu editor={editor} onRun={() => undefined} />);
+    const html = renderToStaticMarkup(<AiMenu editor={editor} onRun={() => undefined} onCompose={() => undefined} focusCard={() => false} />);
     expect(html).toContain('data-testid="ai-button"');
     expect(html).not.toContain('role="menu"');
     expect(reads).toBe(0);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it('routes a caret to writing and a text selection to the same four actions', () => {
+    expect(invocationMode(EditorState.create({ doc: docOf('Open Settings.') }))).toBe('write');
+    expect(invocationMode(selecting('Open Settings.', 'Settings'))).toBe('transform');
   });
 
   it('gives the same reasons as the four per-action checks, disabled items included', () => {

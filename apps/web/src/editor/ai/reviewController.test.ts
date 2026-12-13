@@ -10,7 +10,7 @@ import type { AiRunOutcome } from '../../ai';
 import { MSG_STALE, MSG_UNSAFE } from './replacement';
 import { createReviewController, MSG_GENERIC, MSG_SIGN_IN, MSG_UNAVAILABLE, type AiReviewState } from './reviewController';
 import { aiSuggestionKey } from './suggestion';
-import { fakeView, schema, select, selecting, toMd, type, undoOnce, viewOn, type FakeView } from './testing';
+import { atCaret, docOf, emptyParagraphBefore, fakeView, schema, select, selecting, toMd, type, undoOnce, viewOn, withPlugins, type FakeView } from './testing';
 
 const MD = 'Intro paragraph here.\n\nThe quick brown fox jumps over the lazy dog.\n\nOutro paragraph here.\n';
 
@@ -41,6 +41,62 @@ const ok = (text: string): AiRunOutcome => ({ type: 'result', text, durationMs: 
 const failure = (code: string): AiRunOutcome => ({ type: 'error', code } as AiRunOutcome);
 const range = (view: FakeView) => aiSuggestionKey.getState(view.state)?.range ?? null;
 const docEdits = (view: FakeView) => view.log.filter((tr) => tr.docChanged).length;
+
+describe('writing review', () => {
+  it('refuses a ready draft when the editor becomes read-only', async () => {
+    const { view, controller, calls } = setup(fakeView(withPlugins(atCaret(docOf(''), 1))));
+    controller.compose();
+    controller.submit('Write');
+    calls[0]?.resolve(ok('Safe text.'));
+    await flush();
+    expect(controller.getState().phase).toBe('ready');
+    Object.assign(view, { editable: false });
+    controller.accept();
+    expect(docEdits(view)).toBe(0);
+    expect(view.state.doc.textContent).toBe('');
+  });
+
+  it('captures without a POST, stops, retries the same body and edits the previous prompt', async () => {
+    const { view, controller, calls } = setup(fakeView(withPlugins(atCaret(docOf(''), 1))));
+    controller.compose();
+    expect(controller.getState()).toMatchObject({ phase: 'compose', feature: 'write' });
+    expect(range(view)).toMatchObject({ from: 1, to: 1 });
+    controller.submit('  ');
+    expect(calls).toHaveLength(0);
+    controller.submit(' Draft a sign-in check ');
+    expect(controller.getState()).toMatchObject({ phase: 'running', waiting: true });
+    calls[0]?.onEvent?.({ type: 'meta', runId: 'one', provider: 'fake' });
+    calls[0]?.onEvent?.({ type: 'delta', text: 'invalid preview' });
+    controller.stop();
+    expect(controller.getState()).toMatchObject({ phase: 'stopped' });
+    expect(calls[0]?.signal.aborted).toBe(true);
+    controller.retry();
+    expect(calls[1]?.req).toEqual(calls[0]?.req);
+    calls[1]?.resolve(ok('## Checked draft\n\n1. First\n2. Second'));
+    await flush();
+    expect(controller.getState()).toMatchObject({ phase: 'ready', prepared: { kind: 'write_blocks' } });
+    expect(docEdits(view)).toBe(0);
+    controller.editPrompt();
+    expect(controller.getState()).toMatchObject({ phase: 'compose', instruction: 'Draft a sign-in check' });
+    expect(calls).toHaveLength(2);
+    controller.submit('Different draft');
+    expect(calls[2]?.req).toMatchObject({ instruction: 'Different draft' });
+  });
+
+  it('computes full context on summary choice and invalidates the composer on a document edit', () => {
+    const { view, controller, calls } = setup(fakeView(withPlugins(emptyParagraphBefore(docOf('Open Settings.'), 0))));
+    controller.compose();
+    expect(controller.getState()).toMatchObject({ phase: 'compose', summaryPossible: true });
+    controller.chooseMode('summarize');
+    expect(controller.getState()).toMatchObject({ phase: 'compose', summary: { context: { prose: 'Open Settings.' } } });
+    expect(calls).toEqual([]);
+    type(view, 1, 'Local edit');
+    expect(controller.getState()).toMatchObject({ phase: 'stale', message: 'Document changed. Draft closed.' });
+    controller.submit('');
+    expect(calls).toEqual([]);
+    expect(view.focusCount).toBe(0);
+  });
+});
 
 /** A plugin like Link's autolink: it appends a transaction to every document change. */
 const appender = () =>
@@ -281,6 +337,7 @@ describe('review controller: errors', () => {
     ['unavailable', MSG_UNAVAILABLE, false, true],
     ['timeout', 'Claude took too long. Try again.', true, false],
     ['busy', 'AI is busy. Try again in a moment.', true, false],
+    ['rate_limited', 'AI limit reached. Try later.', true, false],
     ['interrupted', 'The response was interrupted. Try again.', true, false],
     ['agent_failed', MSG_GENERIC, true, false],
     ['http_error', MSG_GENERIC, true, false],
@@ -302,7 +359,7 @@ describe('review controller: errors', () => {
     expect(controller.getState().phase).toBe('idle');
   });
 
-  it('retry after a failure is a fresh run and keeps focus in the editor', async () => {
+  it('retry after a failure is a fresh run and leaves focus for the card to manage', async () => {
     const { controller, calls, view } = setup();
     controller.start('rewrite');
     calls[0]?.resolve(failure('timeout'));
@@ -312,7 +369,7 @@ describe('review controller: errors', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1]?.signal).not.toBe(calls[0]?.signal);
     expect(controller.getState()).toMatchObject({ phase: 'running', preview: '' });
-    expect(view.focusCount).toBeGreaterThan(focused);
+    expect(view.focusCount).toBe(focused);
   });
 });
 

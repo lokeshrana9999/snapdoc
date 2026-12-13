@@ -15,6 +15,16 @@ import {
   type Captured,
 } from './selection';
 import { docOf, rangeOf, selecting, selectingBetween } from './testing';
+import { captureWritingSite } from './writingContext';
+
+it('keeps a caret and an explicit transform selection mutually exclusive', () => {
+  const selected = selecting('Choose Settings.', 'Settings');
+  expect(captureWritingSite(selected)).toBeNull();
+  expect('text' in captureSelection(selected, 'rewrite')).toBe(true);
+  const caret = selected.apply(selected.tr.setSelection(TextSelection.create(selected.doc, selected.selection.from)));
+  expect(captureWritingSite(caret)?.mode).toBe('inline');
+  expect('ineligible' in captureSelection(caret, 'rewrite')).toBe(true);
+});
 
 function ok(result: ReturnType<typeof captureSelection>): Captured {
   if ('ineligible' in result) throw new Error(`expected eligible, got: ${result.ineligible}`);

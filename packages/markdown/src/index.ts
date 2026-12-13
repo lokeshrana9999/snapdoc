@@ -12,3 +12,4 @@ export { createIncrementalMarkdown, type IncrementalMarkdown } from './increment
 export { blocks } from './blocks';
 export { marks } from './marks';
 export { extensions } from './extensions';
+export { validateWriting } from './writing';
