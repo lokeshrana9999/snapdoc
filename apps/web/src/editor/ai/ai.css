@@ -270,7 +270,8 @@
 }
 @media (pointer: coarse), (max-width: 600px) {
   .ai-menu__item {
-    min-height: var(--t-touch);
+    /* Keep the touch target above the minimum during subpixel popover motion. */
+    min-height: calc(var(--t-touch) + 2px);
   }
 }
 @media (max-width: 480px) {

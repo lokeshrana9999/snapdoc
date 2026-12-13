@@ -29,7 +29,7 @@ beforeAll(async () => {
     writeFileSync(path.join(dir, 'document.md'), md + '\n');
     if (name === 'image') writeFileSync(path.join(dir, 'images/test.png'), makePng());
   }
-  app = await startE2E({ extraSeedDirs: [root], ai: new FakeAiAdapter({
+  app = await startE2E({ extraSeedDirs: [root, path.join(REPO_ROOT, 'docs/product')], ai: new FakeAiAdapter({
     respondWriting: r => r.instruction === 'timeout' && ++timeoutRuns === 1 ? { error: 'timeout' } : { text: 'securely' },
     respond: (feature, selection) => ({ text: feature === 'shorten' ? 'Check your balance now.' : selection.replace('Check', 'Verify') }),
   }) });
@@ -108,6 +108,10 @@ it('B1 manages blank guides with recoverable deletion', async () => {
 
 it('B2 explains how to enable recorded demo', async () => {
   expect(readFileSync(path.join(REPO_ROOT,'docs/product/10-how-snapdoc-works/document.md'),'utf8')).toContain('AI_ADAPTER=fake');
+  await open('image');
+  await openDoc(app, page, '10-how-snapdoc-works');
+  await editor(page).getByText('AI_ADAPTER=fake', {exact:true}).waitFor();
+  await page.locator('header').getByText('AI demo', {exact:true}).waitFor();
 });
 
 it('B3 explains table restrictions for both slash commands', async () => {
@@ -157,13 +161,16 @@ it('B8 rejects invented gaps and ordinal citations', () => {
 
 it('B9 downloads under the exported heading', async () => {
   await open('image');
+  await editor(page).locator('h1').click();
+  await key('End');
+  await page.keyboard.type(' revised');
   await page.getByTestId('export-button').click();
   const link = page.getByTestId('export-download').first();
   await link.waitFor({state:'attached',timeout:30000});
   if (!await link.isVisible()) await page.getByTestId('export-tray-toggle').click();
   const download = page.waitForEvent('download');
   await link.click();
-  expect((await download).suggestedFilename()).toBe('Invoice checks.pdf');
+  expect((await download).suggestedFilename()).toBe('Invoice checks revised.pdf');
 });
 
 it('B10 shows a phone map scroll cue', async () => {
