@@ -149,3 +149,20 @@ First verify failed the reduced-motion flow keyboard case at line 871. The edito
 ### Deferred
 
 None.
+
+## Product docs rewrite, 2026-12-13
+
+Commit subject `Docs rewrite: guide writers through an invoice check and trace the code behind it`. The four seeded guides retain their titles. Inspected all seven walkthrough images and four editor previews. The recorded sign-in checklist is adapted to the invoice example after acceptance.
+
+| Command | AI_ADAPTER | Exit | Tests run | Failed |
+| --- | --- | --- | --- | --- |
+| `npm run docs:shots -w @snapdoc/server` (first capture) | fake | 0 | 7 | 0 |
+| `npm run docs:shots -w @snapdoc/server` (adjusted callouts and masked export) | fake | 0 | 7 | 0 |
+| `npm run typecheck` | fake | 0 | 0 | 0 |
+| `npm test` | fake | 1 | 2595 | 3 |
+| `npm test` | none | 0 | 2595 | 0 |
+| `npm run build` | none | 0 | 0 | 0 |
+| `npm run test:product-docs` with `SNAPDOC_WRITE_DOC_PDFS=1` | none | 0 | 9 | 0 |
+| `npm run verify` | none | 0 | 4118 | 0 |
+
+The first unit run set fake globally. Three tests in ai-flow and ai-routes expect disabled AI. Reran with none, leaving injected fakes and all assertions intact. Four documents passed the codec and asset check, five tests checked seeding and print, and four checked the editor. Copied the previews from `apps/server/test/out/docs-in-app-*.png` to `docs/pdf/in-app/`. Verify passed 22 suites, including 103 e2e tests. Counts include repeated tests across suites. No deferred work.

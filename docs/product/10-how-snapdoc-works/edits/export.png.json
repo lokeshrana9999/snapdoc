@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "source": {
-    "sha256": "e146108431dced43956cb28cbba711c32742a113d8ef6b1be7c073e29349b7d7",
+    "sha256": "d35a882611d57e3a71c117f6e9993a8a1e456fa7d34c0e0405519b5ff54e90ef",
     "width": 1400,
     "height": 900
   },
@@ -23,7 +23,7 @@
       "type": "step",
       "at": {
         "x": 1078.2,
-        "y": 636.2
+        "y": 655.7
       },
       "n": 2,
       "size": 44.8,
