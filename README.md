@@ -11,25 +11,32 @@ A local-first Markdown and screenshot editor with optional AI writing, process m
 
 Requires **Node 24** and **npm 11**.
 
-PowerShell:
+1. Install dependencies (~75 s; npm 11 warnings about unreviewed install scripts for `better-sqlite3`, `esbuild`, and `tesseract.js` are harmless and need no approval):
 
-```powershell
-npm install; npm start
-```
+   ```bash
+   npm install
+   ```
 
-POSIX shell (macOS / Linux):
+2. Install Playwright's Chromium binary once (if not already present on your machine) so PDF exports and browser tests work:
 
-```bash
-npm install && npm start
-```
+   ```bash
+   npx playwright install chromium
+   ```
 
-Open `http://127.0.0.1:3000`. If Playwright's Chromium binary is not installed yet on your machine, install it once so PDF exports and browser tests work:
+3. Build the web app and start the server:
 
-```bash
-npx playwright install chromium
-```
+   ```bash
+   npm start
+   ```
 
-On first boot, snapdoc seeds the three assignment samples (`assignment/samples/`) and four self-documented product guides (`docs/product/`) into `data/` (gitignored). Documents live as plain Markdown files under `data/docs/`, with edit layers, version manifests, and export jobs in SQLite (`data/app.db`). Delete `data/` to start fresh.
+Wait for the `"Server listening"` log line (first start builds the web bundle and warms Chromium, ~20 s), then open the printed URL (default `http://127.0.0.1:3000`).
+
+On first boot, snapdoc seeds the three assignment samples (`assignment/samples/`) and four self-documented product guides (`docs/product/`) into `data/` (gitignored). Documents live as plain Markdown files under `data/docs/`, with edit layers, version manifests, and export jobs in SQLite (`data/app.db`). Delete `data/` to start fresh. To use a custom port or separate empty data directory, set `PORT` and `DATA_DIR` before `npm start` (and use that port in browser and status URLs):
+
+- PowerShell: `$env:PORT = '3300'; $env:DATA_DIR = '.tmp-data'; npm start`
+- POSIX: `PORT=3300 DATA_DIR=.tmp-data npm start`
+
+**First PDF export:** open a document (for example, sample 01), click **Export PDF**, wait for **Ready** in the **PDF exports** tray, and click **Download** (PDFs do not auto-download).
 
 Development with hot reload (`http://localhost:5173` for Vite, `http://127.0.0.1:3000` for Fastify):
 
@@ -76,7 +83,7 @@ curl -s http://127.0.0.1:3000/api/health
 
 In the editor at `http://127.0.0.1:3000`:
 
-1. **Write at the cursor:** click the top-bar **AI demo** chip and press **Copy writing prompt**. On an empty paragraph, open `/ai` (or press `Ctrl+J`), paste `Draft a sign-in check`, and press **Generate**. Review the card, press **Accept**, and press `Ctrl+Z` to undo in one step.
+1. **Write at the cursor:** click the top-bar **AI demo** chip and press **Copy writing prompt**. Move to an empty plain paragraph (at the end of sample 01, press `Ctrl+End` then `Enter` twice to leave the checklist), press `Ctrl+J` (or type `/ai`) to confirm the writing prompt opens, paste `Draft a sign-in check`, and press **Generate**. Wait for **Ready to review**, press **Accept**, and press `Ctrl+Z` to undo in one step.
 2. **Transform a selection:** click **Copy example paragraph** in the **AI demo** chip, paste it, select the whole paragraph, open **AI**, and choose **Turn into steps** (or **Rewrite**, **Shorten**, **Fix grammar**). Press **Accept**, then `Ctrl+Z`.
 3. **Generate a process map:** on an empty line, type `/flow`, pick **Generate with AI**, enter any instruction (or use `retry` / `support` to change an existing map), review the preview, and press **Accept**.
 4. **Summarise a document:** create a guide with only `Open Settings. Select Sign in.`, add an empty line above it, open **AI**, choose **Summarise document** with a blank direction, and generate (recorded reply: `Open Settings and select Sign in.`).
@@ -103,9 +110,29 @@ Disable AI completely with `AI_ADAPTER=none` (PowerShell: `$env:AI_ADAPTER = 'no
 
 ## Prove it
 
-`npm run verify` runs 22 suites covering all 27 brief lines and writes logs to `verify-logs/` plus `verify-logs/verify-table.md`.
+### Quick checks (standalone commands)
 
-### Verification summary (`npm run verify`)
+Run any of these directly without running the full suite (example timings measured on a clean clone):
+
+```bash
+npm run test:extend        # ~4 s  — adding an annotation tool is 1 file + 1 index line
+npm run build              # ~7 s  — production web bundle
+npm run test:parity        # ~8 s  — Konva stage vs compose() 0-pixel parity in Chromium
+npm run test:flow          # ~8 s  — snapdoc-flow model, layout, SVG scene, Markdown block
+npm run test:compositor    # ~9 s  — image compositor golden pixels and redaction checks
+npm run test:roundtrip     # ~14 s — Markdown <-> editor byte-identity on 3 samples + 44 fixtures
+npm run test:redact        # ~21 s — local OCR Suggest redactions 3/3 on sample 03
+npm run typecheck          # ~22 s — TypeScript check across all 6 workspaces
+npm run test:product-docs  # ~32 s — 4 self-documented guides round-trip, seed, and export
+npm run test:load          # ~34 s — 20 concurrent forced exports while saving
+npm test                   # ~87 s — 2,600 unit and API tests across 124 files
+```
+
+See [AGENTS.md](AGENTS.md#verification-and-test-commands) for the full command table.
+
+### Full verification (`npm run verify`)
+
+`npm run verify` runs all 22 suites (~21 min) covering all 27 brief lines and writes logs to `verify-logs/` plus `verify-logs/verify-table.md`. The `Suite` column below lists `verify` suite IDs (run a subset with `npm run verify -- --only=roundtrip,load`), with example timings from one full run:
 
 - **Unit & API suite (`npm test`):** 2,600 tests passed across 124 files (`@snapdoc/annotate` 231, `@snapdoc/flow` 509, `@snapdoc/markdown` 408, `@snapdoc/server` 677, `@snapdoc/web` 775).
 - **Load test (`npm run test:load` — 20 concurrent forced exports while saving every 200 ms):**
@@ -117,7 +144,7 @@ Disable AI completely with `AI_ADAPTER=none` (PowerShell: `$env:AI_ADAPTER = 'no
 - **Determinism (`npm run test:determinism`):** 10/10 passed — 3 forced exports plus 1 post-restart export of each sample (and edited sample 03) yield identical SHA-256 hashes.
 - **Smart redaction (`npm run test:redact` + `spikes/ocr/RESULT.md`):** 3/3 targets found on sample 03 (`2560x1440`) with local `tesseract.js` in 2.6–2.8 s `recognize()` (+ ~0.5 s worker init), cached by SHA-256 thereafter.
 
-| Suite | Scope | Result | Time |
+| Suite | Scope | Result | Example time |
 | --- | --- | --- | --- |
 | `roundtrip` | Markdown <-> editor byte-identity on 3 samples + 44 fixtures | PASS | 11 s |
 | `flow` | `snapdoc-flow` model, layout, SVG scene, and Markdown block | PASS | 6 s |
