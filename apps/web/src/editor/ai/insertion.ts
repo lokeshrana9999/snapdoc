@@ -1,7 +1,8 @@
 import { isWellFormedUnicode, type AiWritingMode } from '@snapdoc/contracts';
-import { markdownToPM, parseMarkdown, validateWriting } from '@snapdoc/markdown';
+import { markdownToPM, parseMarkdown, validateWriting, type PMDoc } from '@snapdoc/markdown';
 import { Fragment, Node as PMNode, Slice, type Schema } from '@tiptap/pm/model';
 import { Selection, TextSelection, type EditorState } from '@tiptap/pm/state';
+import { perfNow, perfTime } from '../../perf';
 import { dispatchAccepted, markAccepted, roundTrip, type ReplacementTarget } from './replacement';
 import type { WritingSite } from './writingContext';
 
@@ -60,9 +61,10 @@ function prepareBlocks(schema: Schema, site: WritingSite, text: string): Prepare
   return { kind: 'write_blocks', doc, from: blockFrom, to: blockTo, content };
 }
 
-/** Verify exactly the proposed document, including all existing neighbours, away from the view. */
-export function prepareInsertion(state: EditorState, site: WritingSite, mode: AiWritingMode, answer: string):
-PreparedInsertion | { invalid: string } {
+type InsertionResult = PreparedInsertion | { invalid: string };
+
+function proposeInsertion(state: EditorState, site: WritingSite, mode: AiWritingMode, answer: string):
+{ prepared: PreparedInsertion; proposed: PMNode } | { invalid: string } {
   if (state.doc !== site.doc) return { invalid: INSERT_STALE };
   const validated = validateWriting(mode, answer);
   if (!validated.ok || (mode === 'inline') !== (site.mode === 'inline')) return { invalid: INSERT_UNSAFE };
@@ -72,12 +74,78 @@ PreparedInsertion | { invalid: string } {
     if (prepared) {
       const proposed = site.doc.replace(prepared.from, prepared.to, new Slice(prepared.content, 0, 0));
       proposed.check();
-      const blocks: PMNode[] = [];
-      proposed.forEach((block) => blocks.push(block));
-      if (proposed.eq(roundTrip(schema, blocks))) return prepared;
+      return { prepared, proposed };
     }
   } catch {
     // The installed schema or codec cannot represent the proposed insertion.
+  }
+  return { invalid: INSERT_UNSAFE };
+}
+
+/** Verify exactly the proposed document, including all existing neighbours, away from the view. */
+export function prepareInsertion(state: EditorState, site: WritingSite, mode: AiWritingMode, answer: string): InsertionResult {
+  const proposal = proposeInsertion(state, site, mode, answer);
+  if ('invalid' in proposal) return proposal;
+  const { proposed, prepared } = proposal;
+  try {
+    const blocks: PMNode[] = [];
+    proposed.forEach((block) => blocks.push(block));
+    if (proposed.eq(roundTrip(state.schema, blocks))) return prepared;
+  } catch {
+    // The checked proposal must survive serialization and parsing.
+  }
+  return { invalid: INSERT_UNSAFE };
+}
+
+interface CodecReply {
+  decoded: PMDoc;
+  durationMs: number;
+}
+
+function verifyInWorker(proposed: PMDoc, signal: AbortSignal): Promise<CodecReply | null> {
+  return new Promise((resolve) => {
+    signal.throwIfAborted();
+    const worker = new Worker(new URL('./insertion.worker.ts', import.meta.url), { type: 'module' });
+    const finish = (reply: CodecReply | null) => {
+      signal.removeEventListener('abort', abort);
+      worker.terminate();
+      resolve(reply);
+    };
+    const abort = () => finish(null);
+    signal.addEventListener('abort', abort, { once: true });
+    worker.onmessage = (event: MessageEvent<CodecReply | null>) => finish(event.data);
+    worker.onerror = () => finish(null);
+    worker.onmessageerror = () => finish(null);
+    try {
+      worker.postMessage(proposed);
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+/** Run the full Markdown codec off the editor thread and verify the returned document with its schema. */
+export async function prepareInsertionAsync(
+  state: EditorState, site: WritingSite, mode: AiWritingMode, answer: string, signal: AbortSignal,
+): Promise<InsertionResult> {
+  if (typeof Worker === 'undefined') return prepareInsertion(state, site, mode, answer);
+  const start = perfNow();
+  const proposal = proposeInsertion(state, site, mode, answer);
+  if ('invalid' in proposal) return proposal;
+  const { prepared, proposed } = proposal;
+  try {
+    const pending = verifyInWorker(proposed.toJSON() as PMDoc, signal);
+    const beforeWorkerMs = perfNow() - start;
+    const result = await pending;
+    if (result && !signal.aborted) {
+      const afterWorker = perfNow();
+      const equal = proposed.eq(PMNode.fromJSON(state.schema, result.decoded));
+      perfTime('ai:prepareInsertion', beforeWorkerMs + perfNow() - afterWorker);
+      perfTime('ai:insertionCodec', result.durationMs);
+      if (equal) return prepared;
+    }
+  } catch {
+    // An unavailable worker or failed validation leaves Accept disabled.
   }
   return { invalid: INSERT_UNSAFE };
 }

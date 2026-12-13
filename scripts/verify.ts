@@ -69,7 +69,7 @@ const BRIEF: { line: string; suites: string[] }[] = [
   { line: 'PDF: 10+ concurrent exports complete cleanly without degrading the editor', suites: ['load', 'chaos'] },
   { line: 'Samples: the three provided documents open and export cleanly', suites: ['pdf', 'pagination', 'determinism'] },
   { line: 'Bonus: local version history, inspect and revert (text and images)', suites: ['unit', 'history'] },
-  { line: 'Bonus: inline AI on a selection (fake adapter; verify never calls a real agent)', suites: ['unit', 'e2e'] },
+  { line: 'Writing with AI: drafts at the caret, full summaries and explicit selection edits with checked review and streaming budgets (fake adapter)', suites: ['unit', 'e2e', 'perf'] },
   { line: 'Bonus: smart redaction suggests blur boxes (local OCR; 3/3 targets on sample 03)', suites: ['unit', 'redact'] },
   { line: 'Bonus: step numbers, spotlight, style presets, hotkeys V R O A T B C N S', suites: ['compositor', 'parity', 'redact'] },
   { line: 'Phase 7.5: process maps persist as snapdoc-flow markdown and print as vector SVG', suites: ['flow', 'flow-pdf', 'roundtrip'] },

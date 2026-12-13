@@ -6,14 +6,18 @@
  * because they do; frame times are rAF deltas, capped at vsync, so p95 above 17.5 ms means dropped
  * frames.
  */
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { imageSize } from 'image-size';
 import type { Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DEMO_INLINE_PROMPT } from '@snapdoc/contracts';
+import { DEMO_WRITING_ANSWERS, FakeAiAdapter } from '../../src/adapters/ai-fake.js';
+import type { AiChunk } from '../../src/ports.js';
 import { editor, saved } from '../e2e/harness.js';
+import { frames as nextFrames } from '../e2e/motion-helpers.js';
 import { ANNOT, ANNOT_IMAGE, LONG, SHOTS } from './datasets.js';
-import { caretInParagraph, collect, frames, outlineRowsMounted, perfPage, reset, startPerfServer, typed, watchOutlineRows, type PerfServer } from './perf-helpers.js';
+import { caretInParagraph, collect, frames, OUT, outlineRowsMounted, perfPage, previewFrames, reset, startPerfServer, typed, watchOutlineRows, type PerfServer } from './perf-helpers.js';
 
 /** Keydown to next frame, p95, typing mid-doc in the 2,000-block document (ms). */
 export const KEY_P95_BUDGET_MS = 40;
@@ -40,8 +44,23 @@ export const SLASH_FILTER_MAIN_P95_BUDGET_MS = 20;
 export const SLASH_OPEN_MAIN_BUDGET_MS = 45;
 
 let server: PerfServer;
+const BURSTS = 10;
+const DELTAS_PER_BURST = 20;
+const TOTAL_DELTAS = BURSTS * DELTAS_PER_BURST;
+let gates: Array<PromiseWithResolvers<void>> = [];
+
+async function* writeBurst(): AsyncGenerator<AiChunk> {
+  const current = gates;
+  for (const gate of current.slice(0, BURSTS)) {
+    await gate.promise;
+    for (let i = 0; i < DELTAS_PER_BURST; i++) yield { type: 'text', delta: 'x' };
+  }
+  await current[BURSTS]!.promise;
+  yield { type: 'result', text: DEMO_WRITING_ANSWERS.inline, durationMs: 1 };
+}
+
 beforeAll(async () => {
-  server = await startPerfServer();
+  server = await startPerfServer(new FakeAiAdapter({ chunkDelayMs: 0, respondWriting: writeBurst }));
 }, 180_000);
 afterAll(async () => {
   await server?.close();
@@ -156,10 +175,16 @@ describe('perf budgets', () => {
       await page.waitForTimeout(200);
       const open = await collect(page);
       expect(open['key main-thread p95 ms'] ?? 0, 'opening key').toBeLessThanOrEqual(SLASH_OPEN_MAIN_BUDGET_MS);
+      expect(open['slash:writingSite'], 'one check on open').toBe(1);
+      expect(open['ai:writingProjection']).toBe(0);
       await reset(page);
+      let checks = 0;
       for (const ch of 'writex') {
         await page.keyboard.press(ch);
         await page.waitForTimeout(60);
+        const current = (await collect(page))['slash:writingSite']!;
+        expect(current - checks, 'at most one check for the new query state and range').toBeLessThanOrEqual(1);
+        checks = current;
       }
       await page.waitForTimeout(200);
       const filter = await collect(page);
@@ -168,7 +193,93 @@ describe('perf budgets', () => {
       expect(filter['slash:writingSite'], 'writing site checked during filtering').toBeGreaterThan(0);
       expect(filter['slash:writingSite'], 'at most one writing site check per key').toBeLessThanOrEqual(6);
       expect(filter['ai:writingProjection'], 'context projected only after confirmation').toBe(0);
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Enter');
+      await page.locator('[data-testid="ai-card"][data-phase="compose"]').waitFor();
+      expect((await collect(page))['ai:writingProjection']).toBe(1);
     });
+  });
+
+  it.each(['no-preference', 'reduce'] as const)('writing deltas and acceptance stay within budget with motion %s', async (motion) => {
+    gates = Array.from({ length: BURSTS + 1 }, () => Promise.withResolvers<void>());
+    try {
+      await onPage(LONG, async (page) => {
+        await page.emulateMedia({ reducedMotion: motion });
+        await page.getByTestId('ai-button').waitFor();
+        const saves: string[] = [];
+        page.on('request', (request) => {
+          if (request.method() === 'PUT' && new URL(request.url()).pathname === `/api/docs/${LONG}`) saves.push(request.url());
+        });
+        await caretInParagraph(page, 20);
+        await page.keyboard.type('x');
+        await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Control+j');
+        const card = page.getByTestId('ai-card');
+        await card.getByRole('textbox').waitFor(); // warm the lazy card
+        await card.getByRole('button', { name: 'Cancel' }).click();
+        await expect.poll(() => saves.length).toBe(1);
+        await saved(page);
+        const quiet = ['render:Shell', 'render:Editor', 'tr:doc', 'tr:meta', 'tr:selection', 'headingsOf', 'serialise'] as const;
+        const controls = await collect(page);
+        for (const metric of quiet) expect(controls[metric], `positive control for ${metric}`).toBeGreaterThan(0);
+
+        await page.keyboard.press('Control+j');
+        await card.getByRole('textbox').fill(DEMO_INLINE_PROMPT);
+        await card.getByRole('button', { name: 'Generate' }).click();
+        await page.locator('[data-testid="ai-card"][data-phase="streaming"]').waitFor();
+        await reset(page);
+        saves.length = 0;
+        await page.evaluate(() => (window as unknown as { __snapdocPerf: { framesStart(): void } }).__snapdocPerf.framesStart());
+        for (let i = 0; i < BURSTS; i++) {
+          await nextFrames(page, 1);
+          gates[i]!.resolve();
+          await expect.poll(async () => (await previewFrames(page)).received).toBe((i + 1) * DELTAS_PER_BURST);
+        }
+        await nextFrames(page, 2);
+        const during = await previewFrames(page);
+        expect(during.received).toBe(200);
+        expect(during.final).toEqual([]);
+        if (motion === 'reduce') expect(during.partial).toEqual([]);
+        else {
+          expect(during.partial.length).toBeGreaterThan(0);
+          expect(new Set(during.partial).size, 'at most one committed preview per frame').toBe(during.partial.length);
+        }
+        const m = await collect(page);
+        for (const metric of quiet) expect(m[metric], metric).toBe(0);
+        expect(saves).toEqual([]);
+        expect(await card.getByRole('button', { name: 'Accept' }).count()).toBe(0);
+
+        gates[BURSTS]!.resolve();
+        const accept = card.getByRole('button', { name: 'Accept' });
+        await accept.waitFor();
+        expect(await card.getByTestId('ai-suggestion').textContent()).toContain(DEMO_WRITING_ANSWERS.inline);
+        expect((await collect(page))['tr:doc']).toBe(0);
+        expect(saves).toEqual([]);
+        const terminal = await previewFrames(page);
+        expect(terminal.final).toHaveLength(1);
+        expect(terminal.partial).toEqual(during.partial);
+        expect(terminal.partial).not.toContain(terminal.final[0]);
+        const preparation = await collect(page);
+        expect(preparation['ai:prepareInsertion calls']).toBe(1);
+        expect(preparation['ai:insertionCodec calls']).toBe(1);
+        expect(preparation['ai:prepareInsertion max ms'], 'main-thread preparation stays below a long task').toBeLessThan(50);
+        mkdirSync(OUT, { recursive: true });
+        writeFileSync(path.join(OUT, `perf-ai-writing-${motion}.json`), JSON.stringify({
+          ...terminal,
+          prepareInsertionMs: preparation['ai:prepareInsertion max ms'],
+          codecWorkerMs: preparation['ai:insertionCodec max ms'],
+        }, null, 2));
+        await accept.click();
+        await nextFrames(page, 2);
+        expect(await previewFrames(page)).toEqual(terminal);
+        expect((await collect(page))['tr:doc']).toBe(1);
+        const samples = await page.evaluate(() => (window as unknown as { __snapdocPerf: { framesStop(): number[] } }).__snapdocPerf.framesStop());
+        expect(samples.length, 'the browser ran at least ten animation frames').toBeGreaterThanOrEqual(BURSTS);
+        await saved(page);
+      });
+    } finally {
+      for (const gate of gates) gate.resolve();
+    }
   });
 
   it(`scrolling the long doc: worst frame within ${SCROLL_FRAME_MAX_BUDGET_MS} ms`, async () => {

@@ -1,6 +1,6 @@
 # Architecture
 
-Snapdoc is a local-first documentation editor: markdown on disk, a React client, and a Fastify server that owns saving, history, PDF export and the AI and OCR helpers. This document covers the server's hexagonal layout (services, ports, adapters), the six workspace packages, three request flows (save, export, AI) and where the client plugs in. Two of the flows are drawn as `snapdoc-flow` process maps, the same format the editor uses for diagrams.
+Snapdoc is a local-first documentation editor with Markdown on disk, a React client, and a Fastify server that owns saving, history, PDF export and the AI and OCR helpers. Optional AI drafting and edits use Claude through the signed-in CLI. This document covers the server's hexagonal layout (services, ports, adapters), the six workspace packages, three request flows (save, export, AI) and where the client plugs in. Two of the flows are drawn as `snapdoc-flow` process maps, the same format the editor uses for diagrams.
 
 ## The hexagonal layout
 
@@ -42,7 +42,7 @@ Every port has a production adapter. Where tests use something else, the last co
 | `ExportFiles` | `FsExportFiles` (temp file, then rename) | `MemoryExportFiles` |
 | `EventStream` | `MemoryEventStream`, served by `SseHub` | the same class |
 | `JobQueue` | `ExportQueue` (a service) | `FakeJobQueue` |
-| `AiPort` | `ClaudeCliAdapter` | `FakeAiAdapter` (labelled demo), `NoneAiAdapter` |
+| `AiPort` (stream text replies for writing, transforms and maps) | `ClaudeCliAdapter` | `FakeAiAdapter` (recorded demo and injected test replies), `NoneAiAdapter` |
 | `OcrPort` | `TesseractOcrAdapter` | `FakeOcrAdapter`, `NoneOcrAdapter` |
 
 The test doubles for the renderer, queue, job store, files and timers live in `apps/server/test/fakes/index.ts`. The AI and OCR fakes ship in `src/adapters` because the demo mode and every AI test use them. Adapters with real behaviour also have contract tests (`job-store.contract.test.ts`, `export-files.contract.test.ts`, `version-store.contract.test.ts`) so a fake and the real adapter cannot drift apart.
@@ -53,8 +53,8 @@ The workspaces export TypeScript source directly, so there is no build step betw
 
 | Package | Responsibility |
 | --- | --- |
-| `packages/contracts` | zod schemas and types shared by client and server: documents, edit layers, versions, export jobs and metadata, AI events, the `api` path builders, `etagForRev`. |
-| `packages/markdown` | The codec. Markdown to ProseMirror JSON and back (`markdownToPM`, `pmToMarkdown`), the block and mark registries, the Tiptap extensions, and `toPrintHtml` for PDFs. |
+| `packages/contracts` | Shared zod schemas and types for documents, edits, versions, exports, strict AI requests and events, plus the AI writing input budget, `api` path builders and `etagForRev`. |
+| `packages/markdown` | The Markdown and ProseMirror JSON codec, block and mark registries, Tiptap extensions, shared validator for AI writing and `toPrintHtml` for PDFs. |
 | `packages/annotate` | Edit layers as data: tool registry (one file per tool), `compose()` to draw a layer onto pixels, and an `/konva` subpath for interaction. |
 | `packages/flow` | The `snapdoc-flow` format: strict `parse` and `validate`, grid layout, edge routing, an SVG scene tree and edit helpers. No DOM or Node imports. |
 | `apps/web` | React client: editor, image annotator, history drawer, export tray, save loop. |
@@ -108,13 +108,20 @@ An attempt calls `Renderer.renderPdf`. `WorkerRenderer` sends the images to a wo
 
 ### AI
 
-The editor sends `POST /api/ai/run` with a feature (`rewrite`, `shorten`, `fix_grammar`, `steps`, or the process-map features `flowGenerate` and `flowChange`) and the selected text. The route sits behind `aiGuard`: loopback peers only, a local `Host`, the `x-snapdoc-ai` header and a same-origin `Origin`, because this endpoint spends the user's Claude allowance.
+The editor sends `POST /api/ai/run`. The route checks loopback and local `Host`, the `x-snapdoc-ai` header, same-origin `Origin`, and the strict request schema before calling the service.
 
-`runAi` in `services/ai.ts` checks the input cap, asks `AiPort.status()` whether a provider exists and takes a slot from `AiLimiter`. The limiter allows two runs at once (`AI_MAX_CONCURRENT`, 1 to 4) and two waiting for up to 20 seconds, then answers `busy`. The service then streams `meta`, `delta` and exactly one `result` or `error` event, with first-byte, idle and total timeouts. It checks the answer's shape before sending it on, and it logs metadata only, never text.
+| Feature | Request fields beyond the feature |
+| --- | --- |
+| `write` | Mode (inline or blocks), instruction, title, preceding heading, prefix, suffix, before and after. |
+| `summarize` | Optional direction (empty for the default), title, outline and all eligible prose. |
+| `rewrite`, `shorten`, `fix_grammar`, `steps` | Selected text. |
+| `flowGenerate`, `flowChange` | Instruction, plus the current graph for `flowChange`. |
+
+`writingContext.ts` projects writing or summary context from the unsaved editor snapshot and exposes it in View text. It skips images, OCR, annotations, maps, code, tables and link destinations. `services/ai.ts` checks the canonical serialized writing request against the shared budget before checking provider status or acquiring a slot. The limiter allows two runs at once (`AI_MAX_CONCURRENT`, 1 to 4) and two waiting for up to 20 seconds, then answers `busy`. The service streams `meta`, provisional `delta` events and exactly one checked `result` or `error` while connected. It applies first-byte, idle and total timeouts, and logs metadata including the prompt version.
 
 `ClaudeCliAdapter` starts one `claude -p` process per request, in a scratch folder, with `--safe-mode`, `--strict-mcp-config`, `--setting-sources ''`, `--tools ''` and `--no-session-persistence`. The system prompt is server-owned and goes in argv, and user text goes only on stdin as one JSON line. The environment is stripped of API keys and auth overrides. The run counts only if the CLI's `init` event reports an empty tool list and `apiKeySource: "none"`; anything else is `isolation_failed`.
 
-The server never edits a document. The client turns the answer into a ProseMirror replacement and applies it only when the user presses **Accept** (`applyReplacement` in `apps/web/src/editor/ai/replacement.ts`), as one undo step, and only if the document is still the one the selection came from. Discard and cancel make no edit, so AI stays outside the PDF determinism guarantee.
+The client renders deltas as provisional text. It checks the final result again and prepares an insertion or replacement in `apps/web/src/editor/ai/`. Before review, the editor checks the proposed insertion against its schema, runs the Markdown round trip in a worker and rechecks the captured document. **Accept** applies the proposal as one undo step. The fake adapter implements the same port, and browser tests inject it to drive this flow with recorded or scripted replies.
 
 ```snapdoc-flow
 {
@@ -153,7 +160,7 @@ The server never edits a document. The client turns the answer into a ProseMirro
 
 `apps/web` is a thin shell over the packages and the HTTP API.
 
-- **Editor.** Tiptap (`apps/web/src/editor`) runs the extension list from `@snapdoc/markdown`, with React node views for images and process maps. Markdown goes in through `markdownToPM` and comes out through `pmToMarkdown`, so the file on disk is always ordinary markdown. The slash menu and outline are editor-only plugins that never enter the document.
+- **Editor.** Tiptap (`apps/web/src/editor`) runs the extension list from `@snapdoc/markdown`, with React node views for images and process maps. Markdown goes in through `markdownToPM` and comes out through `pmToMarkdown`. The slash menu, outline, writing hint, pinned AI target and provisional card sit outside the saved document.
 - **Doc sync.** `apps/web/src/sync/docSync.ts` is the save loop: it writes an IndexedDB draft before every `PUT`, keeps one request in flight with `If-Match`, retries with backoff when offline and holds on a 409 until the user picks a side.
 - **Annotator.** `apps/web/src/annotate` shows an image in a Konva stage. Konva handles hit-testing and handles only; every item is drawn by its tool's own `draw()` from `@snapdoc/annotate`. The result is saved as a JSON edit layer (`PUT /api/docs/:id/edits/:name`), never as new pixels.
 - **Shared compositor.** `compose()` is the single path from original plus layer to pixels. The editor, the doc view and the server's PDF flattening all call it, which is why an exported screenshot matches what the user saw. The server runs it inside the Chromium print page, not in Node.

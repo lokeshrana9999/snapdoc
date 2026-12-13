@@ -70,13 +70,13 @@ This document covers the eleven decisions that shape snapdoc most: what was chos
 
 ## 6. AiPort with the local claude CLI
 
-**Decision.** Inline AI (Rewrite, Shorten, Fix grammar, Turn into steps, and process-map requests) goes through an `AiPort`. The default adapter runs the user's signed-in `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting-sources ''` and `--no-session-persistence`. The system prompt is server-owned; the user's text goes in on stdin only. A run counts only if the CLI's `init` event shows an empty tool list and `apiKeySource` of `none`, otherwise it fails closed (`apps/server/src/adapters/ai-claude-cli.ts`). Output is applied only when the user presses Accept, as ordinary markdown.
+**Decision.** Write here, Summarise document, Rewrite, Shorten, Fix grammar, Turn into steps, and process-map Generate and Change map use an `AiPort`. The default adapter runs the user's signed-in `claude -p` with `--tools ''`, `--strict-mcp-config`, `--setting-sources ''` and `--no-session-persistence`. The server owns the system prompt and sends the request text on stdin. A run requires the CLI's `init` event to show an empty tool list and `apiKeySource` of `none` (`apps/server/src/adapters/ai-claude-cli.ts`). The editor applies a checked proposal as ordinary Markdown only after Accept.
 
 **Alternatives considered.** A hosted API with keys, which the original plan rejected (keys, non-deterministic output). A shim for other agents, cut for time. The adapters `fake` (used by every AI test) and `none` (no AI UI, forced by `npm run verify`) sit beside the real one.
 
 **Why.** No keys to store, and a stray key cannot move the user to API billing. AI stays outside the determinism boundary because a suggestion changes the document only after Accept. The port cannot reach documents, versions or exports: it only turns text into text.
 
-**Tradeoff.** It needs the user's own signed-in CLI and depends on the CLI's event shapes. Scope is narrow (one paragraph or heading, no links, code, images or tables), and sign-in happens outside the app.
+**Tradeoff.** Inference sends text to Claude through the user's signed-in CLI and depends on its event shapes. View text exposes the bounded nearby context for Write here or the full eligible prose and outline for a deliberately chosen summary. Images, OCR, annotations, maps, code, tables and link destinations are excluded from those projections. Selection edits send strictly the selected text. The shared writing validator permits only plain paragraphs, H2/H3 and flat lists for block drafts, with plain text for inline insertions and summaries. An invalid proposal stays outside the document.
 
 ## 7. Local OCR for redaction, returning boxes and kinds, never text
 

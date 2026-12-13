@@ -27,12 +27,12 @@ Two folders are not committed: `data/` (everything you write, see `DATA_DIR` bel
 
 | Folder | Role |
 | --- | --- |
-| `editor/` | The Tiptap editor, with `slash/` (block menu), `outline/` (On this page), `flow/` (process-map editing), `ai/` (inline AI card) and `swap/` (replace a screenshot). |
+| `editor/` | The Tiptap editor, with `slash/` (block menu), `outline/` (On this page), `flow/` (process maps), `ai/` (composer, context projection, review and checked insertion) and `swap/` (replace a screenshot). |
 | `annotate/` | The screenshot editor: a Konva stage, the toolbar, undo history, the redaction panel and `saveLayer.ts`. |
 | `sync/` | `docSync.ts`, the crash-safe save loop, with IndexedDB drafts and the save indicator. |
 | `exports/` | The Export button and tray, and the server-sent events that update them. |
 | `history/` | The History drawer. |
-| `ai/` | The AI status chip and its client. |
+| `ai/` | The AI status and demo chip, and the client for status and streamed AI requests. |
 | `shell/` | Top bar, sidebar, banner, toast, error boundary. |
 | `api.ts` | The only place URLs are built; every response is validated with the shared contracts. |
 
@@ -42,7 +42,7 @@ Two folders are not committed: `data/` (everything you write, see `DATA_DIR` bel
 | --- | --- |
 | `ports.ts` | Every interface the core needs from the outside: stores, files, clock, renderer, queue, AI, OCR. |
 | `adapters/` | One implementation per port (SQLite, the filesystem, the worker-hosted Chromium, the Claude CLI, Tesseract) plus fakes for AI and OCR. |
-| `services/` | Use cases: documents, versions, edits, export, the export queue, AI, redaction, text and image diffs. They depend on ports only. |
+| `services/` | Use cases including documents, versions, edits, exports, AI requests, redaction and diffs. `ai.ts` handles AI budgets, admission and result checks. `ai-prompts.ts` owns the prompt version and envelopes. |
 | `routes/` | Fastify route files, one per resource. They parse requests, call services and shape replies. |
 | `pdf/` | Print support: `composite.ts` (flatten annotated images), `fonts.ts`, `postprocess.ts` (makes Chromium's PDF bytes deterministic). |
 | `store/` | `db.ts` (SQLite schema and open) and `files.ts` (atomic writes and the on-disk layout). |
@@ -117,6 +117,8 @@ export class FsDocFiles implements DocFiles {
 The last two lines are how these docs reach your document list: `seedFrom` copies each folder under `docs/product` that has a `document.md` into `data/docs/`, unless a folder with that name is already there.
 
 The other ports follow the same shape. `Renderer` has `WorkerRenderer` (Playwright Chromium in a worker thread), `AiPort` has the Claude CLI, fake and none adapters, and `OcrPort` has Tesseract, fake and none. For AI and OCR, `selectAi` and `selectOcr` in `app.ts` read `AI_ADAPTER` and `OCR_ADAPTER` to pick one.
+
+Follow a writing request through [the composer](../../../apps/web/src/editor/ai/AiCard.tsx), [context projection](../../../apps/web/src/editor/ai/writingContext.ts), [request schemas and budgets](../../../packages/contracts/src/ai.ts), [writing validation](../../../packages/markdown/src/writing.ts) and [the fake recordings](../../../apps/server/src/adapters/ai-fake.ts). The editor prepares the checked insertion in `editor/ai/insertion.ts`.
 
 ## How a tool registers in packages/annotate
 
@@ -195,7 +197,7 @@ It also reads `apps/web/src/annotate/Toolbar.tsx` and `useHotkeys.ts` and fails 
   { line: 'snapdoc documents itself: product tour, architecture, decisions and code overview ship as seeded docs', suites: ['product-docs'] },
 ```
 
-A suite that needs the built web app starts its command with `npm run build &&`, as `e2e` and `history` do. `verify` forces `AI_ADAPTER=none` in every child process, so no suite can reach a real agent. To run a few suites, use `npm run verify -- --only=product-docs,paper`; to leave some out, use `--skip=e2e,pdf`. An unknown suite id is an error. The exit code is non-zero if any suite that ran failed.
+A suite that needs the built web app starts its command with `npm run build &&`, as `e2e` and `history` do. `verify` forces `AI_ADAPTER=none` in every child process. The [writing browser suite](../../../apps/server/test/e2e/ai-writing.e2e-suite.ts) and [performance budget suite](../../../apps/server/test/perf/perf-budgets.e2e-suite.ts) inject their own fake adapters, as do the selection and process-map tests. To run a few suites, use `npm run verify -- --only=product-docs,paper`. To leave some out, use `--skip=e2e,pdf`. An unknown suite id is an error. The exit code is non-zero if any suite that ran failed.
 
 ## Run, test and verify
 
@@ -242,3 +244,5 @@ Smaller knobs exist too: `HOST` (default `127.0.0.1`), `OCR_ADAPTER` (`tesseract
 ```bash
 PORT=3100 DATA_DIR=.tmp-data AI_ADAPTER=fake EXPORT_CONCURRENCY=2 npm start
 ```
+
+In this mode, open Write with AI on an empty paragraph and submit `Draft a sign-in check` to review a recorded checklist. For the recorded summary, use a document containing only `Open Settings. Select Sign in.`. Add an empty paragraph above it, select Summarise document and leave the direction blank.

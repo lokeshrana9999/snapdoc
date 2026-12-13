@@ -1,18 +1,18 @@
 # How snapdoc works
 
-Snapdoc is a document editor for screenshot-heavy guides. You write in a Markdown editor, mark up screenshots without changing the originals, hide sensitive text, ask a local AI for edits you accept or discard, draw process maps, and export a PDF that comes out the same every time. This tour follows that order. Each step shows the real app, with numbered callouts drawn by snapdoc's own annotation tools.
+Snapdoc is a document editor for screenshot-heavy guides. You write in a Markdown editor, mark up screenshots without changing the originals, hide sensitive text, use Claude through its CLI for optional drafts and edits, draw process maps, and export a PDF that comes out the same every time. This tour follows that order. Each step shows the real app, with numbered callouts drawn by snapdoc's own annotation tools.
 
 ## Write: the editor and the slash menu
 
 The text lives in a plain `document.md` file on disk, and the editor (Tiptap) reads and writes it through a Markdown codec. A document you have not edited is never rewritten. Type `/` at the start of a block, or after a space, to open the slash menu. Keep typing to filter, use the arrow keys to move, and press Enter or Tab to run a row. Esc closes the menu. It never opens inside code.
 
-The rows are Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block, Table, Divider, Image and Flow. Flow only appears on an empty top-level line, because a process map is a block of its own. The toolbar covers the same ground, plus Bold (Ctrl+B), Italic (Ctrl+I) and Link (Ctrl+K). You can also paste or drop an image straight into the text.
+The rows are Text, Heading 1 to 3, Bulleted list, Numbered list, Task list, Quote, Code block, Table, Divider, Image and Flow. Flow only appears on an empty top-level line. When AI is ready, `/ai` offers Write with AI in a plain top-level paragraph. The toolbar covers the same ground, plus Bold (Ctrl+B), Italic (Ctrl+I) and Link (Ctrl+K). You can also paste or drop an image straight into the text.
 
-![Sample 01 open in the editor with the slash menu listing block types on an empty line](./images/editor-slash.png)
+![Sample 01 open in the editor with the slash menu showing Write with AI](./images/editor-slash.png)
 
-*The editor with the slash menu open. The numbered callouts are explained below.*
+*The slash menu filtered to Write with AI.*
 
-1. The slash menu, filtered as you type.
+1. Write with AI, the single row for `/ai`. Enter or Tab opens the composer.
 2. The outline rail. Every heading is an entry, clicking one jumps there, and the current section is highlighted as you scroll. At 1000 px wide and below it becomes an Outline button in the header.
 3. The save indicator. It reads Saved, Saving…, Unsaved, Offline – retrying or Conflict.
 
@@ -56,34 +56,36 @@ Suggestions are candidates, not marks. Each is a translucent dashed box with a C
 2. The suggestion list, one row per candidate, each with Mask and Dismiss.
 3. Mask all, which accepts every remaining candidate in one step.
 
-## Inline AI
+## Writing with AI
 
-Select text and open AI in the toolbar (or press Ctrl+J). Four actions are offered. Rewrite, Shorten and Fix grammar work on a selection inside one paragraph or heading whose text has uniform formatting (bold, italic or strikethrough). Turn into steps works on exactly one whole plain paragraph and builds a numbered list. The same AI can also generate a process map or change one, described below.
+Put the caret in a plain top-level paragraph and open AI in the toolbar, press Ctrl+J (Cmd+J on Mac), or confirm `/ai`. Write here inserts a short phrase at the caret in a paragraph with text, or drafts paragraphs, headings and lists on an empty line. At an empty line with existing prose elsewhere, choose Summarise document to request a summary of the whole eligible document. An oversized document needs a shorter selection and the Shorten action.
 
-It does not edit links, code, images, tables or selections that span blocks, and the menu shows the reason when an action is unavailable. It sends nothing until you run an action, and then only the selected text. It does not chat, and it has no place in saving or export.
+View text shows the fields before you generate. Write here sends nearby prose, title, preceding heading and cursor excerpts with your instruction. Summarise document sends the title, outline and eligible prose with your optional direction. Both exclude images, OCR, annotations, maps, code, tables and link destinations.
 
-The Accept model is the safety rule. A card below the selection streams the proposal, then shows Original beside Suggestion with Discard, Retry and Accept. The document does not change until Accept, which is then a single undo step. Typing in the document while a run is in flight retires it as out of date. Export and save only ever see the real document, so AI output enters as ordinary Markdown on a click and never touches the determinism of the PDF.
+Select text first to get Rewrite, Shorten, Fix grammar or Turn into steps. The first three work within one paragraph or heading with uniform bold, italic or strikethrough marks, or plain text. Turn into steps takes one whole plain top-level paragraph. These actions send the selection only, and the menu explains when an action is unavailable.
 
-![The AI card showing the original sentence, a proposed rewrite and the Accept button](./images/ai-review.png)
+The card streams a provisional reply, then shows Insert here for drafts or Original and Suggestion for selection edits. Stop clears the partial reply and keeps the request for Retry. Discard or Esc closes the card. Edit prompt returns a draft to the composer. Typing in the document makes the proposal stale. Accept applies it in one undo step, after which saving and export see it as ordinary Markdown.
 
-*Reviewing a Rewrite of one sentence (the fake adapter, labelled AI demo).*
+![The AI card showing a proposed Verify access heading, two numbered steps and the Accept button](./images/ai-review.png)
 
-1. The proposed text, shown against the original.
+*Reviewing the recorded sign-in checklist before inserting it (AI demo).*
+
+1. The proposed heading and numbered steps under Insert here.
 2. Accept, the only button that edits the document.
 
-Behind the card, the server talks to an `AiPort`. The default adapter runs your own signed-in Claude CLI, `claude -p`, once per request. It runs with no tools, no settings and no saved session, and the user text goes in on stdin. A run only counts if the CLI's own init event proves the isolation (an empty tool list and no API key); otherwise it fails closed. Snapdoc stores no keys, and the default model is `haiku` unless `AI_MODEL` names another. `AI_ADAPTER` picks the adapter:
+Behind the card, the server talks to an `AiPort`. Install the Claude CLI and run `claude auth login` to use the default adapter. It runs your signed-in `claude -p` once per request, with no tools, no settings and no saved session. The requested text goes through stdin to Claude for inference. The CLI's init event must report an empty tool list and no API key. Snapdoc stores no keys, and the default model is `haiku` unless `AI_MODEL` names another. `AI_ADAPTER` picks the adapter:
 
 | `AI_ADAPTER` | Behaviour |
 | --- | --- |
 | `claude` | The local Claude CLI. This is the default outside tests. |
-| `fake` | Recorded answers for one example paragraph, labelled AI demo in the top bar. No model is called. |
-| `none` | No AI controls at all. Tests and `npm run verify` use it. |
+| `fake` | Recorded answers for writing prompts, a summary and selection actions, labelled AI demo. |
+| `none` | Hides AI controls. `npm run verify` forces it, and browser and performance suites inject fakes to exercise AI. |
 
-The AI chip in the top bar says which state you are in (AI, AI demo, AI · sign in or AI off) and shows how to fix it. The rest of the editor works the same without it.
+The AI chip shows readiness and setup help. In AI demo, Copy writing prompt copies Draft a sign-in check for an empty paragraph. To try the summary recording, open a document whose only prose is `Open Settings. Select Sign in.` and add an empty paragraph above it. Choose Summarise document and leave the direction blank.
 
 ## Process maps
 
-Choose Flow in the slash menu on an empty line to open New process map. Start blank gives an empty map. From steps builds one from your numbered headings (up to 12). Generate asks the AI to draw one from a sentence, and shows it for review like any other suggestion. A map is stored as a fenced `snapdoc-flow` block of strict JSON, so the file stays valid Markdown. The contract is four columns by three rows, at most 12 nodes and 18 links, labels up to 32 characters (12 on a link), and four node kinds: start, step, decision and end. A block that breaks the contract, or comes from a newer snapdoc, is kept exactly as written and shown as code.
+Choose Flow in the slash menu on an empty line to open New process map. Start blank gives an empty map. From steps builds one offline from the first 12 numbered top-level headings. Generate sends an instruction to Claude to propose a map for review. Change map sends an instruction and the current graph. A map is stored as a fenced `snapdoc-flow` block of strict JSON, so the file stays valid Markdown. The contract is four columns by three rows, at most 12 nodes and 18 links, labels up to 32 characters (12 on a link), and four node kinds: start, step, decision and end. A block that breaks the contract, or comes from a newer snapdoc, is kept exactly as written and shown as code.
 
 ![A process map selected in the editor with its tool bar below it](./images/process-map.png)
 

@@ -14,7 +14,8 @@
 import { isWritingRequest, writingMode, type AiEvent, type AiFeature, type AiTransformFeature, type AiRunRequest } from '@snapdoc/contracts';
 import { TextSelection } from '@tiptap/pm/state';
 import type { AiRunOutcome } from '../../ai';
-import { applyInsertion, INSERT_STALE, INSERT_UNSAFE, prepareInsertion, type PreparedInsertion } from './insertion';
+import { perfCount } from '../../perf';
+import { applyInsertion, INSERT_STALE, INSERT_UNSAFE, prepareInsertionAsync, type PreparedInsertion } from './insertion';
 import { applyReplacement, MSG_STALE, MSG_UNSAFE, prepareReplacement, type Prepared, type ReplacementTarget } from './replacement';
 import { createCoalescer, frameScheduler, type FrameScheduler } from './frameScheduler';
 import { captureSelection, type Captured } from './selection';
@@ -122,8 +123,7 @@ export interface ReviewDeps {
   reducedMotion?(): boolean;
   /**
    * When a streamed delta may be announced to subscribers (default: once per animation frame, or
-   * at once without a browser). `getState()` always has the latest preview; only the notification
-   * is coalesced. Every other state change notifies at once and drops a pending announcement.
+   * at once without a browser). The preview and its authoritative replacement share this slot.
    */
   schedule?: FrameScheduler;
 }
@@ -166,12 +166,27 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
   let unsubscribeStale: (() => void) | undefined;
   const listeners = new Set<(s: AiReviewState) => void>();
   const emit = () => { for (const listener of listeners) listener(state); };
-  const frame = createCoalescer(deps.schedule ?? frameScheduler, emit);
+  let pendingPaint: (() => void) | undefined;
+  const frame = createCoalescer(deps.schedule ?? frameScheduler, () => {
+    const paint = pendingPaint;
+    pendingPaint = undefined;
+    paint?.();
+  });
   const alive = () => !host.isDestroyed;
   const available = () => deps.available?.() ?? true;
 
-  function publish(next: AiReviewState) {
+  function clearPaint() {
     frame.drop();
+    pendingPaint = undefined;
+  }
+
+  function paintNext(paint: () => void) {
+    pendingPaint = paint;
+    frame.request();
+  }
+
+  function publish(next: AiReviewState) {
+    clearPaint();
     state = next;
     emit();
   }
@@ -192,7 +207,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     current.attempt = undefined;
     current.controller?.abort();
     current.controller = null;
-    frame.drop();
+    clearPaint();
   }
 
   function retire(clear: boolean) {
@@ -242,12 +257,15 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     });
   }
 
-  function finish(current: Session, runId: string, feature: AiFeature, outcome: AiRunOutcome) {
+  async function finish(
+    current: Session, runId: string, feature: AiFeature, outcome: AiRunOutcome, streamed: boolean, signal: AbortSignal,
+  ) {
     if (!alive() || !currentDocument(current)) return;
     const { captured, request } = current;
     const anchor = anchorOf(captured);
     const original = 'text' in captured ? captured.text : '';
     if (outcome.type === 'error') {
+      current.controller = null;
       const { code } = outcome;
       if (code === 'canceled') {
         retire(true);
@@ -267,16 +285,23 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     }
 
     const editorState = host.view.state;
+    if (current.writing) clearPaint();
     const prepared = 'feature' in captured
       ? prepareReplacement(editorState, captured, outcome.text)
       : request && isWritingRequest(request)
-        ? prepareInsertion(editorState, captured, writingMode(request), outcome.text)
+        ? await prepareInsertionAsync(editorState, captured, writingMode(request), outcome.text, signal)
         : { invalid: INSERT_UNSAFE };
-    if ('unchanged' in prepared) publish({ phase: 'unchanged', feature, anchor, original });
+    if (signal.aborted || session !== current || current.attempt !== runId || !alive() || !currentDocument(current)) return;
+    current.controller = null;
+    const showResult = (next: AiReviewState) => {
+      if (streamed) paintNext(() => publish(next));
+      else publish(next);
+    };
+    if ('unchanged' in prepared) showResult({ phase: 'unchanged', feature, anchor, original });
     else if ('invalid' in prepared) {
       publish({ phase: 'failed', feature, anchor, message: prepared.invalid, canRetry: true, canEdit: !!current.writing, original });
     } else {
-      publish({
+      showResult({
         phase: 'ready', feature, runId, anchor, original, prepared, durationMs: outcome.durationMs,
         ...(outcome.model === undefined ? {} : { model: outcome.model }),
       });
@@ -296,6 +321,10 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     current.controller = controller;
     current.request = request;
     const reduced = deps.reducedMotion?.() ?? false;
+    let preview = '';
+    const publishPreview = () => {
+      if (state.phase === 'running') publish({ ...state, waiting: false, preview });
+    };
     publish({ phase: 'running', feature, runId, anchor, preview: '', waiting: true, ...(original ? { original } : {}) });
     void deps.run(request, {
       signal: controller.signal,
@@ -303,15 +332,17 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
         if (session !== current || current.attempt !== runId || state.phase !== 'running') return;
         if (event.type === 'meta') {
           publish({ ...state, waiting: false });
-        } else if (event.type === 'delta' && !reduced) {
-          state = { ...state, waiting: false, preview: state.preview + event.text };
-          frame.request();
+        } else if (event.type === 'delta') {
+          perfCount('ai:deltaReceived');
+          if (!reduced && event.text) {
+            preview += event.text;
+            paintNext(publishPreview);
+          }
         }
       },
     }).then((outcome) => {
       if (session !== current || current.attempt !== runId || controller.signal.aborted) return;
-      current.controller = null;
-      finish(current, runId, feature, outcome);
+      return finish(current, runId, feature, outcome, preview.length > 0, controller.signal);
     });
   }
 
@@ -425,7 +456,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     },
     dispose() {
       retire(true);
-      frame.drop();
+      clearPaint();
       state = IDLE;
     },
   };

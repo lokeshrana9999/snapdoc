@@ -14,12 +14,12 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { AI_HEADER, EditLayerSchema, type Box, type EditLayer, type RedactionResponse } from '@snapdoc/contracts';
+import { AI_HEADER, DEMO_WRITING_PROMPT, EditLayerSchema, type Box, type EditLayer, type RedactionResponse } from '@snapdoc/contracts';
 import { serialize, type FlowGraph } from '@snapdoc/flow';
 import { imageSize } from 'image-size';
 import type { Locator, Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEMO_EXAMPLE, FakeAiAdapter } from '../../src/adapters/ai-fake.js';
+import { FakeAiAdapter } from '../../src/adapters/ai-fake.js';
 import { baseline, focusBlock, putMarkdown, rememberBaselines, until } from './flow-helpers.js';
 import { DOC1, DOC2, DOC3, editor, nearImage, openDoc, REPO_ROOT, SEED_DIR, startE2E, VIEWPORT, type E2E } from './harness.js';
 import { frames, settleAnimations } from './motion-helpers.js';
@@ -201,33 +201,6 @@ async function caretAtEndOfParagraph(page: Page, index: number): Promise<void> {
   });
 }
 
-async function selectText(page: Page, block: Locator, needle: string): Promise<void> {
-  await editor(page).focus();
-  await block.evaluate((el, wanted) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    const nodes: Text[] = [];
-    let flat = '';
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      nodes.push(n as Text);
-      flat += (n as Text).data;
-    }
-    const start = flat.indexOf(wanted);
-    if (start < 0) throw new Error(`"${wanted}" not found in "${flat}"`);
-    const at = (offset: number, preferEnd: boolean): [Text, number] => {
-      let seen = 0;
-      for (const node of nodes) {
-        const end = seen + node.data.length;
-        if (offset < end || (preferEnd && offset === end)) return [node, offset - seen];
-        seen = end;
-      }
-      throw new Error('offset out of range');
-    };
-    const [sn, so] = at(start, false);
-    const [en, eo] = at(start + wanted.length, true);
-    window.getSelection()?.setBaseAndExtent(sn, so, en, eo);
-  }, needle);
-}
-
 const savedBadge = (page: Page): Locator => page.locator('[role="status"][data-status="saved"]').first();
 
 // ---------------------------------------------------------------------------------------------
@@ -270,20 +243,21 @@ const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).dig
 // ---------------------------------------------------------------------------------------------
 
 describe('product tour screenshots', () => {
-  it('editor-slash.png: sample 01 with the slash menu open on an empty line', async () => {
+  it('editor-slash.png: sample 01 with the Write with AI row visible', async () => {
     await resetDoc(DOC1);
     await withShotPage(async (page) => {
       await openDoc(e2e, page, DOC1);
       await caretAtEndOfParagraph(page, 0);
       await page.keyboard.press('Enter');
-      await page.keyboard.type('/');
+      await page.getByTestId('ai-button').waitFor();
+      await page.keyboard.type('/ai');
       const menu = page.getByTestId('slash-menu');
-      await menu.waitFor({ state: 'visible' });
-      // The "/" is stored; wait for it and for the badge to say Saved again.
-      await until('the slash line is stored', async () => (await e2e.getDoc(DOC1)).markdown.includes('\n\n/\n'), 15_000);
+      const writing = menu.getByRole('option', { name: /Write with AI/ });
+      await writing.waitFor();
+      await until('the slash line is stored', async () => (await e2e.getDoc(DOC1)).markdown.includes('\n\n/ai\n'), 15_000);
       await savedBadge(page).waitFor();
       await shoot(page, 'editor-slash.png', [
-        { label: 'slash menu', box: () => boxOf(menu), side: 'left' },
+        { label: 'Write with AI row', box: () => boxOf(writing), side: 'left' },
         { label: 'outline rail', box: () => boxOf(visibleOf(page.getByTestId('outline'))) },
         { label: 'save indicator', box: () => boxOf(savedBadge(page)), side: 'below' },
       ]);
@@ -353,26 +327,23 @@ describe('product tour screenshots', () => {
     expect(await e2e.getEdit(DOC3, BILLING), 'no mask was saved').toBeNull();
   });
 
-  it('ai-review.png: inline AI reviewing a Rewrite of a selected sentence', async () => {
+  it('ai-review.png: reviewing the recorded writing suggestion at the caret', async () => {
     await resetDoc(DOC1);
     await withShotPage(async (page) => {
       await openDoc(e2e, page, DOC1);
+      await page.getByTestId('ai-button').waitFor();
       await caretAtEndOfParagraph(page, 0);
       await page.keyboard.press('Enter');
-      await page.keyboard.insertText(DEMO_EXAMPLE);
-      const paragraph = editor(page).locator(':scope > p').nth(1);
-      await until('the paragraph is stored', async () => (await e2e.getDoc(DOC1)).markdown.includes(DEMO_EXAMPLE), 15_000);
-      await savedBadge(page).waitFor();
-      await selectText(page, paragraph, DEMO_EXAMPLE);
       await page.keyboard.press('Control+J');
-      await page.getByRole('menu', { name: 'AI actions' }).waitFor();
-      await page.getByTestId('ai-action-rewrite').click();
-      await page.locator('[data-testid="ai-card"][data-phase="ready"]').waitFor();
+      const card = page.getByTestId('ai-card');
+      await card.getByRole('textbox').fill(DEMO_WRITING_PROMPT);
+      await card.getByRole('button', { name: 'Generate' }).click();
+      await card.locator('[role="alert"]').or(card.getByRole('heading', { name: 'Verify access' })).waitFor();
+      expect(await card.getAttribute('data-phase'), await card.innerText()).toBe('ready');
       await shoot(page, 'ai-review.png', [
-        { label: 'proposed text', box: () => boxOf(page.getByTestId('ai-suggestion')), side: 'left' },
+        { label: 'proposed insertion', box: () => boxOf(page.getByTestId('ai-suggestion')), side: 'left' },
         { label: 'Accept', box: () => boxOf(page.getByTestId('ai-accept')), side: 'right' },
       ]);
-      // Leave the paragraph as typed: discard the suggestion.
       await page.getByTestId('ai-discard').click();
       await page.getByTestId('ai-card').waitFor({ state: 'detached' });
     });

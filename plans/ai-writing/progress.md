@@ -47,3 +47,38 @@ Commit `72e05481d78a4b625e9c537789052b69c143e86f`
 Logs are under `apps/server/test/out/ai-writing-gates/`. No deviations or deferred items in this phase. Summary prose references outline headings with bracketed, one-based ordinals on separate lines.
 
 resumed on a new account at 72e05481d78a4b625e9c537789052b69c143e86f
+
+## Phase 3
+
+Commit `2ab376eb1303e3d45e4f9adf5f1d2de115c6344c`
+
+| Gate command | Exit code | Tests run | Tests failed | Log |
+| --- | ---: | ---: | ---: | --- |
+| `npm run typecheck` | 0 | 0 | 0 | `phase3-final-typecheck.log` |
+| `npm test` | 0 | 2,582 | 0 | `phase3-final-test.log` |
+| `npm run build` | 0 | 0 | 0 | `phase3-final-build.log` |
+| `npm run test:e2e` | 0 | 103 | 0 | `phase3-final-test-e2e.log` |
+| `npm run test:motion` | 0 | 22 | 0 | `phase3-final-test-motion.log` (1 skipped) |
+| `npm run test:perf:budgets` | 0 | 8 | 0 | `phase3-final-test-perf-budgets.log` |
+| `npm run verify` | 0 | 4,100 | 0 | `phase3-final-verify.log` and `phase3-verify/` (22 suites) |
+
+The final gate ran before the account switch. Both e2e gate runs covered 19 writing scenarios at each combination of 1440 px or 390 px and normal or reduced motion (76 passes), plus 27 existing tests. The e2e glob already includes the new suite under verify's forced none environment, and the suite uses explicit fake injection. The additional fake-environment run after the switch, logged as `phase3-resumed-fake-matrix.log`, exited 1 with 56 passes, one failure and 19 skipped tests after the harness detected Phase 4 source changes during the run.
+
+### Screenshots
+
+- apps/server/test/out/ai-writing-composer.png
+- apps/server/test/out/ai-writing-streaming.png
+- apps/server/test/out/ai-writing-ready.png
+- apps/server/test/out/ai-writing-transform-review.png
+- apps/server/test/out/ai-writing-error.png
+
+### Deviations
+
+- Replaced tests of the four slash actions and their aliases with coverage of the single Write with AI row, per section 3. Updated the collapsed-caret assertion to expect the composer. Explicit-selection transform coverage remains in the browser suite.
+- Replaced the running Cancel assertions with Stop, Retry and Escape assertions under the new review contract. A stopped run retains its inputs.
+
+### Deferred
+
+None.
+
+handed to Astra at a6065b4520048bb05aea5f59818e8d39b47181cb

@@ -18,7 +18,7 @@ import type { Editor } from '@tiptap/core';
 import type { Fragment } from '@tiptap/pm/model';
 import { AI_SUMMARY_INSTRUCTION_MAX, AI_SUMMARY_TOO_LONG, AI_WRITE_INSTRUCTION_MAX, type AiFeature } from '@snapdoc/contracts';
 import { useAiStatus } from '../../ai';
-import { perfRender } from '../../perf';
+import { perfCommit, perfRender } from '../../perf';
 import { Icon, type IconName } from '../../shell/Icon';
 import { FEATURE_LABEL, type AiReview, type AiReviewState, type ComposerMode, type ComposerState } from './useAiReview';
 import { SUMMARY_EMPTY_REASON, SUMMARY_SITE_REASON, WRITING_EXCLUSIONS, summaryRequest, writeRequest } from './writingContext';
@@ -66,6 +66,13 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
   const anchorFrom = anchor?.from;
   const anchorTo = anchor?.to;
   const sessionId = state.phase === 'compose' ? state.sessionId : null;
+  const partial = state.phase === 'running' ? state.preview : '';
+  const prepared = state.phase === 'ready' ? state.prepared : null;
+
+  useLayoutEffect(() => {
+    if (partial) perfCommit('ai:partialCommit');
+    if (prepared) perfCommit('ai:finalCommit');
+  }, [partial, prepared]);
 
   const place = useCallback(() => {
     const container = scrollRef.current;
