@@ -1,109 +1,75 @@
 # Major technical decisions
 
-## Review AI text before insertion
+Each decision below states the problem, the options weighed, the choice made, the evidence behind it, and the cost accepted. The most foundational decisions come first.
 
-**Problem** A streamed reply can look useful before an unsafe final line arrives.
+## Keep Markdown on disk, metadata in SQLite
 
-**Options** Ghost text, direct insertion or a review card.
-
-**Choice** Keep the draft in a card until validation finishes and the writer clicks Accept.
-
-**Why** A writer can read the complete change and undo it in one step. The browser test rejects `![unsafe](/unsafe-image.png)` without fetching the image. The recorded `Verify access` draft passes and inserts two numbered steps.
-
-**Cost** An extra click for even a few words. If the document changes under the draft, the writer may need to try again.
-
-## Make PDF output deterministic
-
-**Problem** Two copies of the same revision need to agree down to the bytes.
-
-**Options** Browser print, a custom PDF layout engine or a controlled Chromium render.
-
-**Choice** Freeze the version and print metadata. Queue matching requests together and print with Playwright in a worker. Normalize timestamps and tag identifiers.
-
-**Why** Chromium handles text layout and vector maps. Stable bytes make a cached copy reusable. Change the printed owner and the cache key changes too.
-
-**Cost** Chromium needs memory and startup time. The team maintains a PDF post-processing pass and tests repeated renders.
-
-## Keep Markdown on disk
-
-**Problem** Writers need to read their work outside the app.
-
-**Options** A hosted database, editor JSON or local Markdown files.
-
-**Choice** Keep `document.md` beside images and edit layers. Use SQLite for revisions and history.
-
-**Why** A text editor can open the current guide. If two tabs save different drafts against one revision, the second draft becomes a conflict version.
-
-**Cost** The server must coordinate file writes with database updates. A copy of the Markdown file alone leaves out images and history.
+- **Problem:** Writers need readable, portable files outside the app, while the server needs atomic revisions, history, and export queues.
+- **Options:** Store everything in a hosted database, store ProseMirror JSON files, or keep plain Markdown on disk with SQLite for metadata.
+- **Choice:** Keep `<doc>/document.md` and `<doc>/images/` on disk; store revisions, trash flags, edit layers, version manifests, and export jobs in `data/app.db`.
+- **Why:** Any text editor or git diff can inspect or edit a guide directly. Hand edits on disk are reconciled on open as an `import` version, and concurrent tab saves against a stale revision return HTTP 409 while preserving the rejected draft as a `conflict` version.
+- **Cost accepted:** The server must coordinate atomic file writes (`FsDocFiles`) with SQLite transactions. Copying `document.md` alone leaves out images, edit layers, and version history.
 
 ## Round-trip rich text through Markdown
 
-**Problem** Editing a heading should leave the rest of the file readable.
+- **Problem:** Writers want a single-surface rich editor, but editing one heading must not reformat the rest of the Markdown file.
+- **Options:** A plain text editor with split preview, HTML storage, or Tiptap paired with a custom Markdown codec.
+- **Choice:** Use Tiptap on the client and convert through our own `mdast` <-> ProseMirror codec (`packages/markdown`), preserving unsupported syntax verbatim in raw blocks.
+- **Why:** Writers edit headings, lists, tables, images, and maps directly in one surface. `npm run test:roundtrip` proves byte-identical round-trips across all 3 sample documents and 44 fixtures, and `scripts/check-product-docs.ts` enforces the same on all 4 product docs.
+- **Cost accepted:** Every new block or mark requires explicit encode/decode rules in `packages/markdown/src/blocks/` or `marks/`. Features like AI writing intentionally restrict output to a small, verifiable Markdown subset.
 
-**Options** A raw text area, HTML storage or Tiptap with a Markdown codec.
+## Store screenshot edits separately from originals
 
-**Choice** Use Tiptap for editing and test the supported Markdown through both conversions.
+- **Problem:** A writer often needs to reposition a callout, adjust a mask, undo a crop, or swap an updated screenshot without starting over.
+- **Options:** Burn annotations into the PNG on save, duplicate the image on every edit, or store vector instructions in a JSON layer.
+- **Choice:** Keep original images untouched under `images/` and store crop + annotation items in a validated `EditLayer` JSON blob referenced by SHA-256. Share one tool registry and `compose()` renderer (`packages/annotate`) between the browser editor and the PDF compositor.
+- **Why:** Moving a callout updates coordinates in JSON; swapping a screenshot preserves existing marks; Konva-vs-compositor parity tests verify zero pixel drift between screen and PDF; opaque `mask` items snap outward to whole pixels and fail closed on export.
+- **Cost accepted:** The original image file on disk still contains unredacted pixels. Writers must check and share the flattened PDF rather than the raw image folder.
 
-**Why** Writers can edit lists visually. All four guides must survive a read and write byte for byte.
+## Make PDF exports deterministic and asynchronous
 
-**Cost** Every new block needs conversion rules. A writing suggestion with a table falls outside the accepted subset.
+- **Problem:** PDF generation is slow enough to block editing, yet repeated exports of the same revision must produce byte-identical files that can be safely cached.
+- **Options:** Browser `window.print()`, a custom PDF layout engine, or queued Playwright/Chromium renders in a worker thread with post-processing.
+- **Choice:** Freeze an immutable `export` version and print metadata on `POST /api/exports`, deduplicate and cache by SHA-256 key, render in a worker thread (`WorkerRenderer`), and normalize timestamps, Skia tag IDs, and outline titles in `pdf/postprocess.ts`.
+- **Why:** Chromium gives accurate typography, pagination control, and crisp vector SVG for process maps without freezing the Fastify event loop. Deterministic bytes make cache reuse safe; changing `SNAPDOC_OWNER` or any text/layer changes the cache key automatically.
+- **Cost accepted:** Chromium uses memory and startup time, and the team maintains the PDF post-processing pass and determinism test suites (`test:determinism`, `test:pagination`, `test:load`, `test:chaos`).
 
-## Store marks separately
+## Review AI drafts in a card before insertion
 
-**Problem** A reviewer may need to move a mask or undo a crop.
+- **Problem:** A streamed model reply can look helpful at first and then end with unsafe Markdown, HTML, images, or broken structure.
+- **Options:** Inline ghost text, direct insertion into the document while streaming, or a staging review card.
+- **Choice:** Stream provisional text inside `AiCard`, validate the complete output on both server (`packages/markdown/src/writing.ts`) and client (`apps/web/src/editor/ai/insertion.ts`), and insert only when the writer clicks **Accept**.
+- **Why:** Unaccepted text never touches autosave, history, or exports. `ai-writing.e2e-suite.ts` verifies that unsafe replies like `![unsafe](/unsafe-image.png)` are rejected before any image fetch occurs, and accepted edits always undo in one step.
+- **Cost accepted:** Even a two-word inline suggestion requires clicking **Accept**. Editing the document while a card is open marks the draft stale and closes it (keeping **Retry** and **Edit prompt**).
 
-**Options** Overwrite the PNG, keep image copies or save drawing instructions.
+## Put Claude CLI behind a port
 
-**Choice** Keep the original and a JSON layer with its dimensions, hash, crop and marks.
+- **Problem:** Writing, selection edits, and process-map generation all need an AI provider that never stores API keys in snapdoc and can be swapped out in tests and demos.
+- **Options:** Call a hosted HTTP API with stored keys, invoke the CLI inside route handlers, or define an `AiPort` interface with interchangeable adapters.
+- **Choice:** Route every AI feature through `AiPort` (`apps/server/src/ports.ts`). In production, `ClaudeCliAdapter` spawns the user's signed-in `claude -p` in an empty scratch directory with `--tools ""`, stripped credential env vars, and JSON on stdin. Tests and demo mode use `FakeAiAdapter` or `NoneAiAdapter`.
+- **Why:** Guard checks, rate limits, timeouts, and SSE streaming run identically in tests, demos, and production. If the CLI startup event reports any tool or an API key source other than `none`, the adapter aborts with `isolation_failed`.
+- **Cost accepted:** Live AI requires an installed, signed-in Claude CLI and sends the projected text context to Claude. Recorded fixtures verify plumbing and safety, not live prose quality.
 
-**Why** Moving a step changes a coordinate. The editor and PDF compositor share the tool drawing code.
+## Save versions by content hash
 
-**Cost** The source still exposes private pixels. Share the flattened PDF after checking the masks.
+- **Problem:** Autosaves, manual checkpoints, and exports create many versions of a guide that mostly share unchanged text or images.
+- **Options:** Copy the entire document folder per version, store delta chains, or store immutable manifests referencing content-addressed blobs.
+- **Choice:** Store a canonical manifest per version (Markdown SHA-256 plus every image's original SHA-256 and edit-layer SHA-256) in SQLite and deduplicate blobs by hash.
+- **Why:** History and PDF export share the exact same manifest format. Editing one annotation reuses the Markdown blob; identical consecutive states are never stored twice; restoring a version records the current state first so **Undo** is safe.
+- **Cost accepted:** Version rows depend on referenced blobs and original image files remaining intact, so any future garbage collection must trace live manifests before deleting blobs.
 
-## Save versions by content
+## Run OCR locally and return only boxes
 
-**Problem** Many versions of one guide share the same text or marks.
+- **Problem:** Screenshots often hold the exact emails, IBANs, tax IDs, and secret keys that must never leave the user's machine.
+- **Options:** Manual redaction only, cloud OCR APIs, or local OCR behind `OcrPort` that returns only candidate coordinates and categories.
+- **Choice:** Run `tesseract.js` in a local worker thread with bundled English training data (`@tesseract.js-data/eng`), match patterns in `services/redact/`, cache by image SHA-256, and send only `{ kind, box }` candidates to the browser.
+- **Why:** No screenshot pixels or recognized strings leave the machine, and the UI flags an IBAN or secret without echoing its raw value into the inspector list. Nothing is masked until the writer clicks **Mask** or **Mask all**.
+- **Cost accepted:** The first scan warms the worker (~0.5 s) and a 2560x1440 capture takes ~2.5 s. OCR can miss text or misread low-contrast fields, so the writer still inspects the full screenshot.
 
-**Options** Full folder copies, chains of differences or manifests pointing to hashed content.
+## Store process maps inside the Markdown file
 
-**Choice** Record a manifest and reuse unchanged blobs by hash.
-
-**Why** Changing one mask can reuse the text. Restore records the current state first, so Undo can bring it back.
-
-**Cost** A version depends on the content it references. Cleanup has to preserve anything still in use.
-
-## Put Claude behind a port
-
-**Problem** Writing, transformations and maps all need a provider that tests can replace.
-
-**Options** Call a hosted API directly, embed CLI calls in routes or inject an adapter.
-
-**Choice** Give the service an `AiPort`. Run Claude in a scratch directory with tools disabled. Tests can inject recorded replies.
-
-**Why** The same request checks run for a demo and a live draft. Unexpected tools in the CLI startup event cause `isolation_failed`.
-
-**Cost** Live use requires an installed, signed-in CLI. The selected context goes to the provider. A recording cannot judge prompt quality.
-
-## Find sensitive text locally
-
-**Problem** A screenshot can contain the very secrets the writer needs to hide.
-
-**Options** Manual inspection, hosted OCR or local recognition with review.
-
-**Choice** Run Tesseract locally. Return candidate boxes and kinds without the matched text. Let the writer apply masks.
-
-**Why** An account number can be flagged as an IBAN without copying its value into the suggestions list.
-
-**Cost** Recognition takes time and can miss text. The writer still checks the whole image.
-
-## Store the map inside the guide
-
-**Problem** A diagram needs to remain editable when its Markdown file moves.
-
-**Options** A bitmap, a separate graph file or a fenced JSON block.
-
-**Choice** Store nodes and edges in a versioned `snapdoc-flow` fence.
-
-**Why** A reviewer can see a changed label in a text diff. An unsupported graph remains visible as code.
-
-**Cost** The grid fits at most 12 nodes and 18 links. Longer processes need several maps.
+- **Problem:** Process diagrams need to travel with the guide, stay editable without external tools, and diff cleanly in version control.
+- **Options:** Export static PNGs, store sidecar diagram files, or embed a versioned JSON block in Markdown.
+- **Choice:** Store nodes and edges inside a fenced `snapdoc-flow` JSON block validated by `packages/flow`, rendered interactively in the editor and as vector SVG in PDFs.
+- **Why:** Moving or copying `document.md` preserves every diagram, text diffs show exact label and link changes, and an invalid or future-version block falls back safely to readable code without data loss.
+- **Cost accepted:** The fixed 4x3 grid caps each map at 12 nodes and 18 edges; longer workflows must be split across multiple maps.
