@@ -1,0 +1,191 @@
+{
+  "section": 2,
+  "subtitles": [
+    {
+      "from": "m-w35",
+      "to": "m-w42",
+      "start": 12.12,
+      "end": 14.11,
+      "text": "So here's my guide to single sign-on."
+    },
+    {
+      "from": "m-w43",
+      "to": "m-w46",
+      "start": 14.363,
+      "end": 15.413,
+      "text": "I type slash AI"
+    },
+    {
+      "from": "m-w47",
+      "to": "m-w54",
+      "start": 15.653,
+      "end": 17.763,
+      "text": "and ask for a quick sign-in check."
+    },
+    {
+      "from": "m-w55",
+      "to": "m-w61",
+      "start": 18.01,
+      "end": 20.087,
+      "text": "Here's the draft, still outside the guide."
+    },
+    {
+      "from": "m-w62",
+      "to": "m-w65",
+      "start": 20.343,
+      "end": 21.163,
+      "text": "Once I accept it,"
+    },
+    {
+      "from": "m-w66",
+      "to": "m-w72",
+      "start": 21.4,
+      "end": 23.77,
+      "text": "the heading and both steps go in together."
+    },
+    {
+      "from": "m-w73",
+      "to": "m-w79",
+      "start": 24.02,
+      "end": 25.79,
+      "text": "One Control Z takes them all out."
+    },
+    {
+      "from": "m-w80",
+      "to": "m-w89",
+      "start": 26.047,
+      "end": 28.347,
+      "text": "Honestly, that was the bit I cared about the most."
+    },
+    {
+      "from": "m-w90",
+      "to": "m-w96",
+      "start": 28.587,
+      "end": 30.527,
+      "text": "Now this paragraph is a little dense."
+    },
+    {
+      "from": "m-w97",
+      "to": "m-w100",
+      "start": 30.77,
+      "end": 32.12,
+      "text": "Let's try it as steps."
+    },
+    {
+      "from": "m-w101",
+      "to": "m-w105",
+      "start": 32.373,
+      "end": 33.403,
+      "text": "I can compare the two."
+    },
+    {
+      "from": "m-w106",
+      "to": "m-w110",
+      "start": 33.663,
+      "end": 34.933,
+      "text": "I'll keep the five steps."
+    }
+  ],
+  "cues": [
+    {
+      "at": "m-w35",
+      "time": 12.12,
+      "element": "write-cursor-35",
+      "show": "Bring the single sign-on heading into focus.",
+      "source": "takes/write/take.webm @ 1.453s (cursor)"
+    },
+    {
+      "at": "m-w45",
+      "time": 14.793,
+      "element": "write-slash-45",
+      "show": "Show /ai at the cursor.",
+      "source": "takes/write/take.webm @ 4.101s (slash)"
+    },
+    {
+      "at": "m-w48",
+      "time": 16.313,
+      "element": "write-prompt-48",
+      "show": "Hold the sign-in request in the prompt.",
+      "source": "takes/write/take.webm @ 7.155s (prompt)"
+    },
+    {
+      "at": "m-w55",
+      "time": 18.01,
+      "element": "write-review-55",
+      "show": "Show the complete Verify access card with Accept and Discard.",
+      "source": "takes/write/take.webm @ 11.500s (review)"
+    },
+    {
+      "at": "m-w58",
+      "time": 19.027,
+      "element": "write-review-58",
+      "show": "Trace the card boundary against the unchanged guide.",
+      "source": "takes/write/take.webm @ 11.500s (review)"
+    },
+    {
+      "at": "m-w64",
+      "time": 20.693,
+      "element": "write-accepted-64",
+      "show": "Land the heading and both list items together.",
+      "source": "takes/write/take.webm @ 13.697s (accepted)"
+    },
+    {
+      "at": "m-w75",
+      "time": 24.71,
+      "element": "write-undo-75",
+      "show": "Remove the whole insertion in one undo.",
+      "source": "takes/write/take.webm @ 15.851s (undo)"
+    },
+    {
+      "at": "m-w80",
+      "time": 26.047,
+      "element": "write-undo-80",
+      "show": "Hold on the restored text and cursor.",
+      "source": "takes/write/take.webm @ 15.851s (undo)"
+    },
+    {
+      "at": "m-w90",
+      "time": 28.587,
+      "element": "write-selected-90",
+      "show": "Highlight the dense paragraph.",
+      "source": "takes/write/take.webm @ 18.367s (selected)"
+    },
+    {
+      "at": "m-w97",
+      "time": 30.77,
+      "element": "write-menu-97",
+      "show": "Open the selection menu and point to the steps action.",
+      "source": "takes/write/take.webm @ 20.544s (menu)"
+    },
+    {
+      "at": "m-w101",
+      "time": 32.373,
+      "element": "write-steps-101",
+      "show": "Compare the original with the five proposed steps.",
+      "source": "takes/write/take.webm @ 23.459s (steps)"
+    },
+    {
+      "at": "m-w107",
+      "time": 33.783,
+      "element": "write-list-107",
+      "show": "Replace the paragraph with the accepted list.",
+      "source": "takes/write/take.webm @ 26.897s (list)"
+    }
+  ],
+  "flashes": [
+    {
+      "at": "m-w40",
+      "text": "SSO"
+    },
+    {
+      "at": "m-w45",
+      "text": "/ai"
+    },
+    {
+      "at": "m-w74",
+      "text": "Ctrl+Z"
+    }
+  ],
+  "dropped": [],
+  "notes": []
+}

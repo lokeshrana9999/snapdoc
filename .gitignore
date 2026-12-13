@@ -25,3 +25,21 @@ film/.data/
 film/out/server.log
 film/out/frames/
 film/out/frame-review.md
+
+# Phase 8 demo sources and local capture state
+/film/phase8/raw/
+/film/phase8/.data/
+/film/phase8/takes/*/*.webm
+/film/phase8/takes/*/states/
+/film/phase8/**/*.wav
+/film/phase8/**/*.mp4
+/film/phase8/**/*.webm
+/film/phase8/cut/filter-*.txt
+/film/phase8/cut/*.words.tsv
+/film/phase8/project/
+/film/phase8/out/
+
+/film/phase8/review/
+/film/phase8/project-v2/
+/film/phase8/cut-v2/filter-*.txt
+/film/phase8/cut-v2/*.words.tsv

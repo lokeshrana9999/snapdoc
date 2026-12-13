@@ -1,0 +1,114 @@
+# Source register
+
+- Local Markdown guide, invoice title, numbered credit check and invoice diagram come from apps/server/test/e2e/product-shots.e2e-suite.ts (GUIDE, finishedGuide). The billing image is assignment/samples/03-checkout-visual-audit/images/billing-redaction-screen.png.
+- Writing and process maps share AiPort. OCR uses its own port. See apps/server/src/ports.ts and apps/server/src/app.ts for wiring and adapter defaults.
+- The sign-in prompt comes from packages/contracts/src/ai.ts. Recorded Verify access, DEMO_EXAMPLE, five steps, pilot decision and support branch come from apps/server/src/adapters/ai-fake.ts. No live inference in this capture.
+- Generate, Change map and Accept are implemented in apps/web/src/editor/flow/FlowInsert.tsx, apps/web/src/editor/FlowView.tsx and apps/web/src/editor/flow/FlowReview.tsx. The snapdoc-flow fence is exercised by apps/server/test/e2e/product-shots.e2e-suite.ts.
+- Local English OCR uses apps/server/src/adapters/ocr-tesseract.ts. Box suggestions are pattern matches that can miss text (apps/server/src/services/redact/patterns.ts).
+- Sample 03 billing is 2560 × 1440. Mask all, numbered steps, crop reset after reload, export snapshot, flattened screenshot, bookmarks, page totals and restore with Undo are exercised in apps/server/test/e2e/demo.e2e-suite.ts.
+- Annotation tool example in packages/annotate/src/tools/step.ts. One-file extension test in packages/annotate/test/extend.test.ts.
+- Repo address and end card copy come from plans/phase8/plan.md. Root package.json defines start and verify. Suite rows and outcomes come from scripts/verify.ts and this run’s table.
+- Accept and one undo are covered by apps/server/test/e2e/ai-writing.e2e-suite.ts and takes/write/marks.json. The selection menu and card are visible at menu and steps in takes/write/take.webm. The saved six-node graph is takes/maps/map.md.
+- Five candidates, including IBAN, Tax ID and Key or secret, are visible in takes/redact-2/states/suggestions.txt. PAN and ERP Webhook Key are the field labels in the sample image. OCR does not verify identity or guarantee coverage. Sample values are synthetic. Use only the privacy copy for the scan.
+- The invoice PDF has one page (takes/export/states/done.txt). The old heading, bookmark, masks, map and footer are visible at PDF and footer in takes/export/take.webm. Vector diagram checks live in apps/server/test/pdf/flow.pdf-suite.ts. The PDF.js viewer is capture tooling from film/record-product-use.ts.
+- The separate 3840 × 2160 source is assignment/samples/02-webhook-delivery-runbook/images/delivery-logs-4k.png (PNG dimensions). The mock HTTP failures and metrics are part of the sample, unrelated to snapdoc performance.
+- Adding a tool takes one definition file **and one registry line** (packages/annotate/test/extend.test.ts). Do not shorten this to a single edit.
+- Capture entry point, test prompts, local URLs and fixture preparation are in film/phase8/capture.mjs. See apps/server/src/index.ts for PORT and DATA_DIR. Never display server logs, environment values, local paths or unprotected sample fields.
+- The 28.2-minute run passed 21 of 22 suites. Load failed (takes/proof/verify-table.md, suite rows). Its save p95 was 435.5 ms against a limit under 100 ms (verify-logs/load.log and apps/server/test/proof/load.proof-suite.ts). The standalone retry passed (takes/proof/retry.txt). The table recording reports these separately.
+- Map movement is covered by apps/server/test/e2e/flow-editor.e2e-suite.ts. The recording shows an editable map and a new branch, without a drag demonstration.
+
+## Film v2 display copy
+
+Editorial headings from the recorded walkthrough, Trace controls, owner brief and phase 8 plan. Subtitles follow the corrected morning take in cut-v2. Source excerpts are read directly from the saved map and ports.ts.
+
+- snapdoc
+- Every AI edit, reviewed.
+- https://github.com/lokeshrana9999/snapdoc
+- npm install && npm start
+- Accept
+- Writing
+- Process maps
+- Smart redaction
+- Export
+- Markdown
+- PDF
+- Undo
+- Draft
+- Review
+- Steps
+- Mask all
+- Version history
+- Guide
+- Crop
+- Writing + maps
+- Local OCR
+- Screenshot
+- AI
+- Sign-in check
+- Compare
+- Restore
+- The guide
+- Support
+- SSO
+- Reload
+- Numbered step
+- Branch
+- Back to the guide
+- The paragraph
+- The invoice
+- Writing + process maps
+- The heading
+- Check the boxes
+- The map
+- Recorded replies
+- Ctrl+Z
+- /ai
+- /flow
+- IBAN
+- AiPort
+- Lokesh
+- OCR
+- Hi, I’m Lokesh.
+- I built snapdoc to write guides like this one from screenshots.
+- I wanted help with the writing,
+- but I didn't want AI quietly changing my instructions.
+- I'm using recorded replies for this demo.
+- So here's my guide to single sign-on.
+- I type slash AI
+- and ask for a quick sign-in check.
+- Here's the draft, still outside the guide.
+- Once I accept it,
+- the heading and both steps go in together.
+- One Control Z takes them all out.
+- Honestly, that was the bit I cared about the most.
+- Now this paragraph is a little dense.
+- Let's try it as steps.
+- I can compare the two.
+- I'll keep the five steps.
+- A list gets awkward when the pilot can go either way.
+- I'll use slash flow to draw it out.
+- If the pilot fails,
+- we go back and review the claims.
+- I would like a way to contact support too.
+- There's the new branch.
+- The map lives right in the Markdown file.
+- Back to the invoice.
+- I would hate to send someone a screenshot
+- with a bank account number in it.
+- So I use OCR to read the text on my laptop.
+- It spotted the IBAN.
+- It can miss things,
+- so I check the boxes before I mask anything.
+- I'll number this step and crop the screenshot.
+- Even after I reload,
+- I can get the full image back.
+- Watch the heading as I export.
+- I'm changing it now,
+- but the PDF still says “Verify the credit”.
+- The masks are part of the image.
+- Here's what's changed.
+- I can go back a version
+- and even undo that.
+- If you're curious how I wired this up,
+- writing and maps share AiPort.
+- Here's the repo and how to run it.

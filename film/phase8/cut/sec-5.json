@@ -1,0 +1,143 @@
+{
+  "section": 5,
+  "subtitles": [
+    {
+      "from": "m-w228",
+      "to": "m-w233",
+      "start": 70.543,
+      "end": 72.023,
+      "text": "Watch the heading as I export."
+    },
+    {
+      "from": "m-w234",
+      "to": "m-w237",
+      "start": 72.267,
+      "end": 73.107,
+      "text": "I'm changing it now,"
+    },
+    {
+      "from": "m-w238",
+      "to": "m-w245",
+      "start": 73.353,
+      "end": 75.443,
+      "text": "but the PDF still says “Verify the credit”."
+    },
+    {
+      "from": "m-w246",
+      "to": "m-w252",
+      "start": 75.687,
+      "end": 77.447,
+      "text": "The masks are part of the image."
+    },
+    {
+      "from": "m-w253",
+      "to": "m-w255",
+      "start": 77.697,
+      "end": 78.587,
+      "text": "Here's what's changed."
+    },
+    {
+      "from": "m-w256",
+      "to": "m-w261",
+      "start": 78.837,
+      "end": 80.297,
+      "text": "I can go back a version"
+    },
+    {
+      "from": "m-w262",
+      "to": "m-w265",
+      "start": 80.587,
+      "end": 81.867,
+      "text": "and even undo that."
+    },
+    {
+      "from": "m-w266",
+      "to": "m-w273",
+      "start": 82.117,
+      "end": 84.617,
+      "text": "All 22 proof suites passed on this run,"
+    },
+    {
+      "from": "m-w274",
+      "to": "m-w278",
+      "start": 84.87,
+      "end": 86.81,
+      "text": "including 20 exports at once."
+    }
+  ],
+  "cues": [
+    {
+      "at": "m-w228",
+      "time": 70.543,
+      "element": "export-ready-228",
+      "show": "Frame “Verify the credit” and the export tray.",
+      "source": "takes/export/take.webm @ 2.130s (ready)"
+    },
+    {
+      "at": "m-w235",
+      "time": 72.367,
+      "element": "export-typing-235",
+      "show": "Show “Verify the credit before approval” while the PDF renders.",
+      "source": "takes/export/take.webm @ 6.594s (typing)"
+    },
+    {
+      "at": "m-w240",
+      "time": 73.493,
+      "element": "export-PDF-240",
+      "show": "Show the original heading in the exported PDF.",
+      "source": "takes/export/take.webm @ 12.096s (PDF)"
+    },
+    {
+      "at": "m-w247",
+      "time": 75.717,
+      "element": "export-PDF-247",
+      "show": "Move down to the black masks in the flattened screenshot.",
+      "source": "takes/export/take.webm @ 12.096s (PDF)"
+    },
+    {
+      "at": "m-w253",
+      "time": 77.697,
+      "element": "export-diff-253",
+      "show": "Highlight the changed lines in version history.",
+      "source": "takes/export/take.webm @ 21.739s (diff)"
+    },
+    {
+      "at": "m-w259",
+      "time": 79.307,
+      "element": "export-restored-259",
+      "show": "Show the restored version and its Undo control.",
+      "source": "takes/export/take.webm @ 24.816s (restored)"
+    },
+    {
+      "at": "m-w264",
+      "time": 81.027,
+      "element": "export-undo-264",
+      "show": "Return to the previous state.",
+      "source": "takes/export/take.webm @ 26.398s (undo)"
+    },
+    {
+      "at": "m-w266",
+      "time": 82.117,
+      "element": "proof-clean-table-266",
+      "show": "Show all passing suites from the isolated verify table.",
+      "source": "proof-clean/take.mp4 @ 0.000s (table)"
+    },
+    {
+      "at": "m-w275",
+      "time": 85.23,
+      "element": "load-exports-275",
+      "show": "Highlight the passing load row beside the 20-export test definition.",
+      "source": "proof-clean/take.mp4 @ 4.000s (load)"
+    }
+  ],
+  "flashes": [
+    {
+      "at": "m-w275",
+      "text": "20 concurrent exports"
+    }
+  ],
+  "dropped": [],
+  "notes": [
+    "Clean run captured from proof-clean. See marks.json."
+  ]
+}

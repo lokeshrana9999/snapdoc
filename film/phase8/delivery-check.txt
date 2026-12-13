@@ -1,0 +1,12 @@
+snapdoc-demo.mp4 1920 1080 2835 frames 94.500000 s 8434505 bytes
+2 s audio offset 0.0 ms correlation 1.0
+47 s audio offset 0.0 ms correlation 1.0
+92 s audio offset 0.0 ms correlation 1.0
+I:         -16.5 LUFS Peak:       -0.8 dBFS
+53 cue comparisons, max RGB MAE 3.153 at cue 49
+snapdoc-demo-720.mp4 1280 720 2835 frames 94.500000 s 3843386 bytes
+2 s audio offset 0.0 ms correlation 1.0
+47 s audio offset 0.0 ms correlation 1.0
+92 s audio offset 0.0 ms correlation 1.0
+I:         -16.5 LUFS Peak:       -0.8 dBFS
+53 cue comparisons, max RGB MAE 3.2 at cue 49

@@ -1,0 +1,34 @@
+[
+  {
+    "label": "ready",
+    "s": 2.13
+  },
+  {
+    "label": "typing",
+    "s": 6.594
+  },
+  {
+    "label": "done",
+    "s": 8.727
+  },
+  {
+    "label": "PDF",
+    "s": 12.096
+  },
+  {
+    "label": "footer",
+    "s": 17.353
+  },
+  {
+    "label": "diff",
+    "s": 21.739
+  },
+  {
+    "label": "restored",
+    "s": 24.816
+  },
+  {
+    "label": "undo",
+    "s": 26.398
+  }
+]

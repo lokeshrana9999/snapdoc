@@ -1,0 +1,713 @@
+{
+ "duration": 94.483,
+ "subtitles": [
+  {
+   "start": 0.297,
+   "end": 1.57,
+   "text": "Hi, I’m Lokesh."
+  },
+  {
+   "start": 1.57,
+   "end": 5.307,
+   "text": "I built snapdoc to write guides like this\none from screenshots."
+  },
+  {
+   "start": 5.307,
+   "end": 7.107,
+   "text": "I wanted help with the writing,"
+  },
+  {
+   "start": 7.107,
+   "end": 9.687,
+   "text": "but I didn't want AI quietly changing my\ninstructions."
+  },
+  {
+   "start": 9.687,
+   "end": 12.12,
+   "text": "I'm using recorded replies for this demo."
+  },
+  {
+   "start": 12.12,
+   "end": 14.363,
+   "text": "So here's my guide to single sign-on."
+  },
+  {
+   "start": 14.363,
+   "end": 15.653,
+   "text": "I type slash AI"
+  },
+  {
+   "start": 15.653,
+   "end": 18.01,
+   "text": "and ask for a quick sign-in check."
+  },
+  {
+   "start": 18.01,
+   "end": 20.343,
+   "text": "Here's the draft, still outside the guide."
+  },
+  {
+   "start": 20.343,
+   "end": 21.4,
+   "text": "Once I accept it,"
+  },
+  {
+   "start": 21.4,
+   "end": 24.02,
+   "text": "the heading and both steps go in together."
+  },
+  {
+   "start": 24.02,
+   "end": 26.047,
+   "text": "One Control Z takes them all out."
+  },
+  {
+   "start": 26.047,
+   "end": 28.587,
+   "text": "Honestly, that was the bit I cared about\nthe most."
+  },
+  {
+   "start": 28.587,
+   "end": 30.77,
+   "text": "Now this paragraph is a little dense."
+  },
+  {
+   "start": 30.77,
+   "end": 32.373,
+   "text": "Let's try it as steps."
+  },
+  {
+   "start": 32.373,
+   "end": 33.663,
+   "text": "I can compare the two."
+  },
+  {
+   "start": 33.663,
+   "end": 35.337,
+   "text": "I'll keep the five steps."
+  },
+  {
+   "start": 35.337,
+   "end": 39.067,
+   "text": "A list gets awkward when the pilot can go\neither way."
+  },
+  {
+   "start": 39.067,
+   "end": 41.173,
+   "text": "I'll use slash flow to draw it out."
+  },
+  {
+   "start": 41.173,
+   "end": 42.423,
+   "text": "If the pilot fails,"
+  },
+  {
+   "start": 42.423,
+   "end": 44.467,
+   "text": "we go back and review the claims."
+  },
+  {
+   "start": 44.467,
+   "end": 46.73,
+   "text": "I would like a way to contact support too."
+  },
+  {
+   "start": 46.73,
+   "end": 48.123,
+   "text": "There's the new branch."
+  },
+  {
+   "start": 48.123,
+   "end": 50.887,
+   "text": "The map lives right in the Markdown file."
+  },
+  {
+   "start": 50.887,
+   "end": 52.1,
+   "text": "Back to the invoice."
+  },
+  {
+   "start": 52.1,
+   "end": 54.39,
+   "text": "I would hate to send someone a screenshot"
+  },
+  {
+   "start": 54.39,
+   "end": 56.153,
+   "text": "with a bank account number in it."
+  },
+  {
+   "start": 56.153,
+   "end": 59.483,
+   "text": "So I use OCR to read the text on my\nlaptop."
+  },
+  {
+   "start": 59.483,
+   "end": 60.96,
+   "text": "It spotted the IBAN."
+  },
+  {
+   "start": 60.96,
+   "end": 61.92,
+   "text": "It can miss things,"
+  },
+  {
+   "start": 61.92,
+   "end": 64.673,
+   "text": "so I check the boxes before I mask\nanything."
+  },
+  {
+   "start": 64.673,
+   "end": 67.39,
+   "text": "I'll number this step and crop the\nscreenshot."
+  },
+  {
+   "start": 67.39,
+   "end": 68.737,
+   "text": "Even after I reload,"
+  },
+  {
+   "start": 68.737,
+   "end": 70.543,
+   "text": "I can get the full image back."
+  },
+  {
+   "start": 70.543,
+   "end": 72.267,
+   "text": "Watch the heading as I export."
+  },
+  {
+   "start": 72.267,
+   "end": 73.353,
+   "text": "I'm changing it now,"
+  },
+  {
+   "start": 73.353,
+   "end": 75.687,
+   "text": "but the PDF still says “Verify the\ncredit”."
+  },
+  {
+   "start": 75.687,
+   "end": 77.697,
+   "text": "The masks are part of the image."
+  },
+  {
+   "start": 77.697,
+   "end": 78.837,
+   "text": "Here's what's changed."
+  },
+  {
+   "start": 78.837,
+   "end": 80.587,
+   "text": "I can go back a version"
+  },
+  {
+   "start": 80.587,
+   "end": 82.117,
+   "text": "and even undo that."
+  },
+  {
+   "start": 82.117,
+   "end": 84.87,
+   "text": "All 22 proof suites passed on this run,"
+  },
+  {
+   "start": 84.87,
+   "end": 87.213,
+   "text": "including 20 exports at once."
+  },
+  {
+   "start": 87.213,
+   "end": 89.37,
+   "text": "If you're curious how I wired this up,"
+  },
+  {
+   "start": 89.37,
+   "end": 91.743,
+   "text": "writing and maps share AiPort."
+  },
+  {
+   "start": 91.743,
+   "end": 94.38,
+   "text": "Here's the repo and how to run it."
+  }
+ ],
+ "flashes": [
+  {
+   "start": 0.247,
+   "end": 1.347,
+   "text": "Lokesh"
+  },
+  {
+   "start": 10.057,
+   "end": 11.157,
+   "text": "Recorded replies"
+  },
+  {
+   "start": 13.33,
+   "end": 14.43,
+   "text": "SSO"
+  },
+  {
+   "start": 14.743,
+   "end": 15.843,
+   "text": "/ai"
+  },
+  {
+   "start": 24.1,
+   "end": 25.2,
+   "text": "Ctrl+Z"
+  },
+  {
+   "start": 39.347,
+   "end": 40.447,
+   "text": "/flow"
+  },
+  {
+   "start": 56.553,
+   "end": 57.653,
+   "text": "OCR"
+  },
+  {
+   "start": 60.193,
+   "end": 61.293,
+   "text": "IBAN"
+  },
+  {
+   "start": 85.18,
+   "end": 86.28,
+   "text": "20 concurrent exports"
+  },
+  {
+   "start": 90.83,
+   "end": 91.93,
+   "text": "AiPort"
+  }
+ ],
+ "cues": [
+  {
+   "time": 0.297,
+   "section": 1,
+   "at": "m-w0",
+   "element": "intro-guide-0",
+   "show": "Open on the finished invoice guide with the presenter’s name.",
+   "source": "takes/intro/take.webm @ 2.165s (guide)"
+  },
+  {
+   "time": 1.98,
+   "section": 1,
+   "at": "m-w4",
+   "element": "intro-guide-4",
+   "show": "Show snapdoc above the numbered screenshot.",
+   "source": "takes/intro/take.webm @ 2.165s (guide)"
+  },
+  {
+   "time": 5.307,
+   "section": 1,
+   "at": "m-w13",
+   "element": "write-cursor-13",
+   "show": "Frame the original guide and the empty insertion point.",
+   "source": "takes/write/take.webm @ 1.453s (cursor)"
+  },
+  {
+   "time": 7.717,
+   "section": 1,
+   "at": "m-w23",
+   "element": "write-cursor-23",
+   "show": "Underline the unchanged instructions.",
+   "source": "takes/write/take.webm @ 1.453s (cursor)"
+  },
+  {
+   "time": 10.107,
+   "section": 1,
+   "at": "m-w30",
+   "element": "write-cursor-30",
+   "show": "Point to the AI demo chip and keep it visible through writing and maps.",
+   "source": "takes/write/take.webm @ 1.453s (cursor)"
+  },
+  {
+   "time": 12.12,
+   "section": 2,
+   "at": "m-w35",
+   "element": "write-cursor-35",
+   "show": "Bring the single sign-on heading into focus.",
+   "source": "takes/write/take.webm @ 1.453s (cursor)"
+  },
+  {
+   "time": 14.793,
+   "section": 2,
+   "at": "m-w45",
+   "element": "write-slash-45",
+   "show": "Show /ai at the cursor.",
+   "source": "takes/write/take.webm @ 4.101s (slash)"
+  },
+  {
+   "time": 16.313,
+   "section": 2,
+   "at": "m-w48",
+   "element": "write-prompt-48",
+   "show": "Hold the sign-in request in the prompt.",
+   "source": "takes/write/take.webm @ 7.155s (prompt)"
+  },
+  {
+   "time": 18.01,
+   "section": 2,
+   "at": "m-w55",
+   "element": "write-review-55",
+   "show": "Show the complete Verify access card with Accept and Discard.",
+   "source": "takes/write/take.webm @ 11.500s (review)"
+  },
+  {
+   "time": 19.027,
+   "section": 2,
+   "at": "m-w58",
+   "element": "write-review-58",
+   "show": "Trace the card boundary against the unchanged guide.",
+   "source": "takes/write/take.webm @ 11.500s (review)"
+  },
+  {
+   "time": 20.693,
+   "section": 2,
+   "at": "m-w64",
+   "element": "write-accepted-64",
+   "show": "Land the heading and both list items together.",
+   "source": "takes/write/take.webm @ 13.697s (accepted)"
+  },
+  {
+   "time": 24.71,
+   "section": 2,
+   "at": "m-w75",
+   "element": "write-undo-75",
+   "show": "Remove the whole insertion in one undo.",
+   "source": "takes/write/take.webm @ 15.851s (undo)"
+  },
+  {
+   "time": 26.047,
+   "section": 2,
+   "at": "m-w80",
+   "element": "write-undo-80",
+   "show": "Hold on the restored text and cursor.",
+   "source": "takes/write/take.webm @ 15.851s (undo)"
+  },
+  {
+   "time": 28.587,
+   "section": 2,
+   "at": "m-w90",
+   "element": "write-selected-90",
+   "show": "Highlight the dense paragraph.",
+   "source": "takes/write/take.webm @ 18.367s (selected)"
+  },
+  {
+   "time": 30.77,
+   "section": 2,
+   "at": "m-w97",
+   "element": "write-menu-97",
+   "show": "Open the selection menu and point to the steps action.",
+   "source": "takes/write/take.webm @ 20.544s (menu)"
+  },
+  {
+   "time": 32.373,
+   "section": 2,
+   "at": "m-w101",
+   "element": "write-steps-101",
+   "show": "Compare the original with the five proposed steps.",
+   "source": "takes/write/take.webm @ 23.459s (steps)"
+  },
+  {
+   "time": 33.783,
+   "section": 2,
+   "at": "m-w107",
+   "element": "write-list-107",
+   "show": "Replace the paragraph with the accepted list.",
+   "source": "takes/write/take.webm @ 26.897s (list)"
+  },
+  {
+   "time": 35.337,
+   "section": 3,
+   "at": "m-w111",
+   "element": "write-list-111",
+   "show": "Hold the linear list as the narration introduces a decision.",
+   "source": "takes/write/take.webm @ 26.897s (list)"
+  },
+  {
+   "time": 39.397,
+   "section": 3,
+   "at": "m-w124",
+   "element": "maps-slash-124",
+   "show": "Reveal /flow and its Process map entry.",
+   "source": "takes/maps/take.webm @ 3.700s (slash)"
+  },
+  {
+   "time": 40.277,
+   "section": 3,
+   "at": "m-w126",
+   "element": "maps-generate-126",
+   "show": "Show the generation request.",
+   "source": "takes/maps/take.webm @ 7.530s (generate)"
+  },
+  {
+   "time": 41.173,
+   "section": 3,
+   "at": "m-w130",
+   "element": "maps-inserted-130",
+   "show": "Center the inserted Pilot passed? diamond.",
+   "source": "takes/maps/take.webm @ 14.134s (inserted)"
+  },
+  {
+   "time": 41.733,
+   "section": 3,
+   "at": "m-w133",
+   "element": "maps-inserted-133",
+   "show": "Follow No to Review claims and back to Map claims.",
+   "source": "takes/maps/take.webm @ 14.134s (inserted)"
+  },
+  {
+   "time": 44.467,
+   "section": 3,
+   "at": "m-w141",
+   "element": "maps-change-141",
+   "show": "Open Change map.",
+   "source": "takes/maps/take.webm @ 16.303s (change)"
+  },
+  {
+   "time": 45.347,
+   "section": 3,
+   "at": "m-w147",
+   "element": "maps-comparison-147",
+   "show": "Highlight Contact support in the comparison.",
+   "source": "takes/maps/take.webm @ 19.299s (comparison)"
+  },
+  {
+   "time": 46.73,
+   "section": 3,
+   "at": "m-w150",
+   "element": "maps-saved-150",
+   "show": "Show the saved Needs help branch.",
+   "source": "takes/maps/take.webm @ 24.167s (saved)"
+  },
+  {
+   "time": 48.123,
+   "section": 3,
+   "at": "m-w154",
+   "element": "md-source-154",
+   "show": "Open map.md in source view with the snapdoc-flow fence visible.",
+   "source": "takes/maps/map.md lines 5–14"
+  },
+  {
+   "time": 49.777,
+   "section": 3,
+   "at": "m-w160",
+   "element": "md-fence-160",
+   "show": "Emphasize the fence and the contact_support node together.",
+   "source": "takes/maps/map.md lines 5–14"
+  },
+  {
+   "time": 50.887,
+   "section": 4,
+   "at": "m-w162",
+   "element": "redact-safe-billing-162",
+   "show": "Return to the invoice screenshot with gray privacy covers intact.",
+   "source": "takes/redact-safe/take.webm @ 10.044s (billing)"
+  },
+  {
+   "time": 53.83,
+   "section": 4,
+   "at": "m-w173",
+   "element": "redact-safe-billing-173",
+   "show": "Frame the covered bank field without exposing the value.",
+   "source": "takes/redact-safe/take.webm @ 10.044s (billing)"
+  },
+  {
+   "time": 56.603,
+   "section": 4,
+   "at": "m-w184",
+   "element": "redact-safe-scan-184",
+   "show": "Show local text recognition in progress.",
+   "source": "takes/redact-safe/take.webm @ 12.269s (scan)"
+  },
+  {
+   "time": 59.483,
+   "section": 4,
+   "at": "m-w192",
+   "element": "redact-safe-suggestions-192",
+   "show": "Reveal the five candidate boxes.",
+   "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+  },
+  {
+   "time": 60.243,
+   "section": 4,
+   "at": "m-w195",
+   "element": "redact-safe-suggestions-195",
+   "show": "Highlight the IBAN candidate.",
+   "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+  },
+  {
+   "time": 61.2,
+   "section": 4,
+   "at": "m-w198",
+   "element": "redact-safe-suggestions-198",
+   "show": "Keep all suggestions visible for review.",
+   "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+  },
+  {
+   "time": 62.32,
+   "section": 4,
+   "at": "m-w202",
+   "element": "redact-safe-suggestions-202",
+   "show": "Follow the box outlines across the covered fields.",
+   "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+  },
+  {
+   "time": 63.68,
+   "section": 4,
+   "at": "m-w207",
+   "element": "redact-safe-masks-207",
+   "show": "Show the applied black masks.",
+   "source": "takes/redact-safe/take.webm @ 24.933s (masks)"
+  },
+  {
+   "time": 64.773,
+   "section": 4,
+   "at": "m-w210",
+   "element": "redact-safe-step-210",
+   "show": "Land the numbered callout.",
+   "source": "takes/redact-safe/take.webm @ 27.435s (step)"
+  },
+  {
+   "time": 66.177,
+   "section": 4,
+   "at": "m-w214",
+   "element": "redact-safe-crop-214",
+   "show": "Show the crop handles.",
+   "source": "takes/redact-safe/take.webm @ 30.555s (crop)"
+  },
+  {
+   "time": 66.737,
+   "section": 4,
+   "at": "m-w216",
+   "element": "redact-safe-cropped-216",
+   "show": "Show the cropped result.",
+   "source": "takes/redact-safe/take.webm @ 37.024s (cropped)"
+  },
+  {
+   "time": 67.39,
+   "section": 4,
+   "at": "m-w217",
+   "element": "redact-safe-reload-217",
+   "show": "Show the document after reload.",
+   "source": "takes/redact-safe/take.webm @ 40.754s (reload)"
+  },
+  {
+   "time": 68.737,
+   "section": 4,
+   "at": "m-w221",
+   "element": "redact-safe-reopen-221",
+   "show": "Reopen the screenshot editor.",
+   "source": "takes/redact-safe/take.webm @ 44.616s (reopen)"
+  },
+  {
+   "time": 69.167,
+   "section": 4,
+   "at": "m-w225",
+   "element": "redact-safe-reset-225",
+   "show": "Restore the full image with masks intact.",
+   "source": "takes/redact-safe/take.webm @ 46.805s (reset)"
+  },
+  {
+   "time": 70.543,
+   "section": 5,
+   "at": "m-w228",
+   "element": "export-ready-228",
+   "show": "Frame “Verify the credit” and the export tray.",
+   "source": "takes/export/take.webm @ 2.130s (ready)"
+  },
+  {
+   "time": 72.367,
+   "section": 5,
+   "at": "m-w235",
+   "element": "export-typing-235",
+   "show": "Show “Verify the credit before approval” while the PDF renders.",
+   "source": "takes/export/take.webm @ 6.594s (typing)"
+  },
+  {
+   "time": 73.493,
+   "section": 5,
+   "at": "m-w240",
+   "element": "export-PDF-240",
+   "show": "Show the original heading in the exported PDF.",
+   "source": "takes/export/take.webm @ 12.096s (PDF)"
+  },
+  {
+   "time": 75.717,
+   "section": 5,
+   "at": "m-w247",
+   "element": "export-PDF-247",
+   "show": "Move down to the black masks in the flattened screenshot.",
+   "source": "takes/export/take.webm @ 12.096s (PDF)"
+  },
+  {
+   "time": 77.697,
+   "section": 5,
+   "at": "m-w253",
+   "element": "export-diff-253",
+   "show": "Highlight the changed lines in version history.",
+   "source": "takes/export/take.webm @ 21.739s (diff)"
+  },
+  {
+   "time": 79.307,
+   "section": 5,
+   "at": "m-w259",
+   "element": "export-restored-259",
+   "show": "Show the restored version and its Undo control.",
+   "source": "takes/export/take.webm @ 24.816s (restored)"
+  },
+  {
+   "time": 81.027,
+   "section": 5,
+   "at": "m-w264",
+   "element": "export-undo-264",
+   "show": "Return to the previous state.",
+   "source": "takes/export/take.webm @ 26.398s (undo)"
+  },
+  {
+   "time": 82.117,
+   "section": 5,
+   "at": "m-w266",
+   "element": "proof-clean-table-266",
+   "show": "Show all passing suites from the isolated verify table.",
+   "source": "proof-clean/take.mp4 @ 0.000s (table)"
+  },
+  {
+   "time": 85.23,
+   "section": 5,
+   "at": "m-w275",
+   "element": "load-exports-275",
+   "show": "Highlight the passing load row beside the 20-export test definition.",
+   "source": "proof-clean/take.mp4 @ 4.000s (load)"
+  },
+  {
+   "time": 87.213,
+   "section": 6,
+   "at": "m-w279",
+   "element": "port-interface-279",
+   "show": "Show the AiPort interface and stream signature.",
+   "source": "apps/server/src/ports.ts:405–414 and apps/server/src/app.ts"
+  },
+  {
+   "time": 89.37,
+   "section": 6,
+   "at": "m-w288",
+   "element": "port-shared-288",
+   "show": "Connect Writing and Process maps to the same AiPort.",
+   "source": "apps/server/src/ports.ts:405–414 and apps/server/src/app.ts"
+  },
+  {
+   "time": 91.743,
+   "section": 6,
+   "at": "m-w294",
+   "element": "end-repo-294",
+   "show": "Hold https://github.com/lokeshrana9999/snapdoc and npm install && npm start through the tail.",
+   "source": "plans/phase8/plan.md and package.json"
+  }
+ ]
+}

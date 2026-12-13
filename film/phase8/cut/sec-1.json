@@ -1,0 +1,89 @@
+{
+  "section": 1,
+  "subtitles": [
+    {
+      "from": "m-w0",
+      "to": "m-w1",
+      "start": 0.297,
+      "end": 1.33,
+      "text": "Hi, I’m Lokesh."
+    },
+    {
+      "from": "m-w2",
+      "to": "m-w12",
+      "start": 1.57,
+      "end": 5.06,
+      "text": "I built snapdoc to write guides like this one from screenshots."
+    },
+    {
+      "from": "m-w13",
+      "to": "m-w18",
+      "start": 5.307,
+      "end": 6.897,
+      "text": "I wanted help with the writing,"
+    },
+    {
+      "from": "m-w19",
+      "to": "m-w27",
+      "start": 7.107,
+      "end": 9.447,
+      "text": "but I didn't want AI quietly changing my instructions."
+    },
+    {
+      "from": "m-w28",
+      "to": "m-w34",
+      "start": 9.687,
+      "end": 11.727,
+      "text": "I'm using recorded replies for this demo."
+    }
+  ],
+  "cues": [
+    {
+      "at": "m-w0",
+      "time": 0.297,
+      "element": "intro-guide-0",
+      "show": "Open on the finished invoice guide with the presenter’s name.",
+      "source": "takes/intro/take.webm @ 2.165s (guide)"
+    },
+    {
+      "at": "m-w4",
+      "time": 1.98,
+      "element": "intro-guide-4",
+      "show": "Show snapdoc above the numbered screenshot.",
+      "source": "takes/intro/take.webm @ 2.165s (guide)"
+    },
+    {
+      "at": "m-w13",
+      "time": 5.307,
+      "element": "write-cursor-13",
+      "show": "Frame the original guide and the empty insertion point.",
+      "source": "takes/write/take.webm @ 1.453s (cursor)"
+    },
+    {
+      "at": "m-w23",
+      "time": 7.717,
+      "element": "write-cursor-23",
+      "show": "Underline the unchanged instructions.",
+      "source": "takes/write/take.webm @ 1.453s (cursor)"
+    },
+    {
+      "at": "m-w30",
+      "time": 10.107,
+      "element": "write-cursor-30",
+      "show": "Point to the AI demo chip and keep it visible through writing and maps.",
+      "source": "takes/write/take.webm @ 1.453s (cursor)"
+    }
+  ],
+  "flashes": [
+    {
+      "at": "m-w0",
+      "text": "Lokesh"
+    },
+    {
+      "at": "m-w30",
+      "text": "Recorded replies"
+    }
+  ],
+  "dropped": [],
+  "notes": []
+}

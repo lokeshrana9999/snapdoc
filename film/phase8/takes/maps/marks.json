@@ -1,0 +1,38 @@
+[
+  {
+    "label": "cursor",
+    "s": 1.126
+  },
+  {
+    "label": "slash",
+    "s": 3.7
+  },
+  {
+    "label": "chooser",
+    "s": 5.158
+  },
+  {
+    "label": "generate",
+    "s": 7.53
+  },
+  {
+    "label": "proposal",
+    "s": 10.232
+  },
+  {
+    "label": "inserted",
+    "s": 14.134
+  },
+  {
+    "label": "change",
+    "s": 16.303
+  },
+  {
+    "label": "comparison",
+    "s": 19.299
+  },
+  {
+    "label": "saved",
+    "s": 24.167
+  }
+]

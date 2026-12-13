@@ -1,0 +1,214 @@
+[
+  {
+    "snap": 0.297,
+    "cue": "intro-guide-0"
+  },
+  {
+    "snap": 1.98,
+    "cue": "intro-guide-4"
+  },
+  {
+    "snap": 5.307,
+    "cue": "write-cursor-13"
+  },
+  {
+    "snap": 7.717,
+    "cue": "write-cursor-23"
+  },
+  {
+    "snap": 10.107,
+    "cue": "write-cursor-30"
+  },
+  {
+    "snap": 12.12,
+    "cue": "write-cursor-35"
+  },
+  {
+    "snap": 14.793,
+    "cue": "write-slash-45"
+  },
+  {
+    "snap": 16.313,
+    "cue": "write-prompt-48"
+  },
+  {
+    "snap": 18.01,
+    "cue": "write-review-55"
+  },
+  {
+    "snap": 19.027,
+    "cue": "write-review-58"
+  },
+  {
+    "snap": 20.693,
+    "cue": "write-accepted-64"
+  },
+  {
+    "snap": 24.71,
+    "cue": "write-undo-75"
+  },
+  {
+    "snap": 26.047,
+    "cue": "write-undo-80"
+  },
+  {
+    "snap": 28.587,
+    "cue": "write-selected-90"
+  },
+  {
+    "snap": 30.77,
+    "cue": "write-menu-97"
+  },
+  {
+    "snap": 32.373,
+    "cue": "write-steps-101"
+  },
+  {
+    "snap": 33.783,
+    "cue": "write-list-107"
+  },
+  {
+    "snap": 35.337,
+    "cue": "write-list-111"
+  },
+  {
+    "snap": 39.397,
+    "cue": "maps-slash-124"
+  },
+  {
+    "snap": 40.277,
+    "cue": "maps-generate-126"
+  },
+  {
+    "snap": 41.173,
+    "cue": "maps-inserted-130"
+  },
+  {
+    "snap": 41.733,
+    "cue": "maps-inserted-133"
+  },
+  {
+    "snap": 44.467,
+    "cue": "maps-change-141"
+  },
+  {
+    "snap": 45.347,
+    "cue": "maps-comparison-147"
+  },
+  {
+    "snap": 46.73,
+    "cue": "maps-saved-150"
+  },
+  {
+    "snap": 48.123,
+    "cue": "md-source-154"
+  },
+  {
+    "snap": 49.777,
+    "cue": "md-fence-160"
+  },
+  {
+    "snap": 50.887,
+    "cue": "redact-safe-billing-162"
+  },
+  {
+    "snap": 53.83,
+    "cue": "redact-safe-billing-173"
+  },
+  {
+    "snap": 56.603,
+    "cue": "redact-safe-scan-184"
+  },
+  {
+    "snap": 59.483,
+    "cue": "redact-safe-suggestions-192"
+  },
+  {
+    "snap": 60.243,
+    "cue": "redact-safe-suggestions-195"
+  },
+  {
+    "snap": 61.2,
+    "cue": "redact-safe-suggestions-198"
+  },
+  {
+    "snap": 62.32,
+    "cue": "redact-safe-suggestions-202"
+  },
+  {
+    "snap": 63.68,
+    "cue": "redact-safe-masks-207"
+  },
+  {
+    "snap": 64.773,
+    "cue": "redact-safe-step-210"
+  },
+  {
+    "snap": 66.177,
+    "cue": "redact-safe-crop-214"
+  },
+  {
+    "snap": 66.737,
+    "cue": "redact-safe-cropped-216"
+  },
+  {
+    "snap": 67.39,
+    "cue": "redact-safe-reload-217"
+  },
+  {
+    "snap": 68.737,
+    "cue": "redact-safe-reopen-221"
+  },
+  {
+    "snap": 69.167,
+    "cue": "redact-safe-reset-225"
+  },
+  {
+    "snap": 70.543,
+    "cue": "export-ready-228"
+  },
+  {
+    "snap": 72.367,
+    "cue": "export-typing-235"
+  },
+  {
+    "snap": 73.493,
+    "cue": "export-PDF-240"
+  },
+  {
+    "snap": 75.717,
+    "cue": "export-PDF-247"
+  },
+  {
+    "snap": 77.697,
+    "cue": "export-diff-253"
+  },
+  {
+    "snap": 79.307,
+    "cue": "export-restored-259"
+  },
+  {
+    "snap": 81.027,
+    "cue": "export-undo-264"
+  },
+  {
+    "snap": 82.117,
+    "cue": "proof-clean-table-266"
+  },
+  {
+    "snap": 85.23,
+    "cue": "load-exports-275"
+  },
+  {
+    "snap": 87.213,
+    "cue": "port-interface-279"
+  },
+  {
+    "snap": 89.37,
+    "cue": "port-shared-288"
+  },
+  {
+    "snap": 91.743,
+    "cue": "end-repo-294"
+  }
+]
