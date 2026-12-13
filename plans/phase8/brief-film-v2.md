@@ -6,6 +6,11 @@ Keep v1's files. Write v2 next to them (eg `edl-v2.json`, `film-v2.json`, `out/s
 
 As before, do every step yourself, with no subagents. The `agent-demo-film` pipeline is in `C:\Users\lokes\.claude\skills\agent-demo-film\`.
 
+## 0. two updates from the owner (read first)
+
+- **Drop the test-results beat entirely.** The owner doesn't want the passing-tests section in this video. Cut the spoken sentence "All 22 proof suites passed on this run, including twenty exports at once" from the audio, at clean silences. Remove every proof visual too: the `proof-clean` shot, the 22/22 and 20-exports flashes, and any "22/22" kinetic type. Section 5 now ends on "…and even undo that.", then goes into the close.
+- **You were stopped once and restarted with this brief.** Your partial v2 work is in the tree (`recut_v2.py`, `edl-v2.json`, `cut-v2/`, `film-v2.json`). Review it against this brief, keep what's right, and continue. Don't start over unless it's wrong.
+
 ## 1. re-cut for natural pacing
 
 v1 squeezed every pause over 0.35 s down to 0.25 s, and that's what made it sound rushed and robotic. Re-cut from the same recording (`film/phase8/raw/morning-01.m4a`, transcript already in `raw/`):
@@ -13,7 +18,7 @@ v1 squeezed every pause over 0.35 s down to 0.25 s, and that's what made it soun
 - Keep his natural pauses. Only trim pauses longer than about 1.2 s, and trim them to about 0.7–0.9 s, never shorter than the breath that's there.
 - Keep sentence-end pauses longer than pauses inside a sentence. Leave a real beat (about 1 s) between sections.
 - Still drop the "uh"s and the half-word restart. Every edit point must sit in real silence: no clipped consonants and no clicks. Listen to each cut point by checking the waveform energy at the boundaries.
-- Expect roughly 1:55–2:10. That's fine.
+- Expect roughly 1:50–2:05 without the proof sentence. That's fine.
 
 Re-run `cut.py` and the cue merge, then re-time every cue to the new word times.
 
@@ -24,7 +29,7 @@ v1 was mostly full-frame screen footage held under subtitles. Make v2 feel like 
 - **Motion on every shot.**
   - Smooth zoom and pan onto the exact control being named, eg punch in on the review card, the Accept button, the IBAN box.
   - Ease-in and ease-out camera moves, parallax between UI layers, gentle 3D tilt on the app window.
-- **Kinetic typography.** Key words slam, slide or type onto the screen in sync with his voice: "/ai", "Accept", "Ctrl+Z", "22/22", "AiPort". Bigger and bolder than v1's flashes.
+- **Kinetic typography.** Key words slam, slide or type onto the screen in sync with his voice: "/ai", "Accept", "Ctrl+Z", "IBAN", "AiPort". Bigger and bolder than v1's flashes.
 - **A cold open.** First 3–4 s: fast montage hits of the best moments (a draft landing, a map growing, masks snapping onto the IBAN, a PDF flying out), then the title card, then "Hi, I'm Lokesh."
 - **Transitions with energy.** Whip pans, match cuts (eg the slash menu turning into the next section), masks and wipes, split screens for before and after (draft vs accepted, the paragraph vs its steps, the unmasked frame vs the masked one).
 - **Visual gags that are true:**
@@ -43,7 +48,7 @@ v1 was mostly full-frame screen footage held under subtitles. Make v2 feel like 
 
 - **Every app screen is real captured footage.** You may zoom, crop, re-time, speed-ramp or freeze it. Never fake UI, retype app text, or show a state the app didn't produce.
   - Any new captures you need must come from the real app with `AI_ADAPTER=fake`, as before: port 3012 and a fresh data folder under `film/phase8/.data`.
-- **Words and numbers on screen** come from `facts.md` and `proof-clean/` (22/22, 20 exports) by script. Nothing from the "not claiming" list.
+- **Words and numbers on screen** come from `facts.md` by script. Show no test-result numbers (see section 0). Nothing from the "not claiming" list.
 - **Privacy:** keep using the covered redaction footage (`redact-safe`). No secrets or real data in any frame.
 - Keep the line that the demo uses recorded replies on screen in the intro.
 
