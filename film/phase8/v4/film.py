@@ -20,6 +20,13 @@ moves=[(9.35,12.45,1.65,.28,.37),(20,22.9,1.95,.3,.35),(27.4,30.8,2.25,.92,.4),
 (38.4,40.4,2,.61,.46),(63.7,66.45,1.48,.48,.64),(77.9,80.4,1.45,.5,.66),
 (91.3,94.25,1.7,.5,.69),(99.3,101.85,1.65,.5,.29),(112.7,115.1,1.75,.62,.32),(120,122.9,1.8,.59,.37)]
 breaks=['for someone|whether','I type|and you|in the outline',"where the credit|but there's|over on","and it|including","so I|before I","next to|and crop","and get|if I've","on this|what to","for this demo|so when|here's the draft","the heading|which means|in one go","but split|so you|when to","is that|so I|to show","we go|and I|for someone","to contact|Now,|watch the|as I export","before approval|while it|but the copy|Verify","about that|I can|and see","they're|and then|when we're","here's how"]
+if intro:
+    shots[:0] = [
+        (-12.5,'end',[(-12.5,1.1),(-7.5,2.6)]),
+        (-7.5,'redact-safe',[(-7.5,26.9),(-5.75,28.7)]),
+        (-5.75,'write',[(-5.75,9.2),(-3,11.35)]),
+        (-3,'end',[(-3,10.3),(0,13)])]
+    breaks[:1] = ["editor for", "review an|and export", "whether|I'll start"]
 def font(n,f='segoeuib'):return ImageFont.truetype('C:/Windows/Fonts/'+f+'.ttf',n)
 white='#fffcf3';mint='#92e6c3';ink='#102926'
 @functools.lru_cache(None)
@@ -42,7 +49,7 @@ def rail(i):
         txt=x[a:b].strip()
         assert d.textlength(txt,font=font(40))<1230,txt
         d.text((1140,51),txt,font=font(40),fill=white,anchor='mm')
-        result.append((starts[i]+(.32+sf.info(out/f'voice/{i}.wav').duration*a/len(x) if a else 0),im))
+        result.append((starts[i]+((.15 if starts[i]<0 else .32)+sf.info(recording(i)).duration*a/len(x) if a else 0),im))
     return result
 def card():
     im=Image.new('RGB',(1920,970),ink)
@@ -78,7 +85,7 @@ def compose(src,t,name,s):
     dy=min(1-1/z,max(0,cy-.5/z))
     return src.resize((1552,970),Image.Resampling.BICUBIC,box=(w*dx,h*dy,min(w,w*(dx+1/z)),min(h,h*(dy+1/z))))
 def render():
-    enc=sp.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s','1920x1080','-r',str(F),'-i','-','-i','out/master.wav','-c:v','libx264','-threads','6','-preset','veryfast','-crf','14','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart','out/snapdoc-demo-v4.mp4'],stdin=sp.PIPE)
+    enc=sp.Popen(['ffmpeg','-y','-loglevel','error','-f','rawvideo','-pix_fmt','rgb24','-s','1920x1080','-r',str(F),'-i','-','-i',dest/'master.wav','-c:v','libx264','-threads','6','-preset','veryfast','-crf','14','-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart',out/f'snapdoc-demo-{version}.mp4'],stdin=sp.PIPE)
     prev=None
     for j,(a,name,pts) in enumerate(shots):
         print(a,name,flush=True)
@@ -102,5 +109,5 @@ def render():
     enc.stdin.close()
     assert enc.wait()==0
 if __name__=='__main__':
-    for i in range(18):rail(i)
+    for i in range(len(words)):rail(i)
     if 'render' in sys.argv:render()

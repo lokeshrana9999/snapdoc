@@ -42,3 +42,18 @@ Retiming is necessary after any new capture. Compare marks.json in each take to 
 The 137 s cut has 102.55 s at full window scale. Both files decoded with zero check errors at 24 fps, H.264 and AAC, moov before mdat. The 1080p file is 17,987,567 bytes and the 720p copy is 11,306,905 bytes. Both measure -16.42 LUFS integrated and -1.80 dBTP. Before mastering, narration RMS is 19.7 dB above the synthesized bed across the timeline.
 
 Reviewed all 125 snapshots from the encoded 720p copy via contact sheets and inspected selected frames at native resolution. Captions and the disclosure clear the application. The smallest incidental billing text and thumbnail labels are difficult at full-window scale. The important billing fields, branch labels and heading difference get detail holds. The app itself truncates some suggestion and outline labels.
+
+## v4.1 opening
+
+With the original v4 takes and voice files in place, run these commands from this folder. The default commands above still build v4.
+
+~~~powershell
+../voice-test/v/Scripts/python read_intro.py
+python mix.py --v41
+python film.py render --v41
+python check.py encode --v41
+~~~
+
+The three Fenrir reads in read_intro.py supply the captions too. The first 12.5 seconds preview the completed guide, annotation on the covered billing take, the recorded draft awaiting acceptance and the exported page. The revised introduction to the invoice runs over the original document list. The second original read resumes at 20.5 seconds. Five extra bars lead into the original score. The shot list keeps v4 time zero at the document list. Add 12.5 seconds for playback times. The v4.1 mix and review frames live under out/v41.
+
+The opening uses the local Markdown guide, numbered annotation, AI writing acceptance and invoice PDF entries in ../facts.md. The colleague is an illustrative recipient. The film exports a PDF without claiming delivery.
