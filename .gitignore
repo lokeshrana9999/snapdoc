@@ -38,3 +38,5 @@ film/out/frame-review.md
 /film/phase8/cut/*.words.tsv
 /film/phase8/project/
 /film/phase8/out/
+
+/film/phase8/review/
