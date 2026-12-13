@@ -1,5 +1,7 @@
 # Usability fixes
 
+handed to Neon at a8cddbf
+
 The e2e glob includes `apps/server/test/e2e/usability.e2e-suite.ts` (ad1a05a). The suite uses an injected fake, temporary guides and the built web client. B2 checks both the tour source and rendered guide against the demo badge. B6 and B8 call the shared validator directly. B4 exercises the resulting insertion seam. O1 and B11 use scripted provider replies.
 
 | ID | Commit | Cause | Fix | Test |
@@ -38,7 +40,7 @@ The e2e glob includes `apps/server/test/e2e/usability.e2e-suite.ts` (ad1a05a). T
 
 ## Runs
 
-Each row records HEAD at launch, including runs on uncommitted edits. Paths are local to the Windows test host. Counts exclude skipped tests. Build and typecheck run zero tests.
+Each row records HEAD at launch, including runs on uncommitted edits. Paths are local to the Windows test host. Counts exclude skipped tests. Build and typecheck run zero tests. Verify counts proof suites (22/22 passed; per-suite logs in `verify-logs/`).
 
 | Command | Exit | Run | Failed | HEAD | Log |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -70,3 +72,12 @@ Each row records HEAD at launch, including runs on uncommitted edits. Paths are 
 | `npm run test:motion` | 0 | 22 | 0 | 3cd3433a3913bd5398179056c9ff5af98441c2c4 | C:/Users/lokes/AppData/Local/Temp/sd-rtest-motion.log |
 | `npm run test:perf:budgets` | 0 | 10 | 0 | 3cd3433a3913bd5398179056c9ff5af98441c2c4 | C:/Users/lokes/AppData/Local/Temp/sd-rtest-perf-budgets.log |
 | `npm run test:product-docs` | 0 | 9 | 0 | 3cd3433a3913bd5398179056c9ff5af98441c2c4 | C:/Users/lokes/AppData/Local/Temp/sd-rtest-product-docs.log |
+| `npm run typecheck` | 0 | 0 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-typecheck.log |
+| `npm test` | 0 | 2600 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-test.log |
+| `npm run build` | 0 | 0 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-build.log |
+| `npm run test:e2e` | 0 | 116 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-test-e2e.log |
+| `npm run test:flow-editor` | 0 | 49 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-test-flow-editor.log |
+| `npm run test:motion` | 0 | 22 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-test-motion.log |
+| `npm run test:perf:budgets` | 0 | 10 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-test-perf-budgets.log |
+| `npm run test:product-docs` | 0 | 9 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-test-product-docs.log |
+| `npm run verify` | 0 | 22 | 0 | a8cddbfac48834c39da46a6f6cbe315d78f2f808 | C:/Users/lokes/AppData/Local/Temp/sd-neon-verify.log |
