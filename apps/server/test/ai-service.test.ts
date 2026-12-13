@@ -93,7 +93,7 @@ describe('runAi phase 1 (before any stream)', () => {
       .rejects.toMatchObject({ code: 'payload_too_large' });
     expect(port.requests).toHaveLength(0);
     expect(limiter.stats.running).toBe(0);
-    expect(logs[0]).toMatchObject({ feature: 'summarize', status: 'payload_too_large', promptVersion: 'v3' });
+    expect(logs[0]).toMatchObject({ feature: 'summarize', status: 'payload_too_large', promptVersion: 'v4' });
     expect(JSON.stringify(logs)).not.toContain('密');
   });
   it('rejects an over-long selection with payload_too_large, never touching the port or the limiter', async () => {
@@ -198,7 +198,7 @@ describe('runAi events', () => {
 
     const req = port.requests[0];
     expect(req).toMatchObject({ runId: run.runId, feature: 'shorten', model: 'sonnet' });
-    expect(req?.timeouts).toEqual({ firstByteMs: 20_000, idleMs: 25_000, totalMs: 1234 });
+    expect(req?.timeouts).toEqual({ firstByteMs: 45_000, idleMs: 25_000, totalMs: 1234 });
     expect(req?.system).not.toContain('Original');
     expect(JSON.parse(req?.user.split('\n')[1] ?? '')).toEqual({ task: 'shorten', source_text: 'Original "text"\nwith lines' });
   });

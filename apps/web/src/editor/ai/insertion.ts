@@ -42,9 +42,9 @@ function prepareInline(schema: Schema, site: WritingSite, text: string): Prepare
   const before = line.slice(0, offset);
   const after = line.slice(offset);
   const leading = trailingWord.test(before) && leadingWord.test(text) ? ' ' : '';
-  const trailing = trailingWord.test(text) && leadingWord.test(after) ? ' ' : '';
+  const trailing = (trailingWord.test(text) || /[.!?,;:)]$/.test(text)) && leadingWord.test(after) ? ' ' : '';
   const inserted = leading + text + trailing;
-  if (!isLiteralParagraph(before + inserted + after)) return null;
+  if (site.doc.child(site.index).childCount === 1 && !isLiteralParagraph(before + inserted + after)) return null;
   return {
     kind: 'write_inline', doc: site.doc, from: site.from, to: site.to, content: Fragment.from(schema.text(inserted)),
     before, inserted, after,

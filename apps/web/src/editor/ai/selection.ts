@@ -4,8 +4,7 @@
  * Pure: everything here reads an `EditorState` and nothing else, so it is tested in Node.
  *
  * Inline actions (rewrite, shorten, fix_grammar) accept a non-empty text selection inside ONE
- * paragraph or heading whose text nodes all carry the same marks, made only of bold / italic /
- * strike. Turn into steps accepts exactly one whole top-level plain paragraph.
+ * paragraph or heading using local IDs for mixed marks. Turn into steps accepts exactly one whole top-level plain paragraph.
  */
 import { AI_INPUT_CAP, type AiTransformFeature } from '@snapdoc/contracts';
 import type { Mark, Node as PMNode } from '@tiptap/pm/model';
@@ -17,8 +16,10 @@ export interface Captured {
   /** Selected range, including the leading and trailing whitespace. */
   from: number;
   to: number;
-  /** The selection minus leading/trailing whitespace: what is sent to the model. */
+  /** Visible wording for review. The wire form adds local formatting IDs only when needed. */
   text: string;
+  encoded?: string;
+  spans?: readonly PMNode[];
   leading: string;
   trailing: string;
   /** Marks shared by every character of the selection (empty for steps). */
@@ -40,14 +41,12 @@ export const MSG_STEPS_SHAPE = 'Select one complete paragraph to turn it into st
 export const MSG_STEPS_PLAIN = 'Turn into steps needs a plain paragraph: no formatting, links, code or images.';
 export const MSG_NO_SELECTION = 'Select some text first.';
 export const MSG_ONE_BLOCK = 'Select text within one paragraph.';
-export const MSG_UNSUPPORTED = "AI can't edit links, code or images yet.";
-export const MSG_MIXED = 'Select text with the same formatting throughout.';
+export const MSG_UNSUPPORTED = 'Select prose without images or hard breaks. Try the words beside the image.';
 export const MSG_TABLE = "AI can't edit tables yet.";
 export const MSG_STEPS_NEIGHBOUR = 'Turning this into steps would merge it with a neighbouring numbered list.';
 export const MSG_TOO_LONG = 'This selection is too long for this action.';
 
-/** Marks the AI may keep. Anything else (link, code) is out of scope for the first release. */
-const SUPPORTED_MARKS = new Set(['bold', 'italic', 'strike']);
+const SUPPORTED_MARKS = new Set(['bold', 'italic', 'strike', 'link', 'code']);
 /** Block containers a replaced paragraph may sit in. Tables and anything unknown are refused. */
 const SAFE_ANCESTORS = new Set(['doc', 'blockquote', 'listItem', 'bulletList', 'orderedList', 'taskItem', 'taskList']);
 
@@ -70,7 +69,10 @@ export function captureSelection(state: EditorState, feature: AiTransformFeature
   if (!(selection instanceof TextSelection) || selection.empty) {
     return { ineligible: steps ? MSG_STEPS_SHAPE : MSG_NO_SELECTION };
   }
-  const { $from, $to } = selection;
+  const { $from } = selection;
+  // Ctrl+Shift+Down also selects the break before the next block.
+  const $to = selection.$to.parentOffset === 0 && selection.to === $from.end() + 2
+    ? state.doc.resolve($from.end()) : selection.$to;
   if (!$from.sameParent($to)) return { ineligible: steps ? MSG_STEPS_SHAPE : MSG_ONE_BLOCK };
 
   const parent = $from.parent;
@@ -88,6 +90,7 @@ export function captureSelection(state: EditorState, feature: AiTransformFeature
   const fromOffset = $from.parentOffset;
   const toOffset = $to.parentOffset;
   let raw = '';
+  let mixed = false;
   let marks: readonly Mark[] | undefined;
   let offset = 0;
   for (let i = 0; i < parent.childCount; i++) {
@@ -95,11 +98,14 @@ export function captureSelection(state: EditorState, feature: AiTransformFeature
     const start = offset;
     offset += child.nodeSize;
     if (offset <= fromOffset || start >= toOffset) continue;
-    if (!child.isText || child.marks.some((m) => !SUPPORTED_MARKS.has(m.type.name))) {
+    const unsupported = child.marks.find(m => !SUPPORTED_MARKS.has(m.type.name));
+    if (unsupported) return { ineligible: 'Select text without the ' + unsupported.type.name + ' mark. Try a shorter selection.' };
+    if (!child.isText) {
       return { ineligible: steps ? MSG_STEPS_PLAIN : MSG_UNSUPPORTED };
     }
     if (marks !== undefined && !PMMark.sameSet(marks, child.marks)) {
-      return { ineligible: steps ? MSG_STEPS_PLAIN : MSG_MIXED };
+      if (steps) return { ineligible: MSG_STEPS_PLAIN };
+      mixed = true;
     }
     marks = child.marks;
     raw += (child.text ?? '').slice(Math.max(fromOffset - start, 0), toOffset - start);
@@ -110,7 +116,22 @@ export function captureSelection(state: EditorState, feature: AiTransformFeature
   if (text.length === 0) return { ineligible: steps ? MSG_STEPS_SHAPE : MSG_NO_SELECTION };
   if (text.length > AI_INPUT_CAP[feature]) return { ineligible: MSG_TOO_LONG };
 
-  const base = { feature, from: selection.from, to: selection.to, text, leading, trailing, doc: state.doc };
+  const base = { feature, from: selection.from, to: $to.pos, text, leading, trailing, doc: state.doc };
+  if (!steps && /[⟪⟫]/.test(text)) return { ineligible: 'Select text without ⟪ or ⟫. Try a shorter selection.' };
+  if (!steps && mixed) {
+    // Never send link destinations or let the provider supply attributes.
+    const spans: PMNode[] = [];
+    let encoded = '';
+    parent.content.cut(fromOffset + leading.length, toOffset - trailing.length).forEach(node => {
+      if (!node.marks.length) encoded += node.text;
+      else {
+        const id = spans.push(node);
+        encoded += '⟪m' + id + '⟫' + node.text + '⟪/m' + id + '⟫';
+      }
+    });
+    if (encoded.length > AI_INPUT_CAP[feature]) return { ineligible: MSG_TOO_LONG };
+    return { ...base, marks: [], encoded, spans };
+  }
   if (!steps) return { ...base, marks };
 
   // Turn into steps: one whole, plain, top-level paragraph.

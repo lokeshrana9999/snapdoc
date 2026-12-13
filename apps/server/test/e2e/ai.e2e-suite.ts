@@ -485,7 +485,7 @@ describe('inline AI on a scripted fake', () => {
     expect(markdown).toBe(paragraphMarkdown);
   });
 
-  it('an ineligible selection (a link, or two blocks) disables the actions and sends nothing', async () => {
+  it('links allow inline actions, two blocks disable them, and opening sends nothing', async () => {
     const page = await e2e.newPage();
     await openDoc(e2e, page, DOC1);
     const requests = fake.requests.length;
@@ -496,8 +496,8 @@ describe('inline AI on a scripted fake', () => {
     await linked.scrollIntoViewIfNeeded();
     await selectText(page, linked, 'is available in the OASIS SAML 2.0 Core Specification');
     await openMenu(page);
-    for (const feature of features) expect(await page.getByTestId(`ai-action-${feature}`).isDisabled()).toBe(true);
-    expect(await page.getByTestId('ai-action-rewrite').getAttribute('title')).toBe("AI can't edit links, code or images yet.");
+    for (const feature of features) expect(await page.getByTestId(`ai-action-${feature}`).isDisabled()).toBe(feature === 'steps');
+    expect(await page.getByTestId('ai-action-rewrite').getAttribute('title')).toBeNull();
     await page.keyboard.press('Escape');
     await page.getByRole('menu', { name: 'AI actions' }).waitFor({ state: 'detached' });
 

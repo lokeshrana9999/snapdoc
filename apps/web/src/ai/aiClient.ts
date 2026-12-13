@@ -109,6 +109,7 @@ export async function runAi(
   const { signal, onEvent } = opts;
   if (signal.aborted) return canceled();
 
+  let terminal = false;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   const stop = () => {
     // Settles a pending read(); the loop then sees signal.aborted and reports `canceled`.
@@ -180,6 +181,7 @@ export async function runAi(
         } catch {
           /* a faulty listener must not lose the outcome */
         }
+        terminal = event.type === 'result' || event.type === 'error';
         if (event.type === 'result') {
           return event.model === undefined
             ? { type: 'result', text: event.text, durationMs: event.durationMs }
@@ -196,6 +198,13 @@ export async function runAi(
     return signal.aborted ? canceled() : interrupted();
   } finally {
     signal.removeEventListener('abort', stop);
-    reader?.cancel().catch(() => undefined);
+    // A terminal frame and HTTP EOF can arrive in separate packets. Give the server
+    // time to finish normally, but release a broken or still-producing stream.
+    if (reader && terminal && !signal.aborted) {
+      const timer = setTimeout(stop, 250);
+      try { await reader.read(); } catch { /* terminal result already validated */ }
+      finally { clearTimeout(timer); }
+    }
+    void reader?.cancel().catch(() => undefined);
   }
 }

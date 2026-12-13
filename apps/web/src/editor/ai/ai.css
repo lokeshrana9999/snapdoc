@@ -281,3 +281,7 @@
     padding: 10px 12px 12px;
   }
 }
+
+@media (min-width: 601px) {
+  .snap-prose p:has(.ai-suggestion-tick) { padding-bottom: var(--ai-error-space, 0px); }
+}

@@ -70,7 +70,7 @@ export type AiReviewState =
   | { phase: 'failed'; feature: AiFeature; anchor: Anchor; message: string; canRetry: boolean;
       canEdit?: boolean; refresh?: boolean; original?: string }
   | { phase: 'stopped'; feature: AiFeature; anchor: Anchor; original?: string }
-  | { phase: 'stale'; feature: AiFeature; anchor: Anchor; message: string };
+  | { phase: 'stale'; recoverable?: boolean; feature: AiFeature; anchor: Anchor; message: string };
 
 export const IDLE: AiReviewState = { phase: 'idle' };
 
@@ -163,6 +163,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
   const { host } = deps;
   let state: AiReviewState = IDLE;
   let session: Session | null = null;
+  let recovery: { site: WritingSite; mode: ComposerMode; instruction: string } | undefined;
   let counter = 0;
   let unsubscribeStale: (() => void) | undefined;
   const listeners = new Set<(s: AiReviewState) => void>();
@@ -213,6 +214,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
 
   function retire(clear: boolean) {
     const current = session;
+    recovery = undefined;
     session = null;
     unsubscribeStale?.();
     unsubscribeStale = undefined;
@@ -225,7 +227,37 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     const feature = current.request?.feature ?? ('feature' in captured ? captured.feature : 'write');
     retire(clear);
     if (feature === 'flowGenerate' || feature === 'flowChange') return;
-    publish({ phase: 'stale', feature, anchor: anchorOf(captured), message: current.writing ? INSERT_STALE : MSG_STALE });
+    if (!('feature' in captured) && current.request && isWritingRequest(current.request)) {
+      recovery = { site: captured, mode: current.request.feature, instruction: current.request.instruction };
+    }
+    publish({ phase: 'stale', ...(recovery ? { recoverable: true } : {}), feature, anchor: anchorOf(captured), message: current.writing ? INSERT_STALE : MSG_STALE });
+  }
+
+  // Never reuse a stale request. Find the untouched paragraph by identity, or
+  // ask for a fresh caret if the paragraph itself was changed.
+  function recover(submit: boolean) {
+    if (!recovery || !alive()) return;
+    const { site: old, mode, instruction } = recovery;
+    const { view } = host;
+    const { doc } = view.state;
+    let position = -1;
+    doc.forEach((node, offset) => {
+      if (node === old.doc.child(old.index)) position = offset + old.from - old.blockFrom;
+    });
+    if (position >= 0) view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, position)));
+    const site = captureWritingSite(view.state);
+    if (!site || (mode === 'summarize' && site.mode !== 'blocks')) {
+      if (state.phase === 'stale') publish({ ...state, message: mode === 'summarize'
+        ? 'Place the cursor in an empty paragraph and retry.' : 'Place the cursor in plain text and retry.' });
+      return;
+    }
+    const current = stage(site, projectWriting(site));
+    if (mode === 'summarize') current.summary = projectSummary(site);
+    showComposer(current, mode, instruction);
+    if (submit && available()) {
+      const request = current.summary ? summaryRequest(current.summary, instruction) : writeRequest(current.writing!, instruction)?.request;
+      if (request) launch(current, request);
+    }
   }
 
   function currentDocument(current: Session): boolean {
@@ -335,7 +367,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
           publish({ ...state, waiting: false });
         } else if (event.type === 'delta') {
           perfCount('ai:deltaReceived');
-          if (!reduced && event.text) {
+          if (!reduced && event.text && !('encoded' in captured)) {
             preview += event.text;
             paintNext(publishPreview);
           }
@@ -362,7 +394,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
         publish({ phase: 'notice', feature, anchor: anchorOf(view.state.selection), message: captured.ineligible });
         return;
       }
-      launch(stage(captured), { feature, selection: captured.text });
+      launch(stage(captured), { feature, selection: captured.encoded ?? captured.text });
     },
     compose() {
       if (!alive() || !available()) return;
@@ -390,6 +422,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
       if (request) launch(current, request);
     },
     editPrompt() {
+      if (state.phase === 'stale') return recover(false);
       const current = session;
       const request = current?.request;
       if (!current || !request || !isWritingRequest(request) || !currentDocument(current)) return;
@@ -429,6 +462,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
       publish({ phase: 'failed', feature, anchor, message: current.writing ? INSERT_UNSAFE : MSG_UNSAFE, canRetry: false });
     },
     retry() {
+      if (state.phase === 'stale') return recover(true);
       const current = session;
       if (!available() || !current?.request || !currentDocument(current)) return;
       if (state.phase === 'failed' && !state.canRetry) return;

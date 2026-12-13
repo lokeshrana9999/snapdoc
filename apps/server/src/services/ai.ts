@@ -22,7 +22,7 @@
  * length (instruction plus graph JSON); neither is logged.
  */
 import {
-  AI_FLOW_ENVELOPE_CAP, AI_INPUT_CAP, AI_MAX_OUTPUT_CHARS, isFlowRequest, type AiEvent, type AiFlowRequest,
+  AI_NO_CHANGE, AI_FLOW_ENVELOPE_CAP, AI_INPUT_CAP, AI_MAX_OUTPUT_CHARS, isFlowRequest, type AiEvent, type AiFlowRequest,
   AI_WRITING_OUTPUT_CAP, isWellFormedUnicode, isWritingRequest, writingBudget, writingMode,
   type AiRunRequest, type AiSelectionRequest, type AiStatus, type AiWritingRequest,
 } from '@snapdoc/contracts';
@@ -36,7 +36,7 @@ import {
 } from './ai-prompts.js';
 import { DomainError } from './errors.js';
 
-export const DEFAULT_AI_TIMEOUTS: AiTimeouts = { firstByteMs: 20_000, idleMs: 25_000, totalMs: 60_000 };
+export const DEFAULT_AI_TIMEOUTS: AiTimeouts = { firstByteMs: 45_000, idleMs: 25_000, totalMs: 60_000 };
 
 /** How long to wait for an adapter to close its iterator after the run before giving up on it. */
 const DEFAULT_CLOSE_WAIT_MS = 5_000;
@@ -90,7 +90,13 @@ function prepareSelection(input: AiSelectionRequest): Prepared {
   if (input.selection.length > cap) {
     throw new DomainError('payload_too_large', `Selection is longer than ${cap} characters`);
   }
-  return { user: buildUserMessage(input.feature, input.selection), check: (raw) => validateOutput(input.feature, raw) };
+  return { user: buildUserMessage(input.feature, input.selection), check: (raw) => {
+    const result = validateOutput(input.feature, raw);
+    if (result.ok && input.feature === 'shorten' && result.text.length >= input.selection.trim().length) {
+      return { ok: true, text: AI_NO_CHANGE };
+    }
+    return result;
+  } };
 }
 
 function prepareFlow(input: AiFlowRequest, cap: number, measured: (inChars: number) => void): Prepared {

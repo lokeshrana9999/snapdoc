@@ -255,3 +255,14 @@ describe('prepareReplacement: steps', () => {
   });
 });
 
+
+it('refuses lost, duplicated and nested formatting and keeps link destinations local', () => {
+  const state = selecting('See [docs](https://private.test) **now**.', 'See docs now');
+  for (const feature of ['rewrite', 'shorten', 'fix_grammar'] as const) {
+    const c = capture(state, feature);
+    expect(c.encoded).toBe('See ⟪m1⟫docs⟪/m1⟫ ⟪m2⟫now⟪/m2⟫');
+    for (const raw of ['Go', c.encoded + '⟪m1⟫x⟪/m1⟫', '⟪m1⟫⟪m2⟫go⟪/m2⟫⟪/m1⟫'])
+      expect(prepareReplacement(state, c, raw)).toEqual({invalid: MSG_UNSAFE});
+    expect(prepareReplacement(state, c, c.encoded!.replace('See', 'Go'))).toMatchObject({ kind: 'inline', previewText: 'Go docs now' });
+  }
+});

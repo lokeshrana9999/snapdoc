@@ -22,7 +22,7 @@ export const MSG_UNSAFE = 'This suggestion could not be safely applied.';
 export const MSG_STALE = 'The document changed. Select the text again.';
 
 export type Prepared =
-  | { kind: 'inline'; from: number; to: number; node: PMNode; previewText: string }
+  | { kind: 'inline'; from: number; to: number; node: PMNode; formatted?: Fragment; previewText: string }
   | { kind: 'ordered_list'; from: number; to: number; node: PMNode; steps: readonly string[] };
 
 export type PrepareResult = Prepared | { invalid: string } | { unchanged: true };
@@ -43,10 +43,46 @@ const WINDOW_BLOCKS = 3;
 
 // ------------------------------------------------------------------ inline
 
+/** Only the exact captured sequence may supply marks. Everything else is literal text. */
+function markedReply(schema: Schema, captured: Captured, answer: string) {
+  const nodes: PMNode[] = [];
+  function plain(value: string) {
+    if (/[⟪⟫]/.test(value)) throw new Error('Unexpected formatting marker');
+    if (value) nodes.push(schema.text(value));
+  }
+  plain(captured.leading);
+  let start = 0;
+  for (const [index, span] of (captured.spans ?? []).entries()) {
+    const id = 'm' + (index + 1);
+    const open = '⟪' + id + '⟫';
+    const close = '⟪/' + id + '⟫';
+    const at = answer.indexOf(open, start);
+    const end = answer.indexOf(close, at + open.length);
+    if (at < 0 || end < 0) throw new Error('Missing formatting marker');
+    plain(answer.slice(start, at));
+    const value = answer.slice(at + open.length, end);
+    if (!value.trim() || /[⟪⟫]/.test(value)) throw new Error('Invalid formatted range');
+    nodes.push(schema.text(value, span.marks));
+    start = end + close.length;
+  }
+  plain(answer.slice(start) + captured.trailing);
+  return Fragment.fromArray(nodes);
+}
+
 function prepareInline(state: EditorState, captured: Captured, answer: string): PrepareResult {
-  const text = answer.trim();
-  if (text === AI_NO_CHANGE) return { unchanged: true };
+  const raw = answer.trim();
+  if (raw === AI_NO_CHANGE) return { unchanged: true };
+  if (raw.length > AI_MAX_OUTPUT_CHARS || CONTROL.test(raw)) return invalid();
+  let formatted: Fragment | undefined;
+  try {
+    if (captured.encoded) formatted = markedReply(state.schema, captured, raw);
+    else if (/[⟪⟫]/.test(raw)) return invalid();
+  } catch {
+    return invalid();
+  }
+  const text = formatted ? formatted.textBetween(0, formatted.size).trim() : raw;
   if (text.length === 0) return invalid();
+  if (captured.feature === 'shorten' && text.length >= captured.text.length) return { unchanged: true };
   if (text === captured.text) return { unchanged: true };
   if (text.length > AI_MAX_OUTPUT_CHARS) return invalid();
   if (CONTROL.test(text) || LINE_BREAK.test(text)) return invalid();
@@ -64,10 +100,11 @@ function prepareInline(state: EditorState, captured: Captured, answer: string): 
     if (!$from.sameParent($to) || !$from.parent.canReplaceWith($from.index(), $to.indexAfter(), node.type)) return invalid();
     // The replaced block must survive a markdown round trip as the same single block holding the answer.
     const parent = $from.parent;
-    const next = parent.replace($from.parentOffset, $to.parentOffset, new Slice(Fragment.from(node), 0, 0));
+    const next = parent.replace($from.parentOffset, $to.parentOffset, new Slice(formatted ?? Fragment.from(node), 0, 0));
     next.check();
+    if (formatted && !roundTrip(schema, [next]).firstChild?.eq(next)) return invalid();
     if (!blockRoundTripsAs(schema, next, text)) return invalid();
-    return { kind: 'inline', from: captured.from, to: captured.to, node, previewText: text };
+    return { kind: 'inline', from: captured.from, to: captured.to, node, ...(formatted ? { formatted } : {}), previewText: text };
   } catch {
     return invalid();
   }
@@ -211,8 +248,9 @@ export interface ReplacementTarget {
  * One document change, the suggestion plugin told it is its own, history group closed.
  */
 export function buildReplacementTransaction(state: EditorState, prepared: Prepared): Transaction {
-  const tr = state.tr.replaceWith(prepared.from, prepared.to, prepared.node);
-  const end = prepared.from + prepared.node.nodeSize;
+  const content = prepared.kind === 'inline' && prepared.formatted ? prepared.formatted : prepared.node;
+  const tr = state.tr.replaceWith(prepared.from, prepared.to, content);
+  const end = prepared.from + (content instanceof Fragment ? content.size : content.nodeSize);
   if (prepared.kind === 'inline') {
     tr.setSelection(TextSelection.create(tr.doc, prepared.from, end));
   } else {

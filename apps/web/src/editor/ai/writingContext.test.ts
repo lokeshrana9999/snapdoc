@@ -74,8 +74,15 @@ describe('writing context', () => {
     expect(summaryRequest(summary, 'x'.repeat(301))).toBeNull();
   });
 
+  it('keeps plain positions beside formatted text, excluding inline code and link destinations', () => {
+    const doc = docOf('Use `private` [label](https://private.test) now **please**.');
+    const state = atCaret(doc, rangeOf(doc, 'now')[0]);
+    expect(projectWriting(site(state)).context).toMatchObject({prefix: 'Use  label ', suffix: 'now please.'});
+    expect(captureWritingSite(atCaret(doc, rangeOf(doc, 'please')[0] + 1))).toBeNull();
+  });
+
   it('blocks unsupported caret shapes and leaves whitespace as an inline site', () => {
-    for (const md of ['## Mark', '**Mark**', 'Plain **Mark**', '- Mark', '> Mark', '`Mark`', '```\nMark\n```']) {
+    for (const md of ['## Mark', '**Mark**', '- Mark', '> Mark', '`Mark`', '```\nMark\n```']) {
       const doc = docOf(md);
       expect(captureWritingSite(atCaret(doc, rangeOf(doc, 'Mark')[0]))).toBeNull();
     }
@@ -97,7 +104,7 @@ describe('writing context', () => {
     expect(state.doc.textContent).toBe('Choose /ai now.');
     const mixed = docOf('**Choose** /ai');
     const [start, end] = rangeOf(mixed, '/ai');
-    expect(isWritingSiteAfterRemoval(atCaret(mixed, end), start, end)).toBe(false);
+    expect(isWritingSiteAfterRemoval(atCaret(mixed, end), start, end)).toBe(true);
     expect(captureWritingSite(state.apply(state.tr.setSelection(TextSelection.create(doc, from, to))))).toBeNull();
   });
 });

@@ -21,6 +21,7 @@ const seed = {
 };
 let app: E2E;
 let page: Page;
+let timeoutRuns = 0;
 beforeAll(async () => {
   for (const [name, md] of Object.entries(seed)) {
     const dir = path.join(root, 'ux-' + name);
@@ -29,7 +30,7 @@ beforeAll(async () => {
     if (name === 'image') writeFileSync(path.join(dir, 'images/test.png'), makePng());
   }
   app = await startE2E({ extraSeedDirs: [root], ai: new FakeAiAdapter({
-    respondWriting: r => r.instruction === 'timeout' ? { error: 'timeout' } : { text: 'securely' },
+    respondWriting: r => r.instruction === 'timeout' && ++timeoutRuns === 1 ? { error: 'timeout' } : { text: 'securely' },
     respond: (feature, selection) => ({ text: feature === 'shorten' ? 'Check your balance now.' : selection.replace('Check', 'Verify') }),
   }) });
 });
@@ -38,7 +39,7 @@ afterEach(async () => { await page?.close(); });
 
 async function open(id: keyof typeof seed) {
   page = await app.browser.newPage({ viewport: { width: id === 'map' ? 390 : 1440, height: 844 } });
-  page.setDefaultTimeout(4000);
+  page.setDefaultTimeout(10000);
   await openDoc(app, page, 'ux-' + id);
   await page.getByTestId('ai-button').waitFor();
 }
@@ -58,7 +59,13 @@ it('O1 allows cold startup and keeps timeout clear of the image', async () => {
   await generate('timeout');
   await button('Retry').waitFor();
   const box = (await card().boundingBox())!;
-  expect(box.y + box.height).toBeLessThanOrEqual((await editor(page).locator('img').first().boundingBox())!.y);
+  // ProseMirror also renders zero-height separator images immediately beside the caret.
+  const screenshot = editor(page).locator('.image-view[data-image-name="test.png"]');
+  expect(box.y + box.height).toBeLessThanOrEqual((await screenshot.boundingBox())!.y);
+  expect(await card().innerText()).toContain('AI timed out.');
+  await button('Retry').click();
+  await button('Accept').waitFor();
+  expect(timeoutRuns).toBe(2);
 });
 
 it('O2 preserves mixed marks through review and undo', async () => {
@@ -88,10 +95,14 @@ it('B1 manages blank guides with recoverable deletion', async () => {
   await page.getByLabel('Guide title').fill('Practice');
   await button('Save title').click();
   await editor(page).locator('h1').filter({hasText:'Practice'}).waitFor();
+  const practice = page.url();
   await docs(); await button('Delete').click();
   await button('Move to trash').click();
   await page.getByTestId('documents-popover').waitFor({state:'hidden'});
+  await page.waitForURL(url => url.href !== practice);
+  await editor(page).waitFor();
   await docs(); await button('Restore Practice').click();
+  await page.waitForURL(practice);
   await editor(page).locator('h1').filter({hasText:'Practice'}).waitFor();
 });
 

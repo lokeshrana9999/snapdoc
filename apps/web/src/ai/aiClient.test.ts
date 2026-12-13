@@ -81,6 +81,17 @@ describe('runAi request', () => {
 });
 
 describe('runAi stream', () => {
+  it('lets HTTP finish after a terminal frame without canceling the response', async () => {
+    const c = controlled();
+    stubFetch(async () => sseResponse(c.stream));
+    c.push(frame(META) + frame({ type: 'result', text: 'Done', durationMs: 1 }));
+    const result = runAi(REQ, { signal: new AbortController().signal, onEvent(event) {
+      if (event.type === 'result') queueMicrotask(c.close);
+    } });
+    expect(await result).toMatchObject({ type: 'result' });
+    expect(c.cancel).not.toHaveBeenCalled();
+  });
+
   it.each([
     frame({ type: 'delta', text: 'x'.repeat(101) }),
     frame({ type: 'result', text: 'ok'.padEnd(401), durationMs: 2 }),

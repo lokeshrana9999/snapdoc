@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import {
   captureSelection,
   ineligibleReason,
-  MSG_MIXED,
   MSG_ONE_BLOCK,
   MSG_STEPS_NEIGHBOUR,
   MSG_STEPS_PLAIN,
@@ -72,19 +71,19 @@ describe('captureSelection: inline features', () => {
     expect(ok(captureSelection(state, 'rewrite')).marks.map((m) => m.type.name)).toEqual(['bold', 'italic']);
   });
 
-  it('rejects a selection that mixes marked and plain text', () => {
+  it('encodes a selection that mixes marked and plain text', () => {
     const state = selecting('Say **hello** world today.\n', 'hello world');
-    expect(captureSelection(state, 'rewrite')).toEqual({ ineligible: MSG_MIXED });
+    expect(ok(captureSelection(state, 'rewrite')).encoded).toContain('⟪m1⟫');
   });
 
-  it('rejects two different mark sets (bold then italic)', () => {
+  it('encodes two different mark sets (bold then italic)', () => {
     const state = selecting('Say **bold** *ital* today.\n', 'bold ital');
-    expect(captureSelection(state, 'rewrite')).toEqual({ ineligible: MSG_MIXED });
+    expect(ok(captureSelection(state, 'rewrite')).encoded).toContain('⟪m1⟫');
   });
 
-  it('rejects links, inline code and inline images', () => {
-    expect(captureSelection(selecting('See [the docs](https://example.com) now.\n', 'the docs'), 'rewrite')).toEqual({ ineligible: MSG_UNSUPPORTED });
-    expect(captureSelection(selecting('Run `npm test` now.\n', 'npm test'), 'rewrite')).toEqual({ ineligible: MSG_UNSUPPORTED });
+  it('keeps links and inline code but rejects images', () => {
+    expect(ok(captureSelection(selecting('See [the docs](https://example.com) now.\n', 'the docs'), 'rewrite')).marks[0]?.type.name).toBe('link');
+    expect(ok(captureSelection(selecting('Run `npm test` now.\n', 'npm test'), 'rewrite')).marks[0]?.type.name).toBe('code');
     const withImage = selectingBetween('Look at ![alt](a.png) this here.\n', 'Look', 'here');
     expect(captureSelection(withImage, 'rewrite')).toEqual({ ineligible: MSG_UNSUPPORTED });
   });
@@ -108,6 +107,14 @@ describe('captureSelection: inline features', () => {
   it('rejects code blocks', () => {
     const state = selecting('```js\nconst answer = 42;\n```\n', 'answer');
     expect('ineligible' in captureSelection(state, 'rewrite')).toBe(true);
+  });
+
+  it('excludes a selected trailing paragraph break without extending the edit', () => {
+    const doc = docOf('Check **total**.\n\nKeep this.');
+    const state = EditorState.create({doc, selection: TextSelection.create(doc, 1, doc.firstChild!.nodeSize + 1)});
+    const c = ok(captureSelection(state, 'rewrite'));
+    expect(c.text).toBe('Check total.');
+    expect(c.to).toBe(doc.firstChild!.nodeSize - 1);
   });
 
   it('rejects a selection across blocks', () => {
