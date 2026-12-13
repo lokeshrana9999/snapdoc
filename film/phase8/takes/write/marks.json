@@ -1,0 +1,46 @@
+[
+  {
+    "label": "cursor",
+    "s": 1.453
+  },
+  {
+    "label": "slash",
+    "s": 4.101
+  },
+  {
+    "label": "prompt",
+    "s": 7.155
+  },
+  {
+    "label": "draft",
+    "s": 9.952
+  },
+  {
+    "label": "review",
+    "s": 11.5
+  },
+  {
+    "label": "accepted",
+    "s": 13.697
+  },
+  {
+    "label": "undo",
+    "s": 15.851
+  },
+  {
+    "label": "selected",
+    "s": 18.367
+  },
+  {
+    "label": "menu",
+    "s": 20.544
+  },
+  {
+    "label": "steps",
+    "s": 23.459
+  },
+  {
+    "label": "list",
+    "s": 26.897
+  }
+]

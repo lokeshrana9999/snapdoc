@@ -1,0 +1,42 @@
+[
+  {
+    "label": "billing",
+    "s": 10.044
+  },
+  {
+    "label": "scan",
+    "s": 12.269
+  },
+  {
+    "label": "suggestions",
+    "s": 20.66
+  },
+  {
+    "label": "masks",
+    "s": 24.933
+  },
+  {
+    "label": "step",
+    "s": 27.435
+  },
+  {
+    "label": "crop",
+    "s": 30.555
+  },
+  {
+    "label": "cropped",
+    "s": 37.024
+  },
+  {
+    "label": "reload",
+    "s": 40.754
+  },
+  {
+    "label": "reopen",
+    "s": 44.616
+  },
+  {
+    "label": "reset",
+    "s": 46.805
+  }
+]
