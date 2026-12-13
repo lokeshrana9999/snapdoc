@@ -157,7 +157,7 @@ describe('perf budgets', () => {
       const open = await collect(page);
       expect(open['key main-thread p95 ms'] ?? 0, 'opening key').toBeLessThanOrEqual(SLASH_OPEN_MAIN_BUDGET_MS);
       await reset(page);
-      for (const ch of 'rewrit') {
+      for (const ch of 'writex') {
         await page.keyboard.press(ch);
         await page.waitForTimeout(60);
       }
@@ -165,7 +165,9 @@ describe('perf budgets', () => {
       const filter = await collect(page);
       expect(filter['keys with main-thread timing'] ?? 0, 'query keys timed').toBeGreaterThan(0);
       expect(filter['key main-thread p95 ms']).toBeLessThanOrEqual(SLASH_FILTER_MAIN_P95_BUDGET_MS);
-      expect(filter['slash:aiEligibility'], 'one eligibility pass per feature per key, at most').toBeLessThanOrEqual(4 * 6);
+      expect(filter['slash:writingSite'], 'writing site checked during filtering').toBeGreaterThan(0);
+      expect(filter['slash:writingSite'], 'at most one writing site check per key').toBeLessThanOrEqual(6);
+      expect(filter['ai:writingProjection'], 'context projected only after confirmation').toBe(0);
     });
   });
 

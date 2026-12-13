@@ -29,3 +29,21 @@ Earlier attempts
 ### Deferred
 
 None.
+
+## Phase 2
+
+Commit `72e05481d78a4b625e9c537789052b69c143e86f`
+
+| Gate command | Exit code | Tests run | Tests failed | Log |
+| --- | ---: | ---: | ---: | --- |
+| `npm run typecheck` | 0 | 0 | 0 | `phase2-typecheck.log` |
+| `npm test` | 0 | 2,572 | 0 | `phase2-test.log` |
+| `npm run test:roundtrip` | 0 | 405 | 0 | `phase2-test-roundtrip.log` |
+| `npm run build` | 0 | 0 | 0 | `phase2-build.log` |
+| `npm run test:e2e` | 0 | 27 | 0 | `phase2-test-e2e.log` |
+| `npm run test:flow-editor` | 0 | 49 | 0 | `phase2-test-flow-editor.log` |
+| `npm run verify` | 0 | 4,014 | 0 | `phase2-verify.log` and `phase2-verify/` (22 suites) |
+
+Logs are under `apps/server/test/out/ai-writing-gates/`. No deviations or deferred items in this phase. Summary prose references outline headings with bracketed, one-based ordinals on separate lines.
+
+resumed on a new account at 72e05481d78a4b625e9c537789052b69c143e86f

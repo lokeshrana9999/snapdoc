@@ -10,6 +10,7 @@
 import { Extension, type Editor } from '@tiptap/core';
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { slashKey } from '../slash/state';
 
 export interface SuggestionRange {
   runId: string;
@@ -35,6 +36,8 @@ const EMPTY: SuggestionState = { range: null, stale: null };
 
 const staleHandlers = new WeakMap<object, (runId: string) => void>();
 const menuOpeners = new WeakMap<Editor, () => boolean>();
+const hintOpeners = new WeakMap<Editor, () => void>();
+const hintKey = new PluginKey<{ focused: boolean; composing: boolean }>('aiWritingHint');
 
 /** Called when a document change retires the outstanding run or suggestion. Returns an unsubscribe. */
 export function onSuggestionStale(view: object, handler: (runId: string) => void): () => void {
@@ -50,6 +53,77 @@ export function registerAiMenuOpener(editor: Editor, open: () => boolean): () =>
   return () => {
     if (menuOpeners.get(editor) === open) menuOpeners.delete(editor);
   };
+}
+
+export function registerWritingHint(editor: Editor, open: () => void): () => void {
+  hintOpeners.set(editor, open);
+  if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(hintKey, { focused: editor.view.hasFocus() }));
+  return () => {
+    if (hintOpeners.get(editor) !== open) return;
+    hintOpeners.delete(editor);
+    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(hintKey, { focused: false }));
+  };
+}
+
+export function writingHintPosition(state: EditorState, focused: boolean, composing: boolean): number | null {
+  if (!focused || composing || slashKey.getState(state) || aiSuggestionKey.getState(state)?.range) return null;
+  const { selection } = state;
+  const { $from } = selection;
+  return selection.empty && $from.depth === 1 && $from.parent.type.name === 'paragraph' && $from.parent.content.size === 0
+    ? selection.from : null;
+}
+
+function writingHintPlugin(editor: Editor): Plugin {
+  return new Plugin({
+    key: hintKey,
+    state: {
+      init: () => ({ focused: false, composing: false }),
+      apply: (tr, value) => {
+        const flags = tr.getMeta(hintKey);
+        return flags ? { ...value, ...flags } : value;
+      },
+    },
+    props: {
+      decorations(state) {
+        if (!editor.isEditable || !hintOpeners.has(editor)) return null;
+        const flags = hintKey.getState(state);
+        const pos = flags && writingHintPosition(state, flags.focused, flags.composing);
+        if (pos == null) return null;
+        // Mount beside the paragraph. An inline button changes Chromium's native Home
+        // destination on an empty line and can keep typed text outside the paragraph.
+        return DecorationSet.create(state.doc, [Decoration.widget(pos - 1, (view) => {
+          const button = view.dom.ownerDocument.createElement('button');
+          button.type = 'button';
+          button.tabIndex = -1;
+          button.className = 'ai-writing-hint';
+          button.dataset.testid = 'ai-writing-hint';
+          const shortcut = /Mac/.test(navigator.platform) ? '⌘J' : 'Ctrl+J';
+          button.textContent = `Write with AI  ${shortcut}`;
+          button.addEventListener('pointerdown', (event) => event.preventDefault());
+          button.addEventListener('click', () => hintOpeners.get(editor)?.());
+          return button;
+        }, { key: 'writing-hint', ignoreSelection: true, stopEvent: () => true })]);
+      },
+      handleDOMEvents: {
+        focus(view) {
+          if (hintOpeners.has(editor)) view.dispatch(view.state.tr.setMeta(hintKey, { focused: true }));
+          return false;
+        },
+        blur(view) {
+          if (hintOpeners.has(editor)) view.dispatch(view.state.tr.setMeta(hintKey, { focused: false, composing: false }));
+          return false;
+        },
+        compositionstart(view) {
+          if (hintOpeners.has(editor)) view.dispatch(view.state.tr.setMeta(hintKey, { composing: true }));
+          return false;
+        },
+        compositionend(view) {
+          if (hintOpeners.has(editor)) view.dispatch(view.state.tr.setMeta(hintKey, { composing: false }));
+          return false;
+        },
+      },
+    },
+  });
 }
 
 export function setSuggestion(runId: string, from: number, to: number): SuggestionMeta {
@@ -137,6 +211,6 @@ export const AiSuggestion = Extension.create({
   },
 
   addProseMirrorPlugins() {
-    return [createSuggestionPlugin()];
+    return [createSuggestionPlugin(), writingHintPlugin(this.editor)];
   },
 });

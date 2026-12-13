@@ -55,7 +55,7 @@ describe('popover content', () => {
     expect(out).toContain('Claude CLI');
     expect(out).toContain('2.1.336');
     expect(out).toContain('Signed in through your Claude CLI');
-    expect(out).toContain('Selected text is sent to Claude through your local Claude CLI. Snapdoc stores no keys.');
+    expect(out).toContain('Claude receives the text for each action through the Claude CLI. Review writing context before generating.');
   });
 
   it('demo shows the example, the copy button and the how-to, never a document edit control', () => {
@@ -64,6 +64,9 @@ describe('popover content', () => {
     expect(out).toContain('Open Settings and select Security.');
     expect(out).toContain('Copy example paragraph');
     expect(out).toContain('Turn into steps');
+    expect(out).toContain('Copy writing prompt');
+    expect(out).toContain('Draft a sign-in check');
+    expect(out).toContain('Open Settings. Select Sign in.');
   });
 
   it('demo without an example offers no copy button', () => {

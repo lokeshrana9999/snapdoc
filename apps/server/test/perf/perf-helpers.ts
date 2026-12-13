@@ -12,7 +12,7 @@ export const OUT = path.join(REPO_ROOT, 'apps', 'server', 'test', 'out');
 export const RESULTS = path.join(OUT, 'perf-results.json');
 
 const COMPONENTS = ['Shell', 'Editor', 'Toolbar', 'Outline', 'EditorStage', 'FlowCanvas', 'HistoryDrawer', 'ExportTray'];
-const COUNTERS = ['tr:doc', 'tr:selection', 'tr:meta', 'headingsOf', 'decorations:codeLanguage', 'serialise', 'slash:aiEligibility'];
+const COUNTERS = ['tr:doc', 'tr:selection', 'tr:meta', 'headingsOf', 'decorations:codeLanguage', 'serialise', 'slash:writingSite', 'ai:writingProjection'];
 
 export const pct = (values: number[], p: number): number => {
   if (values.length === 0) return 0;

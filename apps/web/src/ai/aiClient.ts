@@ -23,7 +23,7 @@ import { ApiError } from '../api';
 
 export type AiRunOutcome =
   | { type: 'result'; text: string; durationMs: number; model?: string }
-  | { type: 'error'; code: AiErrorCode | 'unavailable' | 'forbidden' | 'invalid' | 'too_large' | 'http_error'; message?: string };
+  | { type: 'error'; code: AiErrorCode | 'unavailable' | 'forbidden' | 'invalid' | 'too_large' | 'http_error' | 'offline'; message?: string };
 
 // --- Status -------------------------------------------------------------------------------
 
@@ -126,7 +126,7 @@ export async function runAi(
         signal,
       });
     } catch {
-      return signal.aborted ? canceled() : interrupted();
+      return signal.aborted ? canceled() : { type: 'error', code: 'offline' };
     }
     if (signal.aborted) {
       void res.body?.cancel().catch(() => undefined);

@@ -59,7 +59,7 @@ export interface ToolbarProps {
   /** Files chosen with the picker; the parent uploads and inserts them at the caret. */
   onPickImages(files: File[]): void;
   /** Present only when AI is available: the AI menu is not rendered at all otherwise. */
-  ai?: { onRun(feature: AiTransformFeature): void } | null;
+  ai?: { onRun(feature: AiTransformFeature): void; onCompose(): void; focusCard(): boolean } | null;
 }
 
 /**
@@ -145,7 +145,7 @@ function ToolbarView({ editor, onPickImages, ai }: ToolbarProps) {
       {ai && (
         <>
           <Sep />
-          <AiMenu editor={editor} onRun={ai.onRun} Button={Btn} />
+          <AiMenu editor={editor} {...ai} />
         </>
       )}
       {s.table && (

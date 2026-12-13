@@ -2,12 +2,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardE
 import type { Editor as TiptapEditor, JSONContent } from '@tiptap/core';
 import { EditorContent, useEditor, type UseEditorOptions } from '@tiptap/react';
 import { markdownToPM } from '@snapdoc/markdown';
-import type { AiTransformFeature, DocId, ImageName } from '@snapdoc/contracts';
+import type { DocId, ImageName } from '@snapdoc/contracts';
+import { aiStatusStore } from '../ai/useAiStatus';
 import { useAiAvailable } from './flow/useAiAvailable';
 import { useToast } from '../shell/Toast';
 import type { DocSync } from '../sync';
 import { AiCardHost } from './ai/AiCardHost';
 import { useAiReview } from './ai/useAiReview';
+import { registerWritingHint } from './ai/suggestion';
 import { EditorEnvContext, type EditorEnv } from './EditorContext';
 import { createEmitter, type Emitter } from './emitter';
 import { editorExtensions } from './extensions';
@@ -19,6 +21,7 @@ import { Outline } from './outline/Outline';
 import { SlashCommands, type SlashOptions } from './slash/extension';
 import { createSlashHover } from './slash/hover';
 import { SlashMenu } from './slash/SlashMenu';
+import { slashKey } from './slash/state';
 import type { PendingEdits } from './useDocSession';
 import { Toolbar } from './Toolbar';
 import './editor.css';
@@ -67,12 +70,11 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
   insertRef.current = insertImages;
 
   // The slash menu's Image row: a one-off file input, so no element has to live in the page.
-  // AI rows read the live AI status and run through the review controller (set below, each render).
-  const aiRunRef = useRef<((feature: AiTransformFeature) => void) | null>(null);
+  const writingRef = useRef<(() => void) | null>(null);
   const slashCtx = useMemo<SlashOptions>(() => ({
-    aiAvailable: () => aiRunRef.current !== null,
+    aiAvailable: () => writingRef.current !== null && !aiStatusStore.getState().refreshing,
     hover: createSlashHover(),
-    runAi: (feature) => aiRunRef.current?.(feature),
+    openWriting: () => writingRef.current?.(),
     pickImage: () => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -182,14 +184,27 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
   // Inline AI: no button, shortcut or card unless a provider is ready (or in demo mode).
   const aiAvailable = useAiAvailable(); // one boolean: a status refresh does not re-render the editor
   const review = useAiReview(editor);
-  const aiToolbar = useMemo(() => (aiAvailable ? { onRun: review.start } : null), [aiAvailable, review.start]);
-  aiRunRef.current = aiToolbar?.onRun ?? null;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const canUseAi = aiAvailable && !readOnly;
+  const aiToolbar = useMemo(() => canUseAi ? {
+    onRun: review.start,
+    onCompose: review.compose,
+    focusCard: () => {
+      if (review.state.phase === 'idle') return false;
+      scrollRef.current?.querySelector<HTMLElement>(
+        '.ai-card select:not(:disabled), .ai-card button:not(:disabled), .ai-card textarea:not(:disabled)',
+      )?.focus();
+      return true;
+    },
+  } : null, [canUseAi, review]);
+  writingRef.current = aiToolbar?.onCompose ?? null;
+  useEffect(() => editor && canUseAi ? registerWritingHint(editor, review.compose) : undefined, [editor, canUseAi, review]);
 
   // Esc cancels a running request or discards a staged suggestion (or closes its message). Capture
   // phase, so it also works while the document has focus; an open AI menu handles its own Esc first.
   const onEscape = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'Escape' || review.state.phase === 'idle' || e.nativeEvent.isComposing) return;
+    if (editor && slashKey.getState(editor.state)) return;
     e.preventDefault();
     e.stopPropagation();
     review.discard();

@@ -41,7 +41,7 @@ function SlashMenuView({ editor, ctx }: { editor: Editor; ctx: SlashOptions }) {
   // row is highlighted: a hover re-renders this component without redoing either.
   const doc = editor.isDestroyed ? null : editor.state.doc;
   const head = editor.isDestroyed ? 0 : editor.state.selection.head;
-  const ai = ctx.aiAvailable();
+  const ai = editor.isEditable && ctx.aiAvailable();
   const shown = useMemo(() => {
     if (!state || editor.isDestroyed) return null;
     const items = filterCommands(state.query, slashCommands, { state: editor.state, from: state.from, to: head, ai });

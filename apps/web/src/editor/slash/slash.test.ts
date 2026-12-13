@@ -3,8 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { docOf, rangeOf } from '../ai/testing';
-import { ineligibleReason } from '../ai/selection';
-import { aiTargetState, filterCommands, slashCommands, type SlashCommand } from './commands';
+import { filterCommands, slashCommands, type SlashCommand } from './commands';
 import { createSlashPlugin } from './extension';
 import { canOpenAt, slashKey } from './state';
 
@@ -239,63 +238,43 @@ describe('filterCommands', () => {
   });
 });
 
-describe('the AI rows', () => {
-  const AI_IDS = ['ai-rewrite', 'ai-shorten', 'ai-fix_grammar', 'ai-steps'];
-  /** A block with ` /<query>` typed after `after`; `ai` says whether a provider is ready. */
-  const siteOf = (md: string, after: string, query: string, ai = true) => {
+describe('the Write with AI row', () => {
+  const siteOf = (md: string, after: string, ai = true) => {
     const h = harness(md, after);
-    h.type(` /${query}`);
+    h.type(' /ai');
     return { state: h.state, from: open(h)!.from, to: h.state.selection.head, ai };
   };
   const ids = (q: string, site: Parameters<typeof filterCommands>[2]) => filterCommands(q, slashCommands, site).map((c) => c.id);
-  const PARA = 'Click the button to save the file.\n';
+  const PARA = 'Click the button to save the file.';
 
-  it('/ai lists all four actions, and each alias finds them too', () => {
-    const site = siteOf(PARA, 'file.', 'ai');
-    expect(ids('ai', site)).toEqual(AI_IDS);
-    expect(ids('claude', site)).toEqual(AI_IDS);
-    // `/ask` also matches "T-ask list" inside its label, ranked after the keyword matches.
-    expect(ids('ask', site)).toEqual([...AI_IDS, 'task']);
-    expect(ids('rewrite', site)[0]).toBe('ai-rewrite');
-    expect(slashCommands.filter((c) => AI_IDS.includes(c.id)).map((c) => c.label)).toEqual(['Rewrite', 'Shorten', 'Fix grammar', 'Turn into steps']);
+  it('matches only Write with AI after /ai and retires the transform aliases', () => {
+    const site = siteOf(PARA, 'file.');
+    expect(ids('ai', site)).toEqual(['ai-write']);
+    for (const alias of ['claude', 'ask', 'rewrite', 'shorten', 'grammar', 'steps']) {
+      expect(ids(alias, site)).not.toContain('ai-write');
+    }
+    expect(slashCommands.filter((c) => c.id.startsWith('ai-')).map((c) => c.label)).toEqual(['Write with AI']);
   });
 
-  it('are hidden when AI is unavailable', () => {
-    const site = siteOf(PARA, 'file.', 'ai', false);
-    expect(ids('ai', site)).toEqual([]);
-    expect(ids('', site).filter((id) => id.startsWith('ai-'))).toEqual([]);
+  it('is hidden when AI is unavailable, even on an otherwise supported site', () => {
+    expect(ids('ai', siteOf(PARA, 'file.', false))).toEqual([]);
   });
 
-  it('are hidden on a line with no other text', () => {
+  it('is offered on an empty root paragraph and in the middle of plain prose', () => {
     const h = emptyLine();
     h.type('/ai');
-    expect(ids('ai', { state: h.state, from: open(h)!.from, to: h.state.selection.head, ai: true })).toEqual([]);
+    expect(ids('ai', { state: h.state, from: open(h)!.from, to: h.state.selection.head, ai: true })).toEqual(['ai-write']);
+    expect(ids('ai', siteOf('Choose now.', 'Choose'))).toEqual(['ai-write']);
   });
 
-  it('hide exactly the actions the AI menu disables for that block', () => {
-    // A link in the block: AI can't edit links, so no action is offered.
-    expect(ids('ai', siteOf('See [the docs](https://example.com) now.\n', 'now.', 'ai'))).toEqual([]);
-    // A bullet item: each row follows ineligibleReason on the block selection.
-    const item = siteOf('- Open the settings page first.\n', 'first.', 'ai');
-    const offered = ids('ai', item);
-    for (const feature of ['rewrite', 'shorten', 'fix_grammar', 'steps'] as const) {
-      expect(offered.includes(`ai-${feature}`), feature).toBe(ineligibleReason(aiTargetState(item), feature) === null);
+  it('omits writing in headings, mixed paragraphs and list items', () => {
+    for (const md of ['## Open Settings', 'See **Open Settings**', '- Open Settings']) {
+      expect(ids('ai', siteOf(md, 'Settings'))).toEqual([]);
     }
-    expect(offered).not.toContain('ai-steps');
+    expect(ids('ai', siteOf('See [the docs](https://example.com) now.', 'now.'))).toEqual([]);
   });
 
-  it('target the block text without the /query', () => {
-    const target = aiTargetState(siteOf(PARA, 'file.', 'ai'));
-    expect(target.doc.textBetween(target.selection.from, target.selection.to)).toBe('Click the button to save the file.');
-  });
-
-  it("after() runs the row's action through the context", () => {
-    const ran: string[] = [];
-    slashCommands.find((c) => c.id === 'ai-shorten')!.after!({ pickImage: () => undefined, openFlow: () => undefined, runAi: (f) => ran.push(f) }, 0);
-    expect(ran).toEqual(['shorten']);
-  });
-
-  it('Enter on /ai runs Rewrite when the plugin reports AI on, and nothing when off', () => {
+  it.each(['Enter', 'Tab'])('%s confirms the one row only when AI is on', (key) => {
     for (const on of [true, false]) {
       const ran: SlashCommand[] = [];
       const plugin = createSlashPlugin((command) => ran.push(command), () => on);
@@ -304,9 +283,9 @@ describe('the AI rows', () => {
       let state = EditorState.create({ doc, selection: TextSelection.create(doc, caret), plugins: [plugin] });
       state = state.apply(state.tr.insertText(' /').setMeta(slashKey, { open: caret + 1 }));
       state = state.apply(state.tr.insertText('ai'));
-      const view = { state, dispatch: (tr: Transaction) => (state = state.apply(tr)) };
-      plugin.props.handleKeyDown!.call(plugin, view as never, { key: 'Enter', isComposing: false } as KeyboardEvent);
-      expect(ran.map((c) => c.id)).toEqual(on ? ['ai-rewrite'] : []);
+      const view = { state, editable: true, dispatch: (tr: Transaction) => (state = state.apply(tr)) };
+      plugin.props.handleKeyDown!.call(plugin, view as never, { key, isComposing: false } as KeyboardEvent);
+      expect(ran.map((c) => c.id)).toEqual(on ? ['ai-write'] : []);
     }
   });
 });

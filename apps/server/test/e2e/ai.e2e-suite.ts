@@ -163,7 +163,7 @@ describe('inline AI on a scripted fake', () => {
     expect(lines((await e2e.getDoc(DOC1)).markdown)).toContain(after);
   });
 
-  it('/ai in the slash menu lists the four actions; Rewrite stages a suggestion for the block, like Ctrl+J', async () => {
+  it('/ai offers the writing composer and leaves the prose and preceding space intact', async () => {
     const page = await e2e.newPage();
     await openDoc(e2e, page, DOC1);
     const p = await newParagraph(page, 'one two three');
@@ -171,19 +171,12 @@ describe('inline AI on a scripted fake', () => {
     const menu = page.getByTestId('slash-menu');
     await menu.waitFor();
     expect(await menu.locator('[data-command]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-command')))).toEqual([
-      'ai-rewrite',
-      'ai-shorten',
-      'ai-fix_grammar',
-      'ai-steps',
+      'ai-write',
     ]);
-    await menu.locator('[data-command="ai-rewrite"]').click();
-
-    await cardIn(page, 'ready').waitFor();
-    expect(await text(page.getByTestId('ai-original'))).toBe('one two three');
-    expect(await text(page.getByTestId('ai-suggestion'))).toBe('uno dos tres');
-    // The ` /ai` text is gone; the block itself is unchanged until Accept.
-    expect(await p.evaluate((el) => el.textContent)).toBe('one two three');
-    await page.getByTestId('ai-discard').click();
+    await menu.locator('[data-command="ai-write"]').click();
+    await cardIn(page, 'compose').waitFor();
+    expect(await p.evaluate((el) => el.textContent)).toBe('one two three ');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await card(page).waitFor({ state: 'detached' });
   });
 
@@ -358,7 +351,7 @@ describe('inline AI on a scripted fake', () => {
     expect(await card(page).count()).toBe(0);
   });
 
-  it('Cancel and Esc abort a running request and leave the document alone', async () => {
+  it('Stop or Escape aborts a running request and leaves the document alone', async () => {
     const page = await e2e.newPage();
     await openDoc(e2e, page, DOC1);
     const original = 'Cancel me: one two three, then carry on.';
@@ -372,14 +365,12 @@ describe('inline AI on a scripted fake', () => {
     await runAction(page, 'rewrite');
     await cardIn(page, 'running').waitFor();
     await until('the fake to be running', () => fake.active === 1);
-    await page.getByTestId('ai-cancel').click();
-    await card(page).waitFor({ state: 'detached' });
+    await page.getByTestId('ai-stop').click();
+    await cardIn(page, 'stopped').waitFor();
     await until('the canceled run to end', () => fake.active === 0);
     expect(await text(editor(page).locator(':scope > p').last())).toBe(original);
 
-    // Esc does the same from the keyboard.
-    await selectText(page, p, 'one two three');
-    await runAction(page, 'rewrite');
+    await page.getByTestId('ai-retry').click();
     await cardIn(page, 'running').waitFor();
     await until('the fake to be running again', () => fake.active === 1);
     await page.keyboard.press('Escape');
@@ -520,10 +511,11 @@ describe('inline AI on a scripted fake', () => {
     expect(await page.getByTestId('ai-action-rewrite').getAttribute('title')).toBe('Select text within one paragraph.');
     await page.keyboard.press('Escape');
 
-    // A collapsed caret is not a selection either.
+    // The collapsed caret opens the composer. The selection actions are absent.
     await page.keyboard.press('End');
-    await openMenu(page);
-    for (const feature of features) expect(await page.getByTestId(`ai-action-${feature}`).isDisabled()).toBe(true);
+    await page.getByTestId('ai-button').click();
+    await cardIn(page, 'compose').waitFor();
+    for (const feature of features) expect(await page.getByTestId(`ai-action-${feature}`).count()).toBe(0);
     await page.keyboard.press('Escape');
 
     expect(fake.requests.length).toBe(requests);

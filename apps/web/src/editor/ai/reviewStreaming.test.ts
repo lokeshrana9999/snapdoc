@@ -42,7 +42,7 @@ function manualScheduler() {
   };
 }
 
-function setup() {
+function setup(reducedMotion = false) {
   const clock = manualScheduler();
   const calls: { onEvent?(e: AiEvent): void; resolve(o: AiRunOutcome): void; signal: AbortSignal }[] = [];
   const run = (_req: AiRunRequest, opts: { signal: AbortSignal; onEvent?(e: AiEvent): void }) =>
@@ -50,7 +50,8 @@ function setup() {
       calls.push({ onEvent: opts.onEvent, resolve, signal: opts.signal });
       opts.signal.addEventListener('abort', () => resolve({ type: 'error', code: 'canceled' }), { once: true });
     });
-  const controller = createReviewController({ host: { isDestroyed: false, view: viewOn(MD, 'brown fox') }, run, refreshStatus: () => {}, schedule: clock.schedule });
+  const controller = createReviewController({ host: { isDestroyed: false, view: viewOn(MD, 'brown fox') }, run,
+    refreshStatus: () => {}, schedule: clock.schedule, reducedMotion: () => reducedMotion });
   const seen: AiReviewState[] = [];
   controller.subscribe((s) => seen.push(s));
   return { clock, calls, controller, seen };
@@ -60,6 +61,17 @@ const delta = (text: string): AiEvent => ({ type: 'delta', text });
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 describe('review controller: delta coalescing', () => {
+  it('announces meta but never publishes partial text during reduced motion', async () => {
+    const { clock, calls, controller, seen } = setup(true);
+    controller.start('rewrite');
+    calls[0]?.onEvent?.({ type: 'meta', runId: 'real-run', provider: 'fake' });
+    calls[0]?.onEvent?.(delta('partial'));
+    expect(clock.pending).toBe(0);
+    expect(seen.at(-1)).toMatchObject({ phase: 'running', waiting: false, preview: '' });
+    calls[0]?.resolve({ type: 'result', text: 'A final result.', durationMs: 2 });
+    await flush();
+    expect(seen.at(-1)).toMatchObject({ phase: 'ready', prepared: { previewText: 'A final result.' } });
+  });
   it('500 deltas in one frame make one announcement, and getState has every token', () => {
     const { clock, calls, controller, seen } = setup();
     controller.start('rewrite');

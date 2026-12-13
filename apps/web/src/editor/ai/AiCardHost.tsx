@@ -25,12 +25,15 @@ export interface AiCardHostProps {
 /** What the live region says for a state: the outcome only, never streamed tokens. */
 export function announcement(state: AiReviewState): string {
   switch (state.phase) {
+    case 'running':
+      return state.waiting ? 'Waiting for AI.' : 'Writing.';
+    case 'stopped':
+      return 'Draft stopped.';
     case 'ready':
       return `${FEATURE_LABEL[state.feature]} suggestion ready. Review it, then accept or discard.`;
     case 'unchanged':
       return 'No changes suggested.';
     case 'notice':
-    case 'failed':
     case 'stale':
       return state.message;
     default:
