@@ -82,3 +82,33 @@ The final gate ran before the account switch. Both e2e gate runs covered 19 writ
 None.
 
 handed to Astra at a6065b4520048bb05aea5f59818e8d39b47181cb
+
+## Phase 4
+
+Commit `6db5975efa37dad5bf745c739c993ea65f79c334`. Gate HEAD was `a6065b4520048bb05aea5f59818e8d39b47181cb` with the staged implementation. Sol's verification stopped during flow-editor. Astra reran the complete gate from the root with AI_ADAPTER=none and npm offline. Browser AI tests inject fakes.
+
+| Gate command | Exit code | Tests run | Tests failed | Log |
+| --- | ---: | ---: | ---: | --- |
+| `npm run typecheck` | 0 | 0 | 0 | astra-typecheck.log |
+| `npm test` | 0 | 2,583 | 0 | astra-test.log |
+| `npm run test:roundtrip` | 0 | 405 | 0 | astra-test-roundtrip.log |
+| `npm run build` | 0 | 0 | 0 | astra-build.log |
+| `npm run test:e2e` | 0 | 103 | 0 | astra-test-e2e.log |
+| `npm run test:flow-editor` | 0 | 49 | 0 | astra-test-flow-editor.log |
+| `npm run test:motion` | 0 | 22 | 0 | astra-test-motion.log |
+| `npm run test:perf:budgets` | 0 | 10 | 0 | astra-test-perf-budgets.log |
+| `npm run test:product-docs` | 0 | 9 | 0 | astra-test-product-docs.log |
+| `npm run verify` | 0 | 4,103 | 0 | astra-verify.log and astra-verify/ (22 suites) |
+
+Logs and astra-exits.log are in `apps/server/test/out/ai-writing-gates/`. Motion skipped one History drawer case, also skipped inside verify. Counts exclude skips and include repeated executions. The separate fake rerun (phase4-resumed-fake-matrix.log) passed 76/76, resolving the interrupted phase 3 rerun. Both gate browser runs passed all 19 scenarios in each of four configurations plus 27 existing cases. Confirmed all five phase 3 screenshot paths.
+
+The standalone performance gate recorded 200 deltas in each mode, 10 intermediate commits on separate frames with normal motion and zero with reduced motion. Both produced one final preview and one document change on Accept. Main-thread preparation took 15.1 and 13.2 ms respectively, with 318.2 and 308.8 ms in the codec worker.
+
+### Deviations
+
+- Section 7's worker fallback required insertion.ts, insertion.worker.ts and a Vite resolver for the DOM-free character decoder. The controller checks document identity again after the worker returns. Updated streaming assertions to require terminal publication on the next frame after streaming, with no late preview. No budgets relaxed.
+- Earlier diagnostics included two failed performance cases and a failed ready screenshot capture. The focused perf rerun and both refreshed product shots passed before the full gate.
+
+### Deferred
+
+No implementation items. The broader documentation rewrite remains a separate task as planned.
