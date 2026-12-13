@@ -73,7 +73,7 @@ describe('export routes', () => {
     const reply = await env.app.inject(`/api/exports/${job.id}/pdf`);
     expect(reply.statusCode).toBe(200);
     expect(reply.headers['content-type']).toBe('application/pdf');
-    expect(reply.headers['content-disposition']).toBe(`attachment; filename="${DOC1}.pdf"`);
+    expect(reply.headers['content-disposition']).toBe(`attachment; filename="Setting Up SAML 2.0 SSO & Role Permissions.pdf"`);
     expect(reply.headers['content-length']).toBe(String(reply.rawPayload.length));
     expect(reply.headers['cache-control']).toBe('private, max-age=31536000, immutable');
     expect(reply.headers.etag).toBe(`"${job.pdfSha}"`);

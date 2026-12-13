@@ -11,7 +11,7 @@ npm start
 ```
 
 1. Open `http://127.0.0.1:3000`. Check for **AI demo**. Leave the server running while you edit.
-2. In `apps/server/src/services/ai-prompts.ts`, find `WRITING_RULES.blocks`. Change `Use direct verbs.` to `Start each step with a verb.` Bump `PROMPT_VERSION` from `v3` to `v4`. Stop the server with Ctrl+C and run `npm start` again.
+2. In `apps/server/src/services/ai-prompts.ts`, find `WRITING_RULES.blocks`. Change `Use direct verbs.` to `Start each step with a verb.` Bump `PROMPT_VERSION` from `v4` to `v5`. Stop the server with Ctrl+C and run `npm start` again.
 3. Open a sample and place the cursor on an empty paragraph. Press Ctrl+J, enter `Draft a sign-in check` and click **Generate**. Expect **Verify access**, then **Open Settings.** and **Select Sign in.** Discard the draft.
 4. The reply stayed fixed because `apps/server/src/adapters/ai-fake.ts` matches the instruction. Check the new system wording in the prompt test. Run the command below in a second PowerShell window.
 

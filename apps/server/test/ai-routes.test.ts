@@ -275,7 +275,7 @@ describe('POST /api/ai/run stream', () => {
     };
     const summary = { feature: 'summarize', instruction: '', context: { title: '', outline: [], prose: 'Open Settings. Select Sign in.' } };
     for (const [body, text] of [[write, '## Verify access\n\n1. Open Settings.\n2. Select Sign in.'],
-      [summary, 'Users sign in from Settings.']] as const) {
+      [summary, 'Open Settings and select Sign in.']] as const) {
       const badHeader = await run(server, body, { host: 'localhost:5173' });
       expect(badHeader.statusCode).toBe(403);
       const result = await run(server, body);

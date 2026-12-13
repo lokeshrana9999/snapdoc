@@ -12,6 +12,8 @@ export function validateWriting(mode: AiWritingMode, raw: string): { ok: true; t
   const result = AiWritingResultText[mode].safeParse(raw);
   if (!result.success) return { ok: false };
   const text = result.data;
+  if (/\[[^\]\n]*\]/.test(text)) return { ok: false };
+  if (mode === 'summarize' && /\b(?:placeholders?|unresolved|missing|undocumented|unspecified|(?:is|are|remains?|appears?) (?:empty|blank)|(?:empty|blank) sections?|not (?:provided|documented|specified)|no (?:content|details|information))\b/i.test(text)) return { ok: false };
   // These can otherwise fall back to ordinary text when a reference is undefined.
   if (/```|^ *~~~|!\[|^ {0,3}\[[^\]\n]+\]:/m.test(text)) return { ok: false };
   const { children } = parseMarkdown(text);

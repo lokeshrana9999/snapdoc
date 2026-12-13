@@ -5,7 +5,7 @@
 1. Open the invoice.
 2. Find Credit Applied and check the amount.
 
-Make this guide on a blank practice page. Use a sample invoice so you can try masking without exposing customer details.
+Choose **Documents** then **New guide** for a blank practice page. Use **Rename** to change the first heading. **Delete** moves the guide to trash, where you can restore it from Documents. Use a sample invoice so you can try masking without exposing customer details.
 
 ## Start a draft
 
@@ -13,15 +13,15 @@ Type **Check an invoice** as a heading. On the next line type `/ai` and choose *
 
 ![Write with AI in the slash menu and the Saved indicator](./images/editor-slash.png)
 
-The card opens at your cursor. **Saved** (2) tells you when your edits are on disk.
+In tables, move to a paragraph outside the table before using `/ai` or `/map`. The card opens at your cursor. **Saved** (2) tells you when your edits are on disk.
 
 ## Accept and edit the two steps
 
-In **Write here**, ask for two steps to check an invoice. Click **Generate**. In AI demo, use `Draft a sign-in check` for the recorded example below. Review the draft (1) and click **Accept** (2).
+In **Write here**, ask for two steps to check an invoice. Click **Generate**. The header shows the server’s AI provider. For local recordings, restart the server with `AI_ADAPTER=fake` (see Code overview). When the header says **AI demo**, use `Draft a sign-in check` for the recorded example below. Review the draft (1) and click **Accept** (2).
 
 ![The recorded Verify access draft beside Accept](./images/ai-review.png)
 
-The draft is now editable. For the demo, replace its heading and both lines with the example above. You can undo the whole insertion in one step.
+If you type during generation, the draft closes. Choose **Retry** or **Edit prompt** to reuse your instruction. After acceptance the draft is editable. Select text with links or formatting for **Rewrite**, **Shorten** or **Fix grammar**. **Turn into steps** needs a whole plain paragraph. For the demo, replace its heading and both lines with the example above. You can undo the whole insertion in one step.
 
 ## Mark the amount
 
@@ -45,7 +45,7 @@ On a blank line below the image, type `/flow` and choose **Start blank**. Copy t
 
 ![Invoice check with a return path from Ask billing to Find credit](./images/process-map.png)
 
-The return arrow shows where to resume after billing replies.
+On a phone, swipe sideways to see the full map. The return arrow shows where to resume after billing replies.
 
 ## Review an earlier version
 
@@ -61,7 +61,7 @@ Click **Export PDF** (1). Open **Exports** (2) and choose **Download** when the 
 
 ![Export PDF above the completed invoice guide and its download link](./images/export.png)
 
-The PDF keeps the version you exported. Open it and check the masks before sharing.
+The download uses the exported title. The PDF keeps the version you exported. Open it and check the masks before sharing.
 
 ## Shortcuts
 

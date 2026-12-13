@@ -97,20 +97,26 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
       const max = container.scrollTop + container.clientHeight - card.offsetHeight - MARGIN;
       const start = editor.view.coordsAtPos(Math.min(anchorFrom ?? anchorTo, size));
       const above = start.top - rect.top + container.scrollTop - card.offsetHeight - GAP;
-      top = Math.round(Math.max(min, Math.min(wanted <= max ? wanted : above, Math.max(max, min))));
+      const reserve = phase === 'failed' && above < min && anchorFrom === anchorTo;
+      if (reserve) container.style.setProperty('--ai-error-space', (card.offsetHeight + 2 * GAP) + 'px');
+      else container.style.removeProperty('--ai-error-space');
+      const preferAbove = phase === 'failed' && above >= min;
+      top = Math.round(Math.max(min, Math.min(preferAbove || wanted > max ? above : wanted, Math.max(max, min))));
     } catch {
       // The view cannot report coordinates: keep the card visible at the top of the scroll area.
       top = container.scrollTop + MARGIN;
     }
     wrapper.style.top = `${top}px`;
     wrapper.style.visibility = 'visible';
-  }, [editor, scrollRef, anchorFrom, anchorTo]);
+  }, [editor, scrollRef, anchorFrom, anchorTo, phase]);
 
   // Place before paint when the card opens or its phase (so its content and height) changes. A
   // streamed token that leaves the height alone needs no measuring; one that grows it reaches
   // `place` through the ResizeObserver below.
   useLayoutEffect(() => {
+    const container = scrollRef.current;
     if (visible) place();
+    return () => { container?.style.removeProperty('--ai-error-space'); };
   }, [visible, place, phase]);
 
   useLayoutEffect(() => {
@@ -399,9 +405,10 @@ function CardBody({ state, review, available }: { state: AiReviewState; review: 
   }
 
   const failed = state.phase === 'failed';
+  const recover = state.phase === 'stale' && state.recoverable;
   const stopped = state.phase === 'stopped';
   const unchanged = state.phase === 'unchanged';
-  const message = stopped ? 'Draft stopped.' : unchanged ? (writing ? 'No changes suggested.' : 'No changes suggested') : state.message;
+  const message = unchanged && state.feature === 'shorten' ? 'No shorter version suggested.' : stopped ? 'Draft stopped.' : unchanged ? (writing ? 'No changes suggested.' : 'No changes suggested') : state.message;
   return (
     <div className="ai-card__inner">
       <Head verb={stopped ? 'Stopped' : unchanged ? 'No changes' : failed ? "Couldn't finish" : 'Heads up'}
@@ -412,8 +419,8 @@ function CardBody({ state, review, available }: { state: AiReviewState; review: 
       </div>
       <div className="ai-card__footer">
         {failed && state.refresh && <Action label="Refresh" onClick={review.refresh} kind="quiet" testId="ai-refresh" />}
-        {((failed && state.canRetry) || stopped) && retry}
-        {((failed && state.canEdit) || (writing && stopped)) && edit}
+        {((failed && state.canRetry) || stopped || recover) && retry}
+        {((failed && state.canEdit) || recover || (writing && stopped)) && edit}
         {(writing && failed && !state.refresh) || stopped ? discard : close}
       </div>
     </div>

@@ -81,7 +81,9 @@ function SlashMenuView({ editor, ctx }: { editor: Editor; ctx: SlashOptions }) {
       onMouseDown={(e) => e.preventDefault()}
     >
       {items.length === 0 ? (
-        <p className="t-meta slash-empty">No matching blocks</p>
+        <p className="t-meta slash-empty">{editor.isActive('table') && /^(ai|map|process|flow)$/i.test(state.query)
+          ? 'Move outside the table to a new paragraph for AI or a process map.'
+          : 'No matching blocks'}</p>
       ) : (
         items.map((item, i) => {
           const active = i === Math.min(index, items.length - 1);

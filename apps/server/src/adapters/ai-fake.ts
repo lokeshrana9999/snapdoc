@@ -207,7 +207,7 @@ export const DEMO_WRITING_ANSWERS = {
   draft: '## Verify access\n\n1. Open Settings.\n2. Select Sign in.',
   inline: 'Sign in',
   prerequisites: '## Before you begin\n\n- Test account\n- Tenant name',
-  summary: 'Users sign in from Settings.',
+  summary: 'Open Settings and select Sign in.',
 };
 
 export function recordedWriting(request: AiWritingRequest): FakeReply {
@@ -217,6 +217,7 @@ export function recordedWriting(request: AiWritingRequest): FakeReply {
       return { text: DEMO_WRITING_ANSWERS.summary };
     }
   } else if (request.mode === 'inline') {
+    if (instruction === 'insert securely') return { text: 'securely' };
     if (instruction === DEMO_INLINE_PROMPT) return { text: DEMO_WRITING_ANSWERS.inline };
   } else {
     if (instruction === DEMO_WRITING_PROMPT) return { text: DEMO_WRITING_ANSWERS.draft };

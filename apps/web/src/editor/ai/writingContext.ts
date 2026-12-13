@@ -21,16 +21,15 @@ export interface WritingSite {
   mode: AiWriteRequest['mode'];
 }
 
-function plainParagraph(node: PMNode): boolean {
-  return node.type.name === 'paragraph'
-    && (node.childCount === 0 || (node.childCount === 1 && node.firstChild?.isText === true && node.firstChild.marks.length === 0));
+function prose(node: PMNode): boolean {
+  return node.type.name === 'paragraph' && node.content.content.every(child => child.isText);
 }
 
 export function captureWritingSite(state: EditorState): WritingSite | null {
   const { doc, selection, storedMarks } = state;
   if (!(selection instanceof TextSelection) || !selection.empty || storedMarks?.length) return null;
   const { $from, from } = selection;
-  if ($from.depth !== 1 || !plainParagraph($from.parent)) return null;
+  if ($from.depth !== 1 || !prose($from.parent) || $from.marks().length > 0) return null;
   return {
     doc, from, to: from, index: $from.index(0), blockFrom: $from.before(), blockTo: $from.after(),
     mode: $from.parent.content.size === 0 ? 'blocks' : 'inline',
@@ -44,7 +43,7 @@ export function isWritingSiteAfterRemoval(state: EditorState, from: number, to: 
   if ($from.depth !== 1 || $from.parent.type.name !== 'paragraph' || to > $from.end()) return false;
   const content = $from.parent.content;
   const remaining = content.cut(0, $from.parentOffset).append(content.cut(to - $from.start()));
-  return plainParagraph($from.parent.copy(remaining));
+  return prose($from.parent.copy(remaining)) && !$from.marks().length;
 }
 
 type LocalField = keyof AiWriteRequest['context'];
@@ -137,14 +136,14 @@ export function projectWriting(site: WritingSite): WriteProjection {
     }
   }
   const title = titleOf(doc);
-  const line = doc.child(index).textContent;
+  const line = doc.child(index);
   const offset = from - blockFrom - 1;
   const cap = AI_WRITE_CONTEXT_CAP;
   const fields = {
     title: bounded(title ? visiblePieces(title, false) : [], cap.title),
     heading: bounded(preceding ? visiblePieces(preceding, false) : [], cap.heading),
-    prefix: bounded([line.slice(0, offset)], cap.prefix, true),
-    suffix: bounded([line.slice(offset)], cap.suffix),
+    prefix: bounded(visiblePieces(line.cut(0, offset), true), cap.prefix, true),
+    suffix: bounded(visiblePieces(line.cut(offset), false), cap.suffix),
     before: bounded(withSeparators(nearby(site, true)), cap.before, true),
     after: bounded(withSeparators(nearby(site, false)), cap.after),
   };

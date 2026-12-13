@@ -267,11 +267,11 @@ describe('the Write with AI row', () => {
     expect(ids('ai', siteOf('Choose now.', 'Choose'))).toEqual(['ai-write']);
   });
 
-  it('omits writing in headings, mixed paragraphs and list items', () => {
+  it('omits writing in headings, marked carets and list items', () => {
     for (const md of ['## Open Settings', 'See **Open Settings**', '- Open Settings']) {
       expect(ids('ai', siteOf(md, 'Settings'))).toEqual([]);
     }
-    expect(ids('ai', siteOf('See [the docs](https://example.com) now.', 'now.'))).toEqual([]);
+    expect(ids('ai', siteOf('See [the docs](https://example.com) now.', 'now.'))).toEqual(['ai-write']);
   });
 
   it.each(['Enter', 'Tab'])('%s confirms the one row only when AI is on', (key) => {

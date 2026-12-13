@@ -21,6 +21,20 @@ afterEach(async () => {
 const put = (id: string, markdown: string, headers: Record<string, string>) =>
   env.app.inject({ method: 'PUT', url: `/api/docs/${id}`, headers, payload: { markdown } });
 
+it('creates a blank guide and restores its saved title and text from trash', async () => {
+  const doc = DocDetailSchema.parse((await env.app.inject({method: 'POST', url: '/api/docs'})).json());
+  expect(doc.markdown).toBe('');
+  const url = '/api/docs/' + doc.id;
+  const markdown = '# Practice\n\nKeep this.\n';
+  expect((await put(doc.id, markdown, ifMatch(doc.rev))).statusCode).toBe(200);
+  expect((await env.app.inject({method:'PUT', url:url + '/trash'})).statusCode).toBe(200);
+  expect((await env.app.inject('/api/docs')).body).not.toContain(doc.id);
+  expect((await env.app.inject('/api/docs?trash=1')).json()).toMatchObject([{id:doc.id,title:'Practice'}]);
+  await env.app.inject({method:'DELETE', url:url + '/trash'});
+  expect((await env.app.inject('/api/docs')).body).toContain(doc.id);
+  expect((await env.app.inject(url)).json().markdown).toBe(markdown);
+});
+
 describe('read', () => {
   it('health reports the doc count', async () => {
     const res = await env.app.inject('/api/health');

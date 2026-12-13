@@ -202,3 +202,8 @@
 @media (max-width: 767px) {
   .snap-toasts { top: calc(var(--t-header-h) + 8px); bottom: auto; left: 12px; right: 12px; width: auto; }
 }
+
+.guide-actions { border-bottom: 1px solid var(--t-rule); padding: 6px 0; margin-bottom: 6px; min-width: 0; }
+.guide-actions input { width: 100%; border: 1px solid var(--t-rule); padding: 8px; border-radius: var(--t-btn-r); }
+.guide-actions p, .guide-trash button { white-space: normal; overflow-wrap: anywhere; }
+.guide-trash button { height: auto; text-align: left; }

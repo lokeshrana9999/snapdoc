@@ -623,6 +623,7 @@ export const FlowCanvas = memo(function FlowCanvas({ graph, editable, active, on
 
   return (
     <div className={classes} onKeyDown={onRootKeyDown}>
+      {editable && <div className="flow-cue t-meta">↔ Swipe sideways to explore the map</div>}
       <div className="flow-stage" ref={stageRef} tabIndex={editable ? -1 : undefined}>
         <SceneSvg node={tree} extra={rootExtra} />
         {editable && (
