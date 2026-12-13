@@ -1,7 +1,7 @@
 # Snapdoc submission
 
 **Repository:** https://github.com/lokeshrana9999/snapdoc  
-**2-minute demo video:** [CP3]  
+**Demo video (2:29):** [watch or download snapdoc-demo.mp4](https://github.com/lokeshrana9999/snapdoc/releases/download/demo-video/snapdoc-demo.mp4) · [release page](https://github.com/lokeshrana9999/snapdoc/releases/tag/demo-video)  
 **Hosted demo:** None (see note below).
 
 ## Start locally in one command
