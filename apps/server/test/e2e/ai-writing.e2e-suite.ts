@@ -231,7 +231,16 @@ describe.each(shapes)('Writing with AI at $width px, motion $reducedMotion', ({ 
     await focused(card(page).getByRole('textbox', { name: 'Instruction' }));
     expect(await paragraph(page).textContent()).toBe('');
     expect(seen.runs).toEqual([]);
+    expect(await card(page).innerText()).not.toMatch(/before summarising|Enter an instruction/);
+    expect(await card(page).locator('option[value="summarize"]').getAttribute('aria-description'))
+      .toBe('Add some document text before summarising.');
+    expect(await action(page, 'Generate').isDisabled()).toBe(true);
+    expect(await action(page, 'Generate').getAttribute('aria-description')).toBe('Enter an instruction.');
     await shot(page, 'composer');
+    await action(page, 'Draft a step').click();
+    await focused(card(page).getByRole('textbox'));
+    await page.keyboard.type('access');
+    expect(await card(page).getByRole('textbox').inputValue()).toBe('Draft a step about access');
     await generate(page);
     await phase(page, 'streaming').waitFor();
     expect(seen.runs).toEqual([blockBody]);
@@ -403,6 +412,7 @@ describe.each(shapes)('Writing with AI at $width px, motion $reducedMotion', ({ 
     await phase(page, 'streaming').waitFor();
     await action(page, 'Stop').click();
     await phase(page, 'stopped').waitFor();
+    await focused(action(page, 'Retry'));
     await expect.poll(() => fake.active).toBe(0);
     expect(await page.getByTestId('ai-preview').count()).toBe(0);
     await action(page, 'Retry').click();
@@ -488,6 +498,7 @@ describe.each(shapes)('Writing with AI at $width px, motion $reducedMotion', ({ 
     run.release();
     await card(page).getByText('AI timed out.', { exact: true }).waitFor();
     expect(await page.getByTestId('ai-preview').count()).toBe(0);
+    await focused(action(page, 'Retry'));
     await shot(page, 'error');
     await page.route('**/api/ai/run', (route) => route.abort('internetdisconnected'), { times: 1 });
     await action(page, 'Retry').click();
@@ -536,6 +547,13 @@ describe.each(shapes)('Writing with AI at $width px, motion $reducedMotion', ({ 
     await page.keyboard.press('Control+j');
     const menu = page.getByRole('menu', { name: 'AI actions' });
     await menu.waitFor();
+    if (width === 390) {
+      for (const target of [page.getByTestId('ai-button'), ...await menu.getByRole('menuitem').all()]) {
+        const box = await target.boundingBox();
+        expect(box!.width).toBeGreaterThanOrEqual(44);
+        expect(box!.height).toBeGreaterThanOrEqual(44);
+      }
+    }
     expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Rewrite', 'Shorten', 'Fix grammar', 'Turn into steps']);
     await menu.getByRole('menuitem', { name: 'Rewrite' }).click();
     await phase(page, 'ready').waitFor();
@@ -643,6 +661,21 @@ describe.each(shapes)('Writing with AI at $width px, motion $reducedMotion', ({ 
     const { page, seen } = await on('summary');
     await paragraphAt(page, 0);
     await page.keyboard.press('Enter');
+    await paragraphAt(page, 0);
+    await compose(page, 'toolbar');
+    const input = card(page).getByRole('textbox');
+    await input.fill('Private instruction');
+    await action(page, 'View text').click();
+    await editor(page).locator(':scope > p').last().evaluate((element) => {
+      (element.parentElement as HTMLElement).focus();
+      getSelection()?.collapse(element.firstChild, 2);
+    });
+    await twoFrames(page);
+    await compose(page, 'toolbar');
+    expect(await input.inputValue()).toBe('');
+    expect(await page.getByTestId('ai-context').count()).toBe(0);
+    expect(await input.getAttribute('placeholder')).toBe('What goes at the cursor?');
+    await action(page, 'Cancel').click();
     await paragraphAt(page, 0);
     await compose(page, 'toolbar');
     await card(page).getByRole('combobox', { name: 'Writing mode' }).selectOption('summarize');

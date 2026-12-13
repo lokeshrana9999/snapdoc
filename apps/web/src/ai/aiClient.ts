@@ -9,7 +9,7 @@
  * unparseable frame (`bad_output`) or the caller's abort (`canceled`).
  */
 import {
-  AI_HEADER,
+  AI_HEADER, AI_MAX_OUTPUT_CHARS, AI_WRITING_OUTPUT_CAP, isWritingRequest, writingMode, isWellFormedUnicode,
   AiEventSchema,
   AiStatusSchema,
   ApiErrorSchema,
@@ -142,6 +142,10 @@ export async function runAi(
     reader = res.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
+    let streamed = 0;
+    const limit = isWritingRequest(req) ? AI_WRITING_OUTPUT_CAP[writingMode(req)] : AI_MAX_OUTPUT_CHARS;
+    // Allow JSON escaping and metadata, including during a fragmented frame.
+    const frameLimit = 6 * AI_MAX_OUTPUT_CHARS + 4096;
 
     for (;;) {
       let chunk: ReadableStreamReadResult<Uint8Array>;
@@ -155,6 +159,7 @@ export async function runAi(
       buffer += decoder.decode(chunk.value, { stream: true });
 
       for (let m = FRAME_END.exec(buffer); m; m = FRAME_END.exec(buffer)) {
+        if (m.index > frameLimit) return badOutput();
         const frame = buffer.slice(0, m.index);
         buffer = buffer.slice(m.index + m[0].length);
         const data = frameData(frame);
@@ -165,6 +170,10 @@ export async function runAi(
           event = AiEventSchema.parse(JSON.parse(data));
         } catch {
           return badOutput();
+        }
+        if (event.type === 'delta' || event.type === 'result') {
+          if (event.type === 'delta') streamed += event.text.length;
+          if (streamed > limit || event.text.length > limit || !isWellFormedUnicode(event.text)) return badOutput();
         }
         try {
           onEvent?.(event);
@@ -180,6 +189,7 @@ export async function runAi(
         // A listener may have aborted while handling the event.
         if (signal.aborted) return canceled();
       }
+      if (buffer.length > frameLimit) return badOutput();
     }
   } catch {
     // Something unforeseen: the contract is that runAi never throws.

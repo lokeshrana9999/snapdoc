@@ -81,6 +81,26 @@ describe('runAi request', () => {
 });
 
 describe('runAi stream', () => {
+  it.each([
+    frame({ type: 'delta', text: 'x'.repeat(101) }),
+    frame({ type: 'result', text: 'ok'.padEnd(401), durationMs: 2 }),
+    frame({ type: 'delta', text: '\ud800' }),
+    'data: ' + 'x'.repeat(150_000),
+  ])('rejects malformed or oversized inline input before publication (%#)', async (tail) => {
+    const c = controlled();
+    stubFetch(async () => sseResponse(c.stream));
+    const delta = { type: 'delta', text: 'x'.repeat(300) };
+    c.push(frame(META) + frame(delta) + tail);
+    c.close();
+    const events: AiEvent[] = [];
+    const result = await runAi({
+      feature: 'write', mode: 'inline', instruction: 'Fill',
+      context: { title: '', heading: '', prefix: 'Choose ', suffix: '', before: '', after: '' },
+    }, { signal: new AbortController().signal, onEvent: e => events.push(e) });
+    expect(result).toEqual({ type: 'error', code: 'bad_output' });
+    expect(events).toEqual([META, delta]);
+  });
+
   it('delivers meta, delta, result in order and resolves with the result', async () => {
     const deltas: AiEvent[] = [
       { type: 'delta', text: '1. Open Settings' },

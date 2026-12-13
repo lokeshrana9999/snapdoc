@@ -43,6 +43,19 @@ const range = (view: FakeView) => aiSuggestionKey.getState(view.state)?.range ??
 const docEdits = (view: FakeView) => view.log.filter((tr) => tr.docChanged).length;
 
 describe('writing review', () => {
+  it('refuses a ready draft when the editor becomes read-only', async () => {
+    const { view, controller, calls } = setup(fakeView(withPlugins(atCaret(docOf(''), 1))));
+    controller.compose();
+    controller.submit('Write');
+    calls[0]?.resolve(ok('Safe text.'));
+    await flush();
+    expect(controller.getState().phase).toBe('ready');
+    Object.assign(view, { editable: false });
+    controller.accept();
+    expect(docEdits(view)).toBe(0);
+    expect(view.state.doc.textContent).toBe('');
+  });
+
   it('captures without a POST, stops, retries the same body and edits the previous prompt', async () => {
     const { view, controller, calls } = setup(fakeView(withPlugins(atCaret(docOf(''), 1))));
     controller.compose();

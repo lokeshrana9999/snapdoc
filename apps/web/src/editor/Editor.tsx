@@ -183,7 +183,7 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
 
   // Inline AI: no button, shortcut or card unless a provider is ready (or in demo mode).
   const aiAvailable = useAiAvailable(); // one boolean: a status refresh does not re-render the editor
-  const review = useAiReview(editor);
+  const review = useAiReview(readOnly ? null : editor);
   const scrollRef = useRef<HTMLDivElement>(null);
   const canUseAi = aiAvailable && !readOnly;
   const aiToolbar = useMemo(() => canUseAi ? {

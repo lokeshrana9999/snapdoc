@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { Schema } from '@tiptap/pm/model';
-import { describe, expect, it } from 'vitest';
-import { applyInsertion, INSERT_STALE, INSERT_UNSAFE, prepareInsertion } from './insertion';
+import { describe, expect, it, vi } from 'vitest';
+import { applyInsertion, INSERT_STALE, INSERT_UNSAFE, prepareInsertion, prepareInsertionAsync } from './insertion';
 import { atCaret, docOf, emptyParagraphBefore, fakeView, rangeOf, toMd, withPlugins } from './testing';
 import { captureWritingSite } from './writingContext';
 
@@ -12,6 +12,32 @@ function capture(state: Parameters<typeof captureWritingSite>[0]) {
 }
 
 describe('safe insertion', () => {
+  it.each(['silent', 'error', 'messageerror', 'post'])('fails closed and releases a %s worker', async (failure) => {
+    const state = atCaret(docOf(''), 1);
+    const terminate = vi.fn();
+    vi.useFakeTimers();
+    vi.stubGlobal('Worker', class {
+      terminate = terminate;
+      onerror?: () => void;
+      onmessageerror?: () => void;
+      postMessage() {
+        if (failure === 'post') throw new Error('clone failed');
+        if (failure === 'error') this.onerror?.();
+        if (failure === 'messageerror') this.onmessageerror?.();
+      }
+    });
+    try {
+      const pending = prepareInsertionAsync(state, capture(state), 'blocks', 'Safe text.', new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(await pending).toEqual({ invalid: INSERT_UNSAFE });
+      expect(terminate).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([
     ['Select|now.', 'Sign in', 'Select Sign in now.'],
     ['Select | now.', 'Sign in', 'Select Sign in now.'],

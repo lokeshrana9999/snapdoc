@@ -106,12 +106,18 @@ function verifyInWorker(proposed: PMDoc, signal: AbortSignal): Promise<CodecRepl
   return new Promise((resolve) => {
     signal.throwIfAborted();
     const worker = new Worker(new URL('./insertion.worker.ts', import.meta.url), { type: 'module' });
+    let settled = false;
     const finish = (reply: CodecReply | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
       signal.removeEventListener('abort', abort);
       worker.terminate();
       resolve(reply);
     };
     const abort = () => finish(null);
+    // The server deadline has ended. Bound even a worker that never posts a reply.
+    const deadline = setTimeout(abort, 15_000);
     signal.addEventListener('abort', abort, { once: true });
     worker.onmessage = (event: MessageEvent<CodecReply | null>) => finish(event.data);
     worker.onerror = () => finish(null);

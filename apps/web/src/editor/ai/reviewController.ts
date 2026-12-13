@@ -105,6 +105,7 @@ export function messageForError(code: string): string | null {
 
 /** The slice of the editor view the controller drives. */
 export interface ReviewView extends ReplacementTarget {
+  readonly editable?: boolean;
   focus(): void;
 }
 
@@ -408,7 +409,7 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
     },
     accept() {
       const current = session;
-      if (!alive() || state.phase !== 'ready' || !current || current.attempt !== state.runId || !currentDocument(current)) return;
+      if (!alive() || host.view.editable === false || state.phase !== 'ready' || !current || current.attempt !== state.runId || !currentDocument(current)) return;
       const { prepared, feature, anchor } = state;
       const { view } = host;
       retire(false);

@@ -91,7 +91,10 @@
     bottom: calc(var(--ai-keyboard, 0px) + env(safe-area-inset-bottom) + 12px);
   }
   .ai-card { max-height: calc(var(--ai-visible-height, 100vh) * 0.65); }
-  .ai-card .t-btn, .ai-card select, .ai-writing-hint { min-height: 44px; }
+  .ai-card .t-btn, .ai-card select, .ai-writing-hint, .snap-tb .t-btn.t-ai {
+    min-width: var(--t-touch);
+    min-height: var(--t-touch);
+  }
   .ai-card textarea { font-size: 16px; }
 }
 
@@ -265,7 +268,7 @@
   font-weight: 400;
   line-height: 16px;
 }
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 600px) {
   .ai-menu__item {
     min-height: var(--t-touch);
   }

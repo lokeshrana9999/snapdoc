@@ -15,7 +15,7 @@ describe('safe writing output', () => {
     '', '<<NO_CHANGE>>', '\u200bHidden', 'before\u0000end', '\ud800', '&#x200b;Hidden', '<img src="evil.png">',
     '![picture][reference]\n\n[reference]: evil.png', '[hidden]: https://example.com', '[linked](https://example.com)',
     '<https://example.com>', 'https://example.com', 'www.example.com', '```snapdoc-flow\n{}\n```',
-    '~~~\ncode\n~~~', '# Too big', '#### Too small', '3. Starts late', '- [x] Done', '- Parent\n  - Child',
+    '~~~\ncode\n~~~', '# Too big', '#### Too small', '3. Starts late', '1. First\n9. Last', '    code', '\n    code', '- [x] Done', '- Parent\n  - Child',
     '- First paragraph\n\n  Another paragraph', '**Bold**', 'A  \nB', '_Marked_', '> Quoted',
     Array<string>(7).fill('Paragraph').join('\n\n'), Array<string>(11).fill('- Item').join('\n'),
   ])('rejects %j', (text) => {

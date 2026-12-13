@@ -116,8 +116,9 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
   useLayoutEffect(() => {
     const card = cardRef.current;
     if (phase === 'compose') card?.querySelector('textarea')?.focus({ preventScroll: true });
-    if (focusInCard.current && phase === 'running') card?.querySelector<HTMLButtonElement>('[data-testid="ai-stop"]')?.focus({ preventScroll: true });
-    if (focusInCard.current && phase === 'ready') card?.querySelector<HTMLButtonElement>('[data-testid="ai-accept"]')?.focus({ preventScroll: true });
+    else if (focusInCard.current && phase !== 'stale') {
+      card?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    }
   }, [phase, sessionId]);
 
   useEffect(() => {
@@ -190,7 +191,7 @@ export function AiCard({ editor, review, scrollRef }: AiCardProps) {
             >
               {/* Keyed by phase: a new state cross-fades in; the card itself only changes size. */}
               {state.phase === 'compose'
-                ? <Composer state={state} review={review} drafts={drafts.current} available={available} />
+                ? <Composer key={state.sessionId} state={state} review={review} drafts={drafts.current} available={available} />
                 : <CardBody key={state.phase} state={state} review={review} available={available} />}
             </div>
           </div>
@@ -234,6 +235,7 @@ export function Composer({ state, review, drafts, available }: {
   drafts: Record<ComposerMode, string>; available: boolean;
 }) {
   const [directions, setDirections] = useState(() => ({ ...drafts, [state.feature]: state.instruction || drafts[state.feature] }));
+  const input = useRef<HTMLTextAreaElement>(null);
   const [inspect, setInspect] = useState(false);
   const mode = state.feature;
   const summary = mode === 'summarize';
@@ -252,10 +254,16 @@ export function Composer({ state, review, drafts, available }: {
     ? whole?.context ?? (state.summary && 'context' in state.summary ? state.summary.context : null)
     : local?.request.context ?? state.writing.context;
   const clipped = summary ? [] : local?.clipped ?? state.writing.clipped;
-  const summaryUnavailable = state.writing.mode === 'inline' ? SUMMARY_SITE_REASON : SUMMARY_EMPTY_REASON;
+  const summaryUnavailable = state.summary && 'reason' in state.summary ? state.summary.reason
+    : state.summaryPossible ? undefined : state.writing.mode === 'inline' ? SUMMARY_SITE_REASON : SUMMARY_EMPTY_REASON;
+  const emptyWrite = available && !summary && count === 0;
   const update = (value: string) => {
     drafts[mode] = value;
     setDirections((previous) => ({ ...previous, [mode]: value }));
+  };
+  const example = (value: string) => {
+    update(value);
+    input.current?.focus();
   };
   const submit = () => { if (!reason) review.submit(instruction); };
 
@@ -265,7 +273,7 @@ export function Composer({ state, review, drafts, available }: {
         <Icon name="ai" />
         <select aria-label="Writing mode" value={mode} onChange={(event) => review.chooseMode(event.target.value as ComposerMode)}>
           <option value="write">Write here</option>
-          <option value="summarize" disabled={!state.summaryPossible || (state.summary && 'reason' in state.summary)}>
+          <option value="summarize" disabled={!!summaryUnavailable} title={summaryUnavailable} aria-description={summaryUnavailable}>
             Summarise document
           </option>
         </select>
@@ -274,6 +282,7 @@ export function Composer({ state, review, drafts, available }: {
       <div className="ai-card__body ai-card__compose">
         <label className="ai-card__label" htmlFor="ai-writing-instruction">{summary ? 'Direction (optional)' : 'Instruction'}</label>
         <textarea
+          ref={input}
           id="ai-writing-instruction"
           aria-describedby="ai-writing-context"
           value={instruction}
@@ -286,11 +295,10 @@ export function Composer({ state, review, drafts, available }: {
             submit();
           }}
         />
-        {!state.summaryPossible && <small className="ai-card__quiet">{summaryUnavailable}</small>}
         {!summary && state.writing.mode === 'blocks' && (
           <div className="ai-card__actions">
-            <button className="t-btn" type="button" onClick={() => update('Draft a step about ')}>Draft a step</button>
-            <button className="t-btn" type="button" onClick={() => update('Before you begin, list ')}>Before you begin</button>
+            <button className="t-btn" type="button" onClick={() => example('Draft a step about ')}>Draft a step</button>
+            <button className="t-btn" type="button" onClick={() => example('Before you begin, list ')}>Before you begin</button>
           </div>
         )}
         <div id="ai-writing-context" className="ai-card__row ai-card__quiet">
@@ -306,11 +314,13 @@ export function Composer({ state, review, drafts, available }: {
             {clipped.length > 0 && <p>Clipped fields: {clipped.join(', ')}.</p>}
           </div>
         )}
-        {reason && <p className="ai-card__quiet" data-testid="ai-compose-reason">{reason}</p>}
+        {reason && !emptyWrite && <p id="ai-compose-reason" role="status" className="ai-card__quiet" data-testid="ai-compose-reason">{reason}</p>}
       </div>
       <div className="ai-card__footer">
         <Action label="Cancel" onClick={review.discard} testId="ai-cancel" kind="line" />
-        <button type="submit" className="t-btn t-primary" disabled={!!reason}>Generate</button>
+        <button type="submit" className="t-btn t-primary" disabled={!!reason}
+          aria-description={emptyWrite ? reason : undefined}
+          aria-describedby={reason && !emptyWrite ? 'ai-compose-reason' : undefined}>Generate</button>
       </div>
     </form>
   );
