@@ -10,11 +10,14 @@ import {
 } from '@snapdoc/contracts';
 import { HttpError, parseDocId } from '../http.js';
 import type { Deps } from '../ports.js';
-import { getDoc, listLiveDocs, saveDoc } from '../services/docs.js';
+import { createGuide, setGuideTrash, getDoc, listLiveDocs, saveDoc } from '../services/docs.js';
 import { renderDocPdf } from '../services/export.js';
 
 export function docsRoutes(app: FastifyInstance, deps: Deps): void {
-  app.get(api.docs(), async () => listLiveDocs(deps));
+  app.get<{ Querystring: { trash?: string } }>(api.docs(), async req => listLiveDocs(deps, req.query.trash === '1'));
+  app.post(api.docs(), async () => createGuide(deps));
+  app.put<{ Params: { id: string } }>('/api/docs/:id/trash', async req => setGuideTrash(deps, parseDocId(req.params.id), true));
+  app.delete<{ Params: { id: string } }>('/api/docs/:id/trash', async req => setGuideTrash(deps, parseDocId(req.params.id), false));
 
   app.get<{ Params: { id: string } }>('/api/docs/:id/export.pdf', async (req, reply) => {
     const id = parseDocId(req.params.id);

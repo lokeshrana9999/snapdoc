@@ -39,6 +39,7 @@ export interface EditorProps {
   /** No typing while true (a version restore is replacing the text). */
   readOnly?: boolean;
   /** The header element the Outline button is portalled into under 1000 px. */
+  renameRef?: React.MutableRefObject<((title: string) => void) | null>;
   outlineSlot?: HTMLElement | null;
 }
 
@@ -51,7 +52,7 @@ const FlowInsertHostMemo = memo(FlowInsertHost);
  * The single editable surface for one open document. Memoised: the parent re-renders for saves,
  * the document list and so on, and none of that changes what this draws.
  */
-export const Editor = memo(function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false, outlineSlot }: EditorProps) {
+export const Editor = memo(function Editor({ docId, sync, markdown, setPending, onEditImage, readOnly = false, outlineSlot, renameRef }: EditorProps) {
   perfRender('Editor');
   const toast = useToast();
   const emitter = useRef<Emitter | null>(null);
@@ -140,6 +141,22 @@ export const Editor = memo(function Editor({ docId, sync, markdown, setPending, 
   );
   const editor = useEditor(options);
   editorRef.current = editor;
+
+  useEffect(() => {
+    if (!renameRef || !editor) return;
+    renameRef.current = title => {
+      const { doc, tr, schema } = editor.state;
+      let pos = -1;
+      doc.forEach((block, offset) => {
+        if (pos < 0 && block.type.name === 'heading' && block.attrs.level === 1) pos = offset;
+      });
+      const text = schema.text(title);
+      if (pos < 0) tr.insert(0, schema.nodes.heading!.create({ level: 1 }, text));
+      else tr.replaceWith(pos + 1, pos + 1 + doc.nodeAt(pos)!.content.size, text);
+      editor.view.dispatch(tr);
+    };
+    return () => { renameRef.current = null; };
+  }, [editor, renameRef]);
 
   useEffect(() => {
     if (!editor) return;

@@ -35,6 +35,14 @@ export class SqliteRepo implements MetaRepo {
     return this.db.transaction(fn)();
   }
 
+  trashedIds(): Set<string> {
+    return new Set(this.db.prepare<[], { doc_id: string }>('SELECT doc_id FROM guide_trash').all().map(row => row.doc_id));
+  }
+
+  setTrashed(id: string, hidden: boolean): void {
+    this.db.prepare(hidden ? 'INSERT OR IGNORE INTO guide_trash VALUES (?)' : 'DELETE FROM guide_trash WHERE doc_id = ?').run(id);
+  }
+
   listDocs(): DocRow[] {
     return this.stmts.listDocs.all();
   }

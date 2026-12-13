@@ -41,8 +41,23 @@ function detail(doc: LoadedDoc): DocDetail {
 }
 
 /** List the documents whose metadata rows and markdown files both exist. */
-export function listLiveDocs({ repo, docs }: Deps): DocSummary[] {
-  return repo.listDocs().filter((row) => docs.exists(row.id)).map(summary);
+export function listLiveDocs({ repo, docs }: Deps, trash = false): DocSummary[] {
+  const hidden = repo.trashedIds();
+  return repo.listDocs().filter(row => hidden.has(row.id) === trash && docs.exists(row.id)).map(summary);
+}
+
+export function createGuide(deps: Deps): DocDetail {
+  const id = DocIdSchema.parse('guide-' + deps.ids.uuid());
+  if (deps.docs.exists(id) || deps.repo.getDoc(id)) throw new DomainError('busy', 'Try creating the guide again.');
+  deps.docs.writeMarkdown(id, Buffer.alloc(0));
+  return getDoc(deps, id);
+}
+
+// Trash is a persistent list filter. The editor, assets and version history retain their stable IDs.
+export function setGuideTrash(deps: Deps, id: string, hidden: boolean): DocSummary {
+  const row = requireDoc(deps, id);
+  deps.repo.setTrashed(id, hidden);
+  return summary(row);
 }
 
 /**

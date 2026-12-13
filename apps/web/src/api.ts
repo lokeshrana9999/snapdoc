@@ -71,6 +71,11 @@ async function json<T>(res: Response, schema: z.ZodType<T>): Promise<T> {
   return schema.parse(await res.json());
 }
 
+export const createGuide = () => fetch(api.docs(), { method: 'POST' }).then(r => json(r, DocDetailSchema));
+export const trashedGuides = () => fetch(api.docs() + '?trash=1').then(r => json(r, z.array(DocSummarySchema)));
+export const setGuideTrash = (id: DocId, hidden: boolean) =>
+  fetch(api.doc(id) + '/trash', { method: hidden ? 'PUT' : 'DELETE' }).then(r => json(r, DocSummarySchema));
+
 export function listDocs(): Promise<DocSummary[]> {
   return fetch(api.docs()).then((r) => json(r, z.array(DocSummarySchema)));
 }

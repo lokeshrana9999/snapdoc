@@ -90,6 +90,7 @@ it('B1 manages blank guides with recoverable deletion', async () => {
   await editor(page).locator('h1').filter({hasText:'Practice'}).waitFor();
   await docs(); await button('Delete').click();
   await button('Move to trash').click();
+  await page.getByTestId('documents-popover').waitFor({state:'hidden'});
   await docs(); await button('Restore Practice').click();
   await editor(page).locator('h1').filter({hasText:'Practice'}).waitFor();
 });

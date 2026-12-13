@@ -80,6 +80,7 @@ const formatTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 
 function Shell() {
   perfRender('Shell');
   useFileDropGuard();
+  const renameRef = useRef<((title: string) => void) | null>(null);
   const routeId = useDocRoute();
   const { docs, error, store: docList } = useDocList();
   const { refresh, applySaved } = docList;
@@ -207,7 +208,7 @@ function Shell() {
       <TopBar
         title={title}
         sync={owner}
-        documents={<Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} />}
+        documents={<Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} settle={settle} renameRef={renameRef} />}
         outlineSlotRef={setOutlineSlot}
       >
         <button
@@ -269,6 +270,7 @@ function Shell() {
             setPending={controls.setPending}
             onEditImage={editImage}
             readOnly={restoring}
+            renameRef={renameRef}
             outlineSlot={outlineSlot}
           />
         )}

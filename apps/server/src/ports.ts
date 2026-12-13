@@ -83,6 +83,8 @@ export interface EditRow {
 export interface MetaRepo {
   /** List document rows in id order. */
   listDocs(): DocRow[];
+  trashedIds(): Set<string>;
+  setTrashed(id: string, hidden: boolean): void;
   /** Look up a document by id. */
   getDoc(id: string): DocRow | undefined;
   /** Count all document rows. */
