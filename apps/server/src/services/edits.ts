@@ -22,6 +22,15 @@ function sortKeys(value: unknown): unknown {
   return value;
 }
 
+export function optionalEdit(deps: Deps, id: string, name: string) {
+  if (!deps.repo.getEdit(id, name)) {
+    requireDoc(deps, id);
+    requireImage(deps, id, name);
+    return null;
+  }
+  return getEdit(deps, id, name);
+}
+
 export function getEdit(deps: Deps, id: string, name: string): { layerSha: string; content: string } {
   requireDoc(deps, id);
   const row = deps.repo.getEdit(id, name);

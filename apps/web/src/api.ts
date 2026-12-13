@@ -156,8 +156,8 @@ export function imageUrl(id: DocId, name: ImageName): string {
 
 /** The image's edit layer, or null when it has none. */
 export async function getEdit(id: DocId, name: ImageName): Promise<EditLayer | null> {
-  const res = await fetch(api.edit(id, name), { cache: 'no-store' });
-  if (res.status === 404) return null;
+  const res = await fetch(api.edit(id, name) + '?optional=1', { cache: 'no-store' });
+  if (res.status === 204) return null;
   return json(res, EditLayerSchema);
 }
 

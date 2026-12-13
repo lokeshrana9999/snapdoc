@@ -4,7 +4,7 @@ import { api, ExportRequestSchema, type ExportAccepted, type ExportJob } from '@
 import { HttpError, parseDocId } from '../http.js';
 import type { AppDeps } from '../ports.js';
 import { DomainError } from '../services/errors.js';
-import { exportPdf, requestExport } from '../services/export.js';
+import { exportedTitle, exportPdf, requestExport } from '../services/export.js';
 
 const RECENT_LIMIT = 50;
 const JOB_ID = /^[A-Za-z0-9-]{1,64}$/;
@@ -14,6 +14,13 @@ function parseJobId(raw: unknown): string {
     throw new HttpError(400, 'invalid_job_id', 'Job id must be 1 to 64 letters, digits or dashes');
   }
   return raw;
+}
+
+function attachment(title: string) {
+  const name = [...title.replace(/[\\/<>:"|?*\x00-\x1f\x7f]/g, '-').trim()].slice(0, 100).join('') || 'Guide';
+  const ascii = name.replace(/[^ -~]/g, '_');
+  const utf8 = encodeURIComponent(name).replace(/'/g, '%27');
+  return 'attachment; filename="' + ascii + '.pdf"' + (ascii === name ? '' : "; filename*=UTF-8''" + utf8 + '.pdf');
 }
 
 export function exportRoutes(app: FastifyInstance, deps: AppDeps): void {
@@ -43,7 +50,7 @@ export function exportRoutes(app: FastifyInstance, deps: AppDeps): void {
     const { job, bytes } = await exportPdf(deps, parseJobId(req.params.id));
     reply
       .type('application/pdf')
-      .header('Content-Disposition', `attachment; filename="${job.docId}.pdf"`)
+      .header('Content-Disposition', attachment(exportedTitle(deps, job)))
       .header('Content-Length', bytes.length)
       .header('Cache-Control', 'private, max-age=31536000, immutable');
     if (job.pdfSha) reply.header('ETag', `"${job.pdfSha}"`);

@@ -5,6 +5,11 @@
  * Decoration animates transforms and opacity only; geometry writes are limited to the active drag
  * (see FlowCanvas.tsx). Nothing here is loaded for print.
  */
+.flow-cue { display: none; }
+@media (max-width: 600px) {
+  .flow-cue { display: block; position: sticky; left: 0; padding-block: 6px; }
+}
+
 .flow-canvas {
   --flow-action: var(--t-action);
   --flow-action-tint: var(--t-action-tint);
