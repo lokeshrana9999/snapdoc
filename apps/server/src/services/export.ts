@@ -192,7 +192,7 @@ export function versionRenderInput(deps: Deps, versionId: string): RenderInput {
   return { docId, markdown, images, createdAt: version.created_at, options: RENDER_OPTIONS };
 }
 
-/** The finished PDF of a job: not_found, not_ready (not done yet) or gone (file removed) otherwise. */
+/** Use the same immutable version as the render, even if the author has since renamed it. */
 export function exportedTitle(deps: Deps, job: Job): string {
   const sha = deps.versions.get(job.versionId)?.md_sha;
   return deriveTitle(sha ? deps.repo.getBlob(sha) ?? '' : '', job.docId);

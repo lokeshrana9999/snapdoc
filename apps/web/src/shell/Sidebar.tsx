@@ -9,6 +9,7 @@ export interface SidebarProps {
   error: string | null;
   activeId: DocId | null;
   onRetry(): void;
+  deletedId: React.MutableRefObject<string | null>;
   settle(): Promise<boolean>;
   renameRef: React.RefObject<((title: string) => void) | null>;
 }
@@ -48,7 +49,7 @@ export const Sidebar = memo(function Sidebar(props: SidebarProps) {
   );
 });
 
-function GuideActions({ docs, activeId, settle, renameRef, close, onRetry }: SidebarProps & { close(): void }) {
+function GuideActions({ docs, activeId, settle, renameRef, deletedId, close, onRetry }: SidebarProps & { close(): void }) {
   const current = docs?.find(doc => doc.id === activeId);
   const [mode, setMode] = useState<'rename' | 'delete' | null>(null);
   const [title, setTitle] = useState(current?.title ?? '');
@@ -71,11 +72,11 @@ function GuideActions({ docs, activeId, settle, renameRef, close, onRetry }: Sid
         if (action === 'new') next = (await createGuide()).id;
         else if (id) {
           await setGuideTrash(id, action === 'delete');
-          next = action === 'restore' ? id : docs?.find(d => d.id !== id)?.id;
+          if (action === 'delete') deletedId.current = id;
+          else next = id;
         }
         onRetry();
         if (next) navigateToDoc(next);
-        else window.location.hash = '';
       }
       close();
     } catch (error) {
@@ -92,7 +93,7 @@ function GuideActions({ docs, activeId, settle, renameRef, close, onRetry }: Sid
       <button className="t-btn t-soft" disabled={!title.trim()}>Save title</button>
       <button type="button" className="t-btn" onClick={() => setMode(null)}>Cancel</button>
     </form> : mode === 'delete' ? <>
-      <p>Delete ?{current?.title}?? You can restore it from Documents.</p>
+      <p>Delete “{current?.title}”? You can restore it from Documents.</p>
       <button className="t-btn t-soft" onClick={() => void act('delete')}>Move to trash</button>
       <button className="t-btn" onClick={() => setMode(null)}>Cancel</button>
     </> : <>

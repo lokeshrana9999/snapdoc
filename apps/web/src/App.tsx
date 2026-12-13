@@ -85,6 +85,7 @@ function Shell() {
   const { docs, error, store: docList } = useDocList();
   const { refresh, applySaved } = docList;
   const activeId = routeId ?? docs?.[0]?.id ?? null;
+  const deletedId = useRef<string | null>(null);
   // A saved edit can change the title (first heading): the list is patched from what was saved, not refetched.
   const controls = useDocSession(activeId, applySaved);
   const { session } = controls;
@@ -104,7 +105,11 @@ function Shell() {
 
   // Land on the first document, and leave a stale or invalid hash behind.
   useEffect(() => {
-    if (!routeId && docs?.[0]) navigateToDoc(docs[0].id, { replace: true });
+    if (routeId && deletedId.current === routeId && docs && !docs.some(d => d.id === routeId)) {
+      deletedId.current = null;
+      if (docs[0]) navigateToDoc(docs[0].id, { replace: true });
+      else window.location.replace('#');
+    } else if (!routeId && docs?.[0]) navigateToDoc(docs[0].id, { replace: true });
   }, [routeId, docs]);
 
   const exporter = useExporter(ready?.docId ?? null, ready?.sync ?? null, controls.flushPending);
@@ -208,7 +213,7 @@ function Shell() {
       <TopBar
         title={title}
         sync={owner}
-        documents={<Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} settle={settle} renameRef={renameRef} />}
+        documents={<Sidebar docs={docs} error={error} activeId={activeId} onRetry={refresh} deletedId={deletedId} settle={settle} renameRef={renameRef} />}
         outlineSlotRef={setOutlineSlot}
       >
         <button
