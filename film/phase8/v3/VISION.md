@@ -1,36 +1,39 @@
-﻿# The disappearing act
+﻿# Before approval
 
-Open on a tiny magic trick. Make two instructions disappear. Then spend the film earning the opposite ending, a line we cannot make disappear from an exported PDF. The hand on the keyboard gets the last word in both cases.
-
-## Cut and full script
-
-Times are targets. Let each read breathe and hold the evidence after the verb. If voice-name.txt exists insert its exact name after “I'm” in a brief introduction before “I built”.
-
-| In | Picture | Fenrir |
-|---|---|---|
-| 0 | Punch into accepted list, hard cut to real undo | Watch these two steps. |
-| 3 | Giant Ctrl+Z drops into the gap | Gone. |
-| 5 | Wordmark pulls aside to reveal the editor | I built Snapdoc, a local-first Markdown editor for guides with screenshots. |
-| 11 | Return to slash command | The trick is deciding when the AI gets to change the guide. |
-| 16 | Prompt in focus, recorded replies label throughout | I'm using recorded replies for this demo. |
-| 20 | Stream into review | I ask for a quick way to check that single sign-on works. |
-| 26 | Isolate card then reveal page above | There's the draft. Nothing's changed in the guide yet. |
-| 31 | Cut on Accept | I hit Accept. Both steps and the heading go in together. |
-| 37 | Repeat opening in wider view | That's why one Control Z can take the whole thing out. |
-| 42 | Selected paragraph into comparison | I can also turn this paragraph into five steps, and compare them before I commit. |
-| 50 | Cut to flow prompt | But what happens if the pilot fails? |
-| 54 | Map preview to inserted decision | I ask for a process map. Follow the no branch back to Review claims. |
-| 61 | Compare and land on new branch | What if we need help? I'll add a route to support. |
-| 67 | Match map to saved source | The map itself lives in the Markdown file. |
-| 72 | Cut to covered billing sample | Now here's something I really want to disappear. A bank account number. |
-| 79 | Scan into candidate boxes | Snapdoc reads the screenshot locally, with O C R. It picked up the IBAN. |
-| 86 | Hold outlines then stamp to masks | It can miss things. I check the boxes before I mask them. |
-| 92 | Invoice heading, start export | One last trick. Keep your eye on the heading. |
-| 97 | Live edit, hold changed line | I start the export, then change the heading while it's running. |
-| 103 | Juxtapose earlier PDF with changed editor | The PDF keeps the snapshot I started with. Verify the credit. |
-| 109 | Return to flattened image | And the masks are baked into the image. |
-| 114 | Repo and command, long tail | That's Snapdoc. Try it on your own machine. |
+Two extra words in an invoice guide could change when someone checks a payment. Which version did we send? Freeze the question, then follow the boundary between proposed and committed changes all the way from a writing prompt to a PDF.
 
 ## Style frame and sound
 
-A black printing bed, warm paper, acid yellow registration marks. Huge tightly spaced type, a running two-digit cue number and a fine progress rule. Hard editorial cuts between macro details and wide context. Keep editorial labels outside the app. No rolling captions. The first undo cuts the score dead. Build a small original pitched percussion score with muted bass, a pair of bright notes for the two steps, a reverse pickup on undo and dry impacts on accept and mask. Resolve the pair over the PDF. Keep the voice close and leave real silence between thoughts.
+A dark aubergine cutting table. Two horizontal strips of actual paper, a huge yellow plus sign and the words before approval lifted from the edited heading. A yellow registration line travels across the frame at chapter changes. Use tight matched crops, occasional full editor context, big sans type and tiny monospaced folios. Keep the recorded AI disclosure throughout. Let short phrases carry the graphic cuts. No running captions.
+
+An original plucked chord loop in half time, low pulse, dry key attacks and a reversed swell into decisions. Drop the bed for undo and hesitate before revealing the PDF. Fenrir close and unhurried. Each row below is a separate read. Times in seconds include breathing room.
+
+| In | Picture | Voice |
+|---|---|---|
+|0|Two words slam in over the invoice|I added two words.|
+|3|Punch into the edited heading|Before approval.|
+|6|Export tray and question mark|Did they make it into the PDF?|
+|10|snapdoc wordmark opens onto the real editor|I built Snapdoc, a local-first Markdown editor.|
+|15|Slash AI and sign-in prompt|I want A I to help write this guide.|
+|19|Streaming card becomes review|But who gets the last word?|
+|23|Hold the separation between text and draft|Those two steps are still just a suggestion.|
+|28|Accept, then match on heading|I hit accept. Now they're in the guide.|
+|33|Hard musical stop and undo|One Control Z.|
+|36|Cut to original paragraph|Both gone.|
+|39|Selection and comparison|Here, I'd like to turn this paragraph into steps.|
+|44|Old and new, then list|I can check what changed before I keep it.|
+|49|Cut from list to pilot decision|But what if the pilot fails?|
+|53|Flow prompt and proposal|I describe the rollout, and Snapdoc draws a process map.|
+|59|Move down the failure path|If it fails, we review the claims.|
+|63|Change map and preview|Let's add a way to contact support.|
+|67|Accepted branch to real source|That new branch lives right in the Markdown file.|
+|72|Back to covered billing image|Back to the invoice. There's a bank account number in this screenshot.|
+|78|Scan and IBAN suggestion|Local character recognition picked it up.|
+|82|Suggestion rail then black masks|It can miss things, so I check the boxes before I mask them.|
+|89|Numbered step and invoice heading|Now, watch the heading.|
+|92|Export tray|I start the export.|
+|95|Repeat opening crop|While it's running, I add those two words.|
+|100|Stack guide and PDF headings|And the PDF?|
+|103|Hold on old heading|Verify the credit.|
+|106|Pull out to PDF|It kept the snapshot from the moment I clicked export.|
+|112|Repository and command, hold to 119|That's Snapdoc. Here's how to run it.|
