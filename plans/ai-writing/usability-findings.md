@@ -12,6 +12,7 @@ Each finding gives:
 ## owner notes (2026-12-13, app at http://127.0.0.1:3000, Claude CLI adapter)
 
 ### O1 · S1 · Write with AI times out with real Claude
+- **fixed** (5ab1dff)
 - **where:** the "How snapdoc works" doc, at an empty line under "Accept and edit the two steps"; Write with AI composer, Write here mode.
 - **steps:** Open Write with AI, enter an instruction, click Generate.
 - **expected:** a draft streams into the card.
@@ -22,6 +23,7 @@ Each finding gives:
 - **also:** the error card overlaps the screenshot below the caret and covers its top bar.
 
 ### O2 · S2 · Every selection transform is disabled on ordinary text
+- **fixed** (5ab1dff)
 - **where:** the toolbar AI menu, with a whole paragraph selected. The paragraph contains bold words and an inline code span.
 - **expected:** Rewrite, Shorten and Fix grammar are available for a normal paragraph.
 - **actual:** all four rows are disabled.
@@ -48,6 +50,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\mixed.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\docs.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\o2.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\status.png
 
 ### B1 · S2 · Documents only switches between existing guides
+- **fixed** (a80c765, 4b4ab91)
 - **where:** Desktop header and Documents dropdown
 - **steps:** Open Documents on How snapdoc works and inspect available actions.
 - **expected:** Create a blank guide and manage names or delete a practice copy.
@@ -55,6 +58,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\docs.png
 
 ### B2 · S2 · AI demo described in guide is missing from header
+- **fixed** (810f98d, 3cd3433)
 - **where:** Header AI status
 - **steps:** Follow the demo instructions and open the AI badge.
 - **expected:** Choose demo before sending a prompt.
@@ -62,6 +66,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\status.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\docs.png
 
 ### B3 · S2 · No discoverable process map insertion
+- **fixed** (af496d5)
 - **where:** Editor slash menu and toolbar
 - **steps:** Browse / then type /map in a paragraph.
 - **expected:** Insert an editable process map.
@@ -69,6 +74,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\slash.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\map.png
 
 ### B4 · S2 · Write here rejects a plain cursor far from a link
+- **fixed** (5ab1dff)
 - **where:** Ctrl+J inside prose
 - **steps:** Link “checks” then put the caret inside “the” after the link and press Ctrl+J.
 - **expected:** Insert at an unformatted caret or explain which part prevents drafting.
@@ -76,6 +82,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\middle.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\middle2.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\link.png
 
 ### B5 · S2 · Typing anywhere throws away the AI prompt
+- **fixed** (5ab1dff)
 - **where:** Draft in middle of Confirm payment today
 - **steps:** Generate, Stop, Retry, then type NOW in an unrelated heading while writing.
 - **expected:** Keep the instruction available for retry.
@@ -83,6 +90,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\stop.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\typed.png
 
 ### B6 · S2 · Edited prompt produces a literal placeholder joined to the next word
+- **fixed** (5ab1dff)
 - **where:** Mid-sentence Write here
 - **steps:** Before today, generate “insert one word: online”, Edit prompt, replace with “insert securely”, Generate and Accept.
 - **expected:** Confirm payment securely today.
@@ -90,6 +98,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\midreview.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\edited.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\midaccepted.png
 
 ### B7 · S3 · Opening a fresh screenshot logs a 404
+- **fixed** (af496d5)
 - **where:** Edit screenshot
 - **steps:** Insert docs.png via toolbar and open Edit screenshot for the first time.
 - **expected:** Editor loads without resource errors.
@@ -97,6 +106,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\tools2.png
 
 ### B8 · S2 · Summary invents missing content and numbered placeholders
+- **fixed** (5ab1dff)
 - **where:** Summarise document, Claude CLI
 - **steps:** On Invoice checks with linked prose, two screenshots and a table, generate at an empty line.
 - **expected:** Describe visible content accurately.
@@ -104,6 +114,7 @@ Each finding gives:
 - **evidence:** C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\summaryai.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\paste.png, C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\table.png
 
 ### B9 · S3 · Download keeps old document name after rename
+- **fixed** (af496d5, 3cd3433)
 - **where:** PDF export
 - **steps:** Replace the runbook title with H1 Invoice checks, export and download.
 - **expected:** Filename reflects Invoice checks.
@@ -114,6 +125,7 @@ Each finding gives:
 Correction to B3. /process finds Flow, subtitled Process map. /map still returns no matches. The issue is discovery by the visible word “map”. Evidence in C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\process.png
 
 ### B10 · S3 · Phone map hides Start with no scroll cue
+- **fixed** (af496d5, 4b4ab91)
 - **where:** 390×844 process map
 - **steps:** Open two nodes side by side, tap Add node and name the third.
 - **expected:** Keep orientation with a visible way to see the full flow.
@@ -124,6 +136,7 @@ Correction to B3. /process finds Flow, subtitled Process map. /map still returns
 The initial /map test was in a table. Both /map and /process find Flow in a plain paragraph. In a table /map and /ai silently disappear with “No matching blocks”. Expected a hint to move outside the table. Map creation, keyboard rename and keyboard connection succeeded outside it. Evidence in C:\Users\lokes\AppData\Local\Temp\sd-blind\shots\mapagain.png, cellmap.png, cellai.png and connect.png
 
 ### B11 · S2 · Shorten makes the heading longer
+- **fixed** (5ab1dff)
 - **where:** Heading → Ctrl+J → Shorten
 - **steps:** Select “Check balance NOW”, Ctrl+J, ArrowDown, Enter.
 - **expected:** Shorter wording or feedback that it is already concise.
