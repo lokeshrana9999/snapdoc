@@ -4,7 +4,7 @@
 
 A local-first Markdown and screenshot editor with optional AI writing, process maps, local OCR redaction, version history, and deterministic PDF export.
 
-**2-minute demo video:** [CP3]  
+**Demo video (2:29):** [watch or download snapdoc-demo.mp4](https://github.com/lokeshrana9999/snapdoc/releases/download/demo-video/snapdoc-demo.mp4) · [release page](https://github.com/lokeshrana9999/snapdoc/releases/tag/demo-video)  
 **Submission links:** [docs/SUBMISSION.md](docs/SUBMISSION.md) · **1-page architectural note:** [docs/NOTE.md](docs/NOTE.md)
 
 ## Start
