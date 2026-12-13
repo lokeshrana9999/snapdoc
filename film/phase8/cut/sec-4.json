@@ -1,0 +1,187 @@
+{
+  "section": 4,
+  "subtitles": [
+    {
+      "from": "m-w162",
+      "to": "m-w165",
+      "start": 50.887,
+      "end": 51.857,
+      "text": "Back to the invoice."
+    },
+    {
+      "from": "m-w166",
+      "to": "m-w173",
+      "start": 52.1,
+      "end": 54.39,
+      "text": "I would hate to send someone a screenshot"
+    },
+    {
+      "from": "m-w174",
+      "to": "m-w180",
+      "start": 54.39,
+      "end": 55.91,
+      "text": "with a bank account number in it."
+    },
+    {
+      "from": "m-w181",
+      "to": "m-w191",
+      "start": 56.153,
+      "end": 59.243,
+      "text": "So I use OCR to read the text on my laptop."
+    },
+    {
+      "from": "m-w192",
+      "to": "m-w195",
+      "start": 59.483,
+      "end": 60.703,
+      "text": "It spotted the IBAN."
+    },
+    {
+      "from": "m-w196",
+      "to": "m-w199",
+      "start": 60.96,
+      "end": 61.92,
+      "text": "It can miss things,"
+    },
+    {
+      "from": "m-w200",
+      "to": "m-w208",
+      "start": 61.92,
+      "end": 64.43,
+      "text": "so I check the boxes before I mask anything."
+    },
+    {
+      "from": "m-w209",
+      "to": "m-w216",
+      "start": 64.673,
+      "end": 67.137,
+      "text": "I'll number this step and crop the screenshot."
+    },
+    {
+      "from": "m-w217",
+      "to": "m-w220",
+      "start": 67.39,
+      "end": 68.49,
+      "text": "Even after I reload,"
+    },
+    {
+      "from": "m-w221",
+      "to": "m-w227",
+      "start": 68.737,
+      "end": 70.137,
+      "text": "I can get the full image back."
+    }
+  ],
+  "cues": [
+    {
+      "at": "m-w162",
+      "time": 50.887,
+      "element": "redact-safe-billing-162",
+      "show": "Return to the invoice screenshot with gray privacy covers intact.",
+      "source": "takes/redact-safe/take.webm @ 10.044s (billing)"
+    },
+    {
+      "at": "m-w173",
+      "time": 53.83,
+      "element": "redact-safe-billing-173",
+      "show": "Frame the covered bank field without exposing the value.",
+      "source": "takes/redact-safe/take.webm @ 10.044s (billing)"
+    },
+    {
+      "at": "m-w184",
+      "time": 56.603,
+      "element": "redact-safe-scan-184",
+      "show": "Show local text recognition in progress.",
+      "source": "takes/redact-safe/take.webm @ 12.269s (scan)"
+    },
+    {
+      "at": "m-w192",
+      "time": 59.483,
+      "element": "redact-safe-suggestions-192",
+      "show": "Reveal the five candidate boxes.",
+      "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+    },
+    {
+      "at": "m-w195",
+      "time": 60.243,
+      "element": "redact-safe-suggestions-195",
+      "show": "Highlight the IBAN candidate.",
+      "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+    },
+    {
+      "at": "m-w198",
+      "time": 61.2,
+      "element": "redact-safe-suggestions-198",
+      "show": "Keep all suggestions visible for review.",
+      "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+    },
+    {
+      "at": "m-w202",
+      "time": 62.32,
+      "element": "redact-safe-suggestions-202",
+      "show": "Follow the box outlines across the covered fields.",
+      "source": "takes/redact-safe/take.webm @ 20.660s (suggestions)"
+    },
+    {
+      "at": "m-w207",
+      "time": 63.68,
+      "element": "redact-safe-masks-207",
+      "show": "Show the applied black masks.",
+      "source": "takes/redact-safe/take.webm @ 24.933s (masks)"
+    },
+    {
+      "at": "m-w210",
+      "time": 64.773,
+      "element": "redact-safe-step-210",
+      "show": "Land the numbered callout.",
+      "source": "takes/redact-safe/take.webm @ 27.435s (step)"
+    },
+    {
+      "at": "m-w214",
+      "time": 66.177,
+      "element": "redact-safe-crop-214",
+      "show": "Show the crop handles.",
+      "source": "takes/redact-safe/take.webm @ 30.555s (crop)"
+    },
+    {
+      "at": "m-w216",
+      "time": 66.737,
+      "element": "redact-safe-cropped-216",
+      "show": "Show the cropped result.",
+      "source": "takes/redact-safe/take.webm @ 37.024s (cropped)"
+    },
+    {
+      "at": "m-w217",
+      "time": 67.39,
+      "element": "redact-safe-reload-217",
+      "show": "Show the document after reload.",
+      "source": "takes/redact-safe/take.webm @ 40.754s (reload)"
+    },
+    {
+      "at": "m-w221",
+      "time": 68.737,
+      "element": "redact-safe-reopen-221",
+      "show": "Reopen the screenshot editor.",
+      "source": "takes/redact-safe/take.webm @ 44.616s (reopen)"
+    },
+    {
+      "at": "m-w225",
+      "time": 69.167,
+      "element": "redact-safe-reset-225",
+      "show": "Restore the full image with masks intact.",
+      "source": "takes/redact-safe/take.webm @ 46.805s (reset)"
+    }
+  ],
+  "flashes": [
+    {
+      "at": "m-w184",
+      "text": "OCR"
+    },
+    {
+      "at": "m-w195",
+      "text": "IBAN"
+    }
+  ],
+  "dropped": [],
+  "notes": []
+}

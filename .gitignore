@@ -31,3 +31,8 @@ film/out/frame-review.md
 /film/phase8/.data/
 /film/phase8/takes/*/*.webm
 /film/phase8/takes/*/states/
+/film/phase8/**/*.wav
+/film/phase8/**/*.mp4
+/film/phase8/**/*.webm
+/film/phase8/cut/filter-*.txt
+/film/phase8/cut/*.words.tsv

@@ -1,0 +1,134 @@
+{
+  "section": 3,
+  "subtitles": [
+    {
+      "from": "m-w111",
+      "to": "m-w121",
+      "start": 35.337,
+      "end": 38.817,
+      "text": "A list gets awkward when the pilot can go either way."
+    },
+    {
+      "from": "m-w122",
+      "to": "m-w129",
+      "start": 39.067,
+      "end": 40.917,
+      "text": "I'll use slash flow to draw it out."
+    },
+    {
+      "from": "m-w130",
+      "to": "m-w133",
+      "start": 41.173,
+      "end": 42.203,
+      "text": "If the pilot fails,"
+    },
+    {
+      "from": "m-w134",
+      "to": "m-w140",
+      "start": 42.423,
+      "end": 44.223,
+      "text": "we go back and review the claims."
+    },
+    {
+      "from": "m-w141",
+      "to": "m-w149",
+      "start": 44.467,
+      "end": 46.467,
+      "text": "I would like a way to contact support too."
+    },
+    {
+      "from": "m-w150",
+      "to": "m-w153",
+      "start": 46.73,
+      "end": 47.87,
+      "text": "There's the new branch."
+    },
+    {
+      "from": "m-w154",
+      "to": "m-w161",
+      "start": 48.123,
+      "end": 50.497,
+      "text": "The map lives right in the Markdown file."
+    }
+  ],
+  "cues": [
+    {
+      "at": "m-w111",
+      "time": 35.337,
+      "element": "write-list-111",
+      "show": "Hold the linear list as the narration introduces a decision.",
+      "source": "takes/write/take.webm @ 26.897s (list)"
+    },
+    {
+      "at": "m-w124",
+      "time": 39.397,
+      "element": "maps-slash-124",
+      "show": "Reveal /flow and its Process map entry.",
+      "source": "takes/maps/take.webm @ 3.700s (slash)"
+    },
+    {
+      "at": "m-w126",
+      "time": 40.277,
+      "element": "maps-generate-126",
+      "show": "Show the generation request.",
+      "source": "takes/maps/take.webm @ 7.530s (generate)"
+    },
+    {
+      "at": "m-w130",
+      "time": 41.173,
+      "element": "maps-inserted-130",
+      "show": "Center the inserted Pilot passed? diamond.",
+      "source": "takes/maps/take.webm @ 14.134s (inserted)"
+    },
+    {
+      "at": "m-w133",
+      "time": 41.733,
+      "element": "maps-inserted-133",
+      "show": "Follow No to Review claims and back to Map claims.",
+      "source": "takes/maps/take.webm @ 14.134s (inserted)"
+    },
+    {
+      "at": "m-w141",
+      "time": 44.467,
+      "element": "maps-change-141",
+      "show": "Open Change map.",
+      "source": "takes/maps/take.webm @ 16.303s (change)"
+    },
+    {
+      "at": "m-w147",
+      "time": 45.347,
+      "element": "maps-comparison-147",
+      "show": "Highlight Contact support in the comparison.",
+      "source": "takes/maps/take.webm @ 19.299s (comparison)"
+    },
+    {
+      "at": "m-w150",
+      "time": 46.73,
+      "element": "maps-saved-150",
+      "show": "Show the saved Needs help branch.",
+      "source": "takes/maps/take.webm @ 24.167s (saved)"
+    },
+    {
+      "at": "m-w154",
+      "time": 48.123,
+      "element": "md-source-154",
+      "show": "Open map.md in source view with the snapdoc-flow fence visible.",
+      "source": "takes/maps/map.md lines 5–14"
+    },
+    {
+      "at": "m-w160",
+      "time": 49.777,
+      "element": "md-fence-160",
+      "show": "Emphasize the fence and the contact_support node together.",
+      "source": "takes/maps/map.md lines 5–14"
+    }
+  ],
+  "flashes": [
+    {
+      "at": "m-w124",
+      "text": "/flow"
+    }
+  ],
+  "dropped": [],
+  "notes": []
+}

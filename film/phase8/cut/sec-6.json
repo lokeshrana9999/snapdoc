@@ -1,0 +1,59 @@
+{
+  "section": 6,
+  "subtitles": [
+    {
+      "from": "m-w279",
+      "to": "m-w286",
+      "start": 87.213,
+      "end": 89.123,
+      "text": "If you're curious how I wired this up,"
+    },
+    {
+      "from": "m-w288",
+      "to": "m-w293",
+      "start": 89.37,
+      "end": 91.49,
+      "text": "writing and maps share AiPort."
+    },
+    {
+      "from": "m-w294",
+      "to": "m-w301",
+      "start": 91.743,
+      "end": 93.98,
+      "text": "Here's the repo and how to run it."
+    }
+  ],
+  "cues": [
+    {
+      "at": "m-w279",
+      "time": 87.213,
+      "element": "port-interface-279",
+      "show": "Show the AiPort interface and stream signature.",
+      "source": "apps/server/src/ports.ts:405–414 and apps/server/src/app.ts"
+    },
+    {
+      "at": "m-w288",
+      "time": 89.37,
+      "element": "port-shared-288",
+      "show": "Connect Writing and Process maps to the same AiPort.",
+      "source": "apps/server/src/ports.ts:405–414 and apps/server/src/app.ts"
+    },
+    {
+      "at": "m-w294",
+      "time": 91.743,
+      "element": "end-repo-294",
+      "show": "Hold https://github.com/lokeshrana9999/snapdoc and npm install && npm start through the tail.",
+      "source": "plans/phase8/plan.md and package.json"
+    }
+  ],
+  "flashes": [
+    {
+      "at": "m-w292",
+      "text": "AiPort"
+    }
+  ],
+  "dropped": [
+    "No defineTool example in the recorded close."
+  ],
+  "notes": []
+}
