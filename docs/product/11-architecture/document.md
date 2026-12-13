@@ -103,7 +103,7 @@ Suppose you type `Draft a sign-in check` on a blank line. Before sending it, ope
 3. **Provider.** The service calls `AiPort`. The Claude adapter passes user JSON on standard input to a separate CLI process. The fake matches the instruction to a recording.
 4. **Return path.** Server-sent events carry provisional text. Only a validated result can reach review. The browser checks the insertion against the editor schema, tests the Markdown round trip and checks that the document still matches. Accept makes one undoable edit.
 
-Selecting prose targets a replacement. A map change sends the current graph and an instruction through the same AI route. Each has its own output checks.
+Selecting prose targets a replacement. The editor sends numbered markers for mixed formatting, keeps link destinations local and checks the returned markers before restoring the original marks. A map change sends the current graph and an instruction through the same AI route. Each has its own output checks.
 
 ## What happens when I press Export?
 
