@@ -112,3 +112,40 @@ The standalone performance gate recorded 200 deltas in each mode, 10 intermediat
 ### Deferred
 
 No implementation items. The broader documentation rewrite remains a separate task as planned.
+
+## Astra review, 13 December 2026
+
+Fix commit `f5c6641ecc3faf25d579d56b92a1135557c482f2`. Gate HEAD was `cf8ee5e9629881db0f8e24c7de56b055d727087d` with local edits. See [review.md](review.md) for 5 P0, 5 P1 and 1 P2 findings, all fixed. One P1 was a pre-existing test setup gap found during verification.
+
+Ran from the root with npm offline and AI_ADAPTER=none. Browser AI suites inject fakes. Logs are under `apps/server/test/out/ai-writing-gates/review/` with per-suite logs in `verify-1/` and `verify-2/`. Counts exclude skips and include repeated executions.
+
+| Command | Exit | Run | Failed | Log |
+| --- | ---: | ---: | ---: | --- |
+| `npm run typecheck` | 0 | 0 | 0 | typecheck-1.log |
+| `npm test` | 0 | 2,595 | 0 | test-1.log |
+| `npm run build` | 0 | 0 | 0 | build-1.log |
+| `npm run test:e2e` | 0 | 103 | 0 | test-e2e-1.log |
+| `npm run test:motion` | 0 | 22 | 0 | test-motion-1.log |
+| `npm run test:perf:budgets` | 0 | 10 | 0 | test-perf-budgets-1.log |
+| `npm run test:product-docs` | 0 | 9 | 0 | test-product-docs-1.log |
+| `npm run verify` | 1 | 4,118 | 1 | verify-1.log |
+| `npm run typecheck` | 0 | 0 | 0 | typecheck-2.log |
+| `npm run verify` | 0 | 4,118 | 0 | verify-2.log |
+
+All 22 suites passed on the final run. Motion skipped the existing History drawer warning case in each invocation. Each e2e run passed 19 writing scenarios at 1440 and 390 px with normal and reduced motion (76/76) plus 27 existing cases. Standalone performance measured 200 deltas per mode, 10 separate intermediate frames and zero reduced-motion previews, no Shell or Editor renders, one final preview and one document change on Accept. Main-thread preparation took 8.9 and 8.5 ms. Worker time was 201.2 and 218.8 ms. A separate Chromium check of the built styles at 390 px with a fine pointer passed (fine-pointer.log).
+
+Regenerated and visually inspected all five screenshots. Both subsequent verify runs matched their hashes in screenshots.json.
+
+- `apps/server/test/out/ai-writing-composer.png`
+- `apps/server/test/out/ai-writing-streaming.png`
+- `apps/server/test/out/ai-writing-ready.png`
+- `apps/server/test/out/ai-writing-transform-review.png`
+- `apps/server/test/out/ai-writing-error.png`
+
+### Deviations
+
+First verify failed the reduced-motion flow keyboard case at line 871. The editor can show Saved before the lazy map has tab stops. Added the existing insertedMapReady precondition and retained the 80-Tab bound, expected join node and all follow-up assertions. Reran typecheck and all of verify, including 49/49 flow-editor tests. No tests or budgets weakened.
+
+### Deferred
+
+None.
