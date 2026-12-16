@@ -11,7 +11,7 @@
  *  - Only `accept()` edits the document, through the checked insertion or replacement.
  *  - Discard, cancel and close make zero document edits: they only clear the decoration.
  */
-import { isWritingRequest, writingMode, type AiEvent, type AiFeature, type AiTransformFeature, type AiRunRequest } from '@snapdoc/contracts';
+import { isWritingRequest, writingMode, type AiEvent, type AiFeature, type AiTransformFeature, type AiRunRequest, type AiWritingMode } from '@snapdoc/contracts';
 import { TextSelection } from '@tiptap/pm/state';
 import type { AiRunOutcome } from '../../ai';
 import { perfCount } from '../../perf';
@@ -307,7 +307,10 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
       }
       const refresh = REFRESH_STATUS.has(code) || code === 'isolation_failed';
       if (REFRESH_STATUS.has(code)) deps.refreshStatus();
-      const message = (current.writing || code === 'rate_limited' ? WRITING_ERRORS[code] : undefined) ?? messageForError(code) ?? MSG_GENERIC;
+      const shape = code === 'bad_output' && current.request && isWritingRequest(current.request)
+        ? WRITING_SHAPES[writingMode(current.request)] : undefined;
+      const message = shape ? `${INSERT_UNSAFE} ${shape}`
+        : (current.writing || code === 'rate_limited' ? WRITING_ERRORS[code] : undefined) ?? messageForError(code) ?? MSG_GENERIC;
       publish({
         phase: 'failed', feature, anchor, message, original,
         canRetry: (!NO_RETRY.has(code) && code !== 'too_large') || (!!deps.available && REFRESH_STATUS.has(code)),
@@ -500,6 +503,13 @@ export function createReviewController(deps: ReviewDeps): ReviewController {
 function anchorOf({ from, to }: Anchor): Anchor {
   return { from, to };
 }
+
+/** What each writing mode can insert, said after the server rejects a reply (`bad_output`). */
+export const WRITING_SHAPES: Record<AiWritingMode, string> = {
+  blocks: 'Write here adds only plain paragraphs, headings and lists, not code blocks, images, links or formatting.',
+  inline: 'Write here adds only a short plain phrase.',
+  summarize: 'A summary is one plain paragraph.',
+};
 
 const WRITING_ERRORS: Partial<Record<string, string>> = {
   busy: 'AI is busy. Try again shortly.',
