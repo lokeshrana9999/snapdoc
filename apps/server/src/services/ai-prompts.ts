@@ -14,7 +14,7 @@ import {
 } from '@snapdoc/flow';
 
 /** Bump when any system instruction or the envelope format changes (logged with every run). */
-export const PROMPT_VERSION = 'v4';
+export const PROMPT_VERSION = 'v5';
 
 export const DEFAULT_AI_MODEL = 'haiku';
 
@@ -98,7 +98,8 @@ const WRITING_GUARD =
 export const WRITING_RULES: Record<AiWritingMode, string> = {
   inline: 'Supply only the missing phrase between prefix and suffix. Return words without padding. Do not join adjacent words. No repeated context, Markdown or newline. Maximum 400 characters.',
   blocks: 'Use direct verbs. Return 1-6 Markdown blocks, at most 3000 characters. Use plain paragraphs, ## or ### headings and flat lists only. '
-    + 'Start numbered lists at 1. At most 10 items total. Separate blocks by blank lines.',
+    + 'Start numbered lists at 1. At most 10 items total. Separate blocks by blank lines. '
+    + 'Never use code fences, backticks, bold or italics, even when asked; write any command as plain text in a list item.',
   summarize: 'Summarize documented purpose, actions and risks for a manager unless another audience is requested. Use only documented facts. Standalone [numbers] delimit headings, never citations. Never infer omissions, empty sections or placeholders from excluded content. '
     + 'One plain paragraph, at most 600 characters. No heading or Markdown.',
 };

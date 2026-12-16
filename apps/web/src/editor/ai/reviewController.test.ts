@@ -8,7 +8,8 @@ import { Plugin } from '@tiptap/pm/state';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiRunOutcome } from '../../ai';
 import { MSG_STALE, MSG_UNSAFE } from './replacement';
-import { createReviewController, MSG_GENERIC, MSG_SIGN_IN, MSG_UNAVAILABLE, type AiReviewState } from './reviewController';
+import { INSERT_UNSAFE } from './insertion';
+import { createReviewController, MSG_GENERIC, MSG_SIGN_IN, MSG_UNAVAILABLE, WRITING_SHAPES, type AiReviewState } from './reviewController';
 import { aiSuggestionKey } from './suggestion';
 import { atCaret, docOf, emptyParagraphBefore, fakeView, schema, select, selecting, toMd, type, undoOnce, viewOn, withPlugins, type FakeView } from './testing';
 
@@ -81,6 +82,28 @@ describe('writing review', () => {
     expect(calls).toHaveLength(2);
     controller.submit('Different draft');
     expect(calls[2]?.req).toMatchObject({ instruction: 'Different draft' });
+  });
+
+  it('says what Write here can add when the server rejects a reply, and keeps Edit prompt', async () => {
+    const { controller, calls } = setup(fakeView(withPlugins(atCaret(docOf(''), 1))));
+    controller.compose();
+    controller.submit('codeblock with the above test commands');
+    calls[0]?.resolve(failure('bad_output'));
+    await flush();
+    expect(controller.getState()).toMatchObject({
+      phase: 'failed', message: `${INSERT_UNSAFE} ${WRITING_SHAPES.blocks}`, canRetry: true, canEdit: true,
+    });
+    expect(WRITING_SHAPES.blocks).toContain('not code blocks');
+  });
+
+  it('says a summary is one plain paragraph when the server rejects it', async () => {
+    const { controller, calls } = setup(fakeView(withPlugins(emptyParagraphBefore(docOf('Open Settings.'), 0))));
+    controller.compose();
+    controller.chooseMode('summarize');
+    controller.submit('');
+    calls[0]?.resolve(failure('bad_output'));
+    await flush();
+    expect(controller.getState()).toMatchObject({ phase: 'failed', message: `${INSERT_UNSAFE} ${WRITING_SHAPES.summarize}` });
   });
 
   it('computes full context on summary choice and invalidates the composer on a document edit', () => {
@@ -342,6 +365,7 @@ describe('review controller: errors', () => {
     ['agent_failed', MSG_GENERIC, true, false],
     ['http_error', MSG_GENERIC, true, false],
     ['demo_unmatched', 'This demo only knows its recorded example. Copy it from the AI demo chip.', false, false],
+    ['bad_output', MSG_UNSAFE, true, false],
   ])('%s: message, retry and chip refresh', async (code, message, canRetry, refreshes) => {
     const { controller, calls, refreshStatus } = setup();
     controller.start('rewrite');

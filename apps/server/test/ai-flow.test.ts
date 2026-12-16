@@ -387,7 +387,7 @@ describe('fake flow fixtures', () => {
 
 describe('flow prompts', () => {
   it('are static, name the format and the limits, and guard against labels and instructions that give orders', () => {
-    expect(PROMPT_VERSION).toBe('v4');
+    expect(PROMPT_VERSION).toBe('v5');
     for (const feature of ['flowGenerate', 'flowChange'] as const) {
       const { system, model } = promptFor(feature);
       expect(model).toBe('haiku');

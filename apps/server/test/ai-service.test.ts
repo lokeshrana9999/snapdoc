@@ -93,7 +93,7 @@ describe('runAi phase 1 (before any stream)', () => {
       .rejects.toMatchObject({ code: 'payload_too_large' });
     expect(port.requests).toHaveLength(0);
     expect(limiter.stats.running).toBe(0);
-    expect(logs[0]).toMatchObject({ feature: 'summarize', status: 'payload_too_large', promptVersion: 'v4' });
+    expect(logs[0]).toMatchObject({ feature: 'summarize', status: 'payload_too_large', promptVersion: PROMPT_VERSION });
     expect(JSON.stringify(logs)).not.toContain('密');
   });
   it('rejects an over-long selection with payload_too_large, never touching the port or the limiter', async () => {
