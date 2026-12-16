@@ -8,6 +8,33 @@ In five minutes you will turn a blank page into a finished **Check an invoice** 
 
 Use a sample invoice screenshot while you practise so you never expose real customer details.
 
+The tour follows this path. Each box is one section below.
+
+```snapdoc-flow
+{
+  "v": 1,
+  "nodes": [
+    {"id":"new","kind":"start","label":"Create a blank guide","x":100,"y":80},
+    {"id":"ai","kind":"step","label":"Draft steps with AI","x":300,"y":80},
+    {"id":"shot","kind":"step","label":"Add and mark a screenshot","x":500,"y":80},
+    {"id":"hide","kind":"step","label":"Hide private details","x":700,"y":80},
+    {"id":"map","kind":"step","label":"Draw a process map","x":700,"y":240},
+    {"id":"hist","kind":"step","label":"Check version history","x":500,"y":240},
+    {"id":"pdf","kind":"step","label":"Export a PDF","x":300,"y":240},
+    {"id":"share","kind":"end","label":"Share the finished guide","x":100,"y":240}
+  ],
+  "edges": [
+    {"from":"new","to":"ai"},
+    {"from":"ai","to":"shot"},
+    {"from":"shot","to":"hide"},
+    {"from":"hide","to":"map"},
+    {"from":"map","to":"hist"},
+    {"from":"hist","to":"pdf"},
+    {"from":"pdf","to":"share"}
+  ]
+}
+```
+
 ## Create a blank guide
 
 Start a fresh guide so your practice stays separate from the sample documents.
